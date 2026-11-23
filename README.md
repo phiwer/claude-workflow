@@ -119,6 +119,13 @@ only if the project keeps its tickets in a file rather than an issue tracker: `/
 reads a ticket's entry from it, and `/wf-close` marks the ticket complete. `/wf-init` offers it
 when it finds a `ROADMAP.md`, `BACKLOG.md` or `TODO.md`.
 
+`deleteSpecOnClose` is optional and `false` by default. Set it to `true` (`"deleteSpecOnClose": true`)
+for repos that don't want specs kept: `/wf-close` still verifies, writes As-built and the
+retrospective and updates the rules, then deletes the ticket's spec and its assets folder in the
+close-out commit and prints As-built and Retrospective in the chat. Only the token ledger
+remains (the all-phases total is not written into the deleted doc). Rule citations tagged with
+the ticket then point at a spec that only git history holds. `/wf-init` asks about it.
+
 `designTemplate` picks the design doc template. Three are bundled:
 
 | Name | For |

@@ -264,6 +264,16 @@ one at the repo root: `ROADMAP.md`, `BACKLOG.md`, `TODO.md`.
   "Yes, use {file} (Recommended)" and "No, tickets live in an issue tracker". Set
   `roadmapFile` only on yes.
 
+Then ask whether specs are kept after a ticket closes:
+
+Use AskUserQuestion:
+- header: "Keep specs?"
+- question: "Should /wf-close keep a ticket's spec in the repo, or delete it once the ticket is closed? Deleting suits repos that don't want specs at all; the retrospective and rule updates are still harvested first, and git history keeps the file."
+- option1: label="Keep specs (Recommended)", description="The spec stays in {specDir} as history; later /wf-design sessions read it"
+- option2: label="Delete on close", description="/wf-close deletes the spec (and its assets folder) after harvesting it; only the token ledger remains"
+
+Set `deleteSpecOnClose` to `true` only for "Delete on close"; otherwise omit the key.
+
 Then ask about the design doc template:
 
 The plugin bundles three templates (in `/wf-design`'s `references/templates/`). Recommend one
@@ -312,6 +322,7 @@ Write `.claude/workflow/project-config.json`:
   "specDir": "{specDir}",
   "designTemplate": "{default | frontend | ddd-hexagonal | path}",
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
+  "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
   "worktreesEnabled": {true or false}
 }
 ```
@@ -454,6 +465,7 @@ Otherwise display:
 - Spec directory: {specDir} (specs in {specDir}/<ticket prefix>/)
 - Design doc template: {designTemplate}
 - Roadmap file: {roadmapFile, or "none"}
+- Specs on close: {deleted by /wf-close | kept}
 - Token ledger: {specDir}/TOKEN_LEDGER.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by

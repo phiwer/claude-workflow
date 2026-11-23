@@ -17,7 +17,7 @@ $ARGUMENTS
 
 ## Step 0: Config and doc
 
-Same as `/wf-build` Step 0: read config (`specDir`, and `roadmapFile` only if set) and set
+Same as `/wf-build` Step 0: read config (`specDir`, `deleteSpecOnClose`, and `roadmapFile` only if set) and set
 `{prefix}` and `{legacyDocDir}` the same way, find the doc
 and context file — globbing both `{GIT_MAIN_ROOT}/.claude/workflow/` and
 `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/` — and enter the worktree if one is
@@ -46,7 +46,8 @@ doc), or accept and record under Open questions.
 
 - Fill in As-built: deviations from the plan and why, anything a future reader would otherwise
   be misled by. Remove nothing from Alternatives.
-- Set `status: built`, bump `updated:`.
+- Set `status: built`, bump `updated:`. (With `deleteSpecOnClose` the doc is deleted in Step 7,
+  but still make it true: the retrospective and rule candidates are drawn from it.)
 - **Earlier specs.** For each spec the doc's Context lists under Earlier specs as superseded by
   this ticket, set its `status: superseded` and add `superseded-by: {TICKET}` to its
   frontmatter. For each one this ticket changes in part, add a line to its As-built:
@@ -97,7 +98,9 @@ skip this step; the ticket's status lives in the issue tracker.
 
 ## Step 6: Token totals
 
-Before deleting the context file:
+Before deleting the context file. If `deleteSpecOnClose` is true, run only the first
+`--phase wf-close` command and skip the `--mode total` one: the doc is about to be deleted,
+so the ledger is the only record.
 ```bash
 TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
 CTX="{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json"
@@ -121,6 +124,12 @@ committing.
    in Step 2 and, if the doc moved, the old path's deletion; a separate one for rule changes).
    The ledger is the only durable per-phase record once the context file is deleted, so it must
    be committed, even if it was untracked before.
+   **If `deleteSpecOnClose` is true**, the commit also deletes the ticket's spec and its
+   `{ticket-lower}-assets/` folder, if any (`git rm -r`, or `rm -r` if untracked), instead of
+   committing the doc's close-out. Earlier specs edited in Step 2 are still committed. Before
+   deleting, print the doc's As-built and Retrospective sections in the chat, since nothing
+   else keeps them, and tell the user that rule citations tagged with this ticket now point at
+   a deleted spec (history keeps it). Delete only this ticket's spec, never an earlier one.
 2. Delete the context file from **both** locations it may exist in:
    `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` and
    `{worktreePath}/.claude/workflow/{TICKET}-context.json`. If you are inside the worktree,
@@ -131,6 +140,6 @@ committing.
    (`ExitWorktree` with `remove`, or `git worktree remove`). Worktrees left behind accumulate:
    check `git worktree list` against `git branch --merged origin/main` and tell the user about
    any other stale ones you find.
-4. Display: verification result, As-built summary, rule changes, never-cited rules flagged,
+4. Display: verification result, As-built summary (and "spec deleted" if it was), rule changes, never-cited rules flagged,
    token total. Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.

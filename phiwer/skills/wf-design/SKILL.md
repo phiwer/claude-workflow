@@ -40,6 +40,8 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `designTemplate` = `default`
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
   an issue tracker. Unset means no roadmap is read.
+- `deleteSpecOnClose` = `false`. When `true`, `/wf-close` deletes the ticket's spec once it has
+  harvested it, for projects that don't keep specs in the repo.
 - `worktreesEnabled` = `false`
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. The
