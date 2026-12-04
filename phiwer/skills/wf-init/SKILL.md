@@ -250,7 +250,7 @@ AskUserQuestion call, asked one after another, never batched with another questi
 Use AskUserQuestion:
 - header: "Spec directory"
 - question: "Where should specs go?"
-- option1: label="docs/specs (Recommended)", description="Each spec goes in a folder per ticket prefix, e.g. docs/specs/tra/tra-1544-short-name.md, and the token ledger is docs/specs/TOKEN_LEDGER.csv"
+- option1: label="docs/specs (Recommended)", description="Each spec goes in a folder per ticket prefix, e.g. docs/specs/tra/tra-1544-short-name.md, and the token ledger is one file per ticket in docs/specs/token-ledger/"
 - option2: label="Custom path", description="Enter another directory"
 
 Note whether `{specDir}` exists; if not, it will be created by the first `/wf-design`.
@@ -466,7 +466,7 @@ Otherwise display:
 - Design doc template: {designTemplate}
 - Roadmap file: {roadmapFile, or "none"}
 - Specs on close: {deleted by /wf-close | kept}
-- Token ledger: {specDir}/TOKEN_LEDGER.csv (created on the first /wf-design — commit it like
+- Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by
   /wf-close)

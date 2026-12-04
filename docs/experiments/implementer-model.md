@@ -53,7 +53,8 @@ tests.
 
 ## Metrics
 
-All but the last two come from `TOKEN_LEDGER.csv` rows with `scope=subagent`:
+All but the last two come from the ledger files (`{specDir}/token-ledger/*.csv`), rows with
+`scope=subagent`:
 
 | Metric | Source |
 |---|---|
@@ -74,7 +75,7 @@ after about a month, so do it soon):
 
 ```bash
 python3 phiwer/scripts/record-token-usage.py --mode detail --session <session-id> \
-  --phase wf-build --ticket <TICKET> --context unused --ledger <specDir>/TOKEN_LEDGER.csv
+  --phase wf-build --ticket <TICKET> --context unused --ledger-dir <specDir>/token-ledger
 ```
 
 ## Decision rule

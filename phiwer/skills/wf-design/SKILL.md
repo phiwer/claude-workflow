@@ -50,8 +50,9 @@ context file is `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`.
 **Spec layout.** Specs (the design docs this skill writes) are grouped by ticket prefix, so
 each team's specs share a folder: `{prefix}` is the ticket ID's part before the first `-`,
 lowercased (`TRA-1544` → `tra`), and the spec is
-`{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file for the
-whole repo, `{specDir}/TOKEN_LEDGER.csv`. Versions before 2.5 wrote specs to a flat `designDir`
+`{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file per
+ticket, `{specDir}/token-ledger/{TICKET}.csv`, so parallel branches never edit the same file.
+Versions before 2.5 wrote specs to a flat `designDir`
 (default `docs/design`); `{legacyDocDir}` = the config's `designDir` if set, else
 `docs/design`. A spec still there is found and worked on in place; `/wf-init` moves the
 finished ones and `/wf-close` moves a ticket's spec when it closes.
@@ -249,7 +250,7 @@ in review: security, privacy or money paths, data migrations, concurrency. Recor
    ```bash
    TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
    if [ -f "$TU" ]; then
-     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger "{specDir}/TOKEN_LEDGER.csv" --ticket "{TICKET}"
+     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    else
      echo "token-usage: script not found, skipping (best-effort)"
    fi

@@ -12,11 +12,13 @@ subagents it spawned (`<session>/subagents/agent-*.jsonl`), then:
                   artifact (used by /wf-close). The table surfaces non-cached
                   output (generated) tokens per phase alongside the gross total.
 
-If --ledger is given, every --mode record call also appends one row to a git-committed CSV
+If --ledger-dir is given, every --mode record call also appends to a git-committed CSV
 ledger (ticket, phase, who ran it, model, tokens) -- unlike the context JSON (gitignored,
 deleted by /wf-close) and the per-doc markdown tables (scattered across many files), the
-ledger is a single durable, structured record of what every feature/phase actually cost, and
-who ran it. --mode total appends one further row per feature with phase="ALL_PHASES_TOTAL",
+ledger is a durable, structured record of what every feature/phase actually cost, and who
+ran it. The ledger is one file per ticket, <ledger-dir>/<TICKET>.csv, so branches working on
+different tickets never edit the same file and merging them cannot conflict. Read the whole
+ledger by globbing the directory; each file has its own header. --mode total appends one further row per feature with phase="ALL_PHASES_TOTAL",
 attributed to whoever ran the completing phase -- i.e. who completed the feature.
 
 Ledger rows carry a `scope` column:
@@ -27,12 +29,16 @@ Ledger rows carry a `scope` column:
              of dispatches and their outcomes (implementer DONE/STOPPED/BLOCKED, reviewer
              CLEAN/VIOLATIONS).
 Detail rows (main, subagent) leave the phase summary columns blank, so summing phase_total
-over the file still counts each phase once. Every row counts each API response once (by
+over a file still counts each phase once. Every row counts each API response once (by
 message id). Phase rows with a blank scope predate that: they summed every transcript line,
 which repeats a response's usage once per content block, and run roughly twice as high.
 
---mode detail --session <id> prints (and with --ledger appends) only the detail rows of a
-past session, for backfilling tickets recorded before the detail columns existed.
+--mode detail --session <id> prints (and with --ledger-dir appends) only the detail rows of
+a past session, for backfilling tickets recorded before the detail columns existed.
+
+--mode split --ledger <old TOKEN_LEDGER.csv> --ledger-dir <dir> converts the single-file
+ledger of versions before 2.10 into per-ticket files, merging with any that already exist.
+It leaves the old file in place; delete it once the result looks right.
 
 Best-effort: any missing file is treated as zero and never aborts the phase.
 """
@@ -309,6 +315,47 @@ def _append_ledger(ledger_path, *rows):
         print(f"token-usage: could not write ledger {ledger_path}: {exc}", file=sys.stderr)
 
 
+def _ledger_file(ledger_dir, ticket):
+    """Path of a ticket's ledger file, or "" when no ledger directory was given."""
+    if not ledger_dir:
+        return ""
+    return os.path.join(ledger_dir, re.sub(r"[^A-Za-z0-9._-]", "_", ticket) + ".csv")
+
+
+def _split(args):
+    """Convert a single-file ledger into per-ticket files in --ledger-dir."""
+    if not args.ledger or not args.ledger_dir:
+        print("token-usage: --mode split needs --ledger and --ledger-dir", file=sys.stderr)
+        return
+    with open(args.ledger, encoding="utf-8", newline="") as handle:
+        rows = list(csv.reader(handle))
+    if not rows or tuple(rows[0]) != LEDGER_HEADER[:len(rows[0])]:
+        print(f"token-usage: {args.ledger} has an unrecognised header; nothing written",
+              file=sys.stderr)
+        return
+    width = len(LEDGER_HEADER)
+    by_ticket = {}
+    for row in rows[1:]:
+        if row:
+            by_ticket.setdefault(row[1] if len(row) > 1 and row[1] else "unknown", []).append(
+                row + [""] * (width - len(row)))
+    os.makedirs(args.ledger_dir, exist_ok=True)
+    for ticket, old_rows in sorted(by_ticket.items()):
+        path = _ledger_file(args.ledger_dir, ticket)
+        if os.path.exists(path):
+            _migrate_ledger(path)
+            with open(path, encoding="utf-8", newline="") as handle:
+                existing = list(csv.reader(handle))[1:]
+            old_rows = sorted(old_rows + [r for r in existing if r not in old_rows],
+                              key=lambda r: r[0])
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(LEDGER_HEADER)
+            writer.writerows(old_rows)
+    print(f"token-usage: wrote {len(rows) - 1} rows to {len(by_ticket)} files in "
+          f"{args.ledger_dir}; {args.ledger} left in place")
+
+
 def _ledger_detail(stamp, ticket, phase, user, main_tx, sub_paths):
     return [(stamp, ticket, phase, user, row[0], "", "", "", "") + row[1:]
             for row in _detail_rows(main_tx, sub_paths)]
@@ -388,7 +435,7 @@ def _detail(args, cfg, sid):
     writer = csv.writer(sys.stdout)
     writer.writerow(LEDGER_HEADER)
     writer.writerows(rows)
-    _append_ledger(args.ledger, *rows)
+    _append_ledger(_ledger_file(args.ledger_dir, args.ticket or "unknown"), *rows)
 
 
 def _record(args, cfg, sid):
@@ -420,13 +467,13 @@ def _record(args, cfg, sid):
         json.dump(data, handle, indent=2)
     print(section)
 
-    if args.ledger:
+    if args.ledger_dir:
         ticket = args.ticket or data.get("featureId") or "unknown"
         model = _extract_primary_model(main_tx)
         stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         user = _current_user()
         _append_ledger(
-            args.ledger,
+            _ledger_file(args.ledger_dir, ticket),
             (stamp, ticket, args.phase, user, model,
              main["total"], sub["total"], subcount, combined["total"], "phase"),
             *_ledger_detail(stamp, ticket, args.phase, user, main_tx, sub_paths))
@@ -468,9 +515,9 @@ def _total(args):
         _upsert(args.artifact, "## Token Usage (all phases)", body)
     print(body)
 
-    if args.ledger:
+    if args.ledger_dir:
         ticket = args.ticket or data.get("featureId") or "unknown"
-        _append_ledger(args.ledger, (
+        _append_ledger(_ledger_file(args.ledger_dir, ticket), (
             datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             ticket, "ALL_PHASES_TOTAL", _current_user(), "",
             "", "", "", grand, "phase",
@@ -480,15 +527,18 @@ def _total(args):
 def main():
     parser = argparse.ArgumentParser(description="Record workflow phase token usage.")
     parser.add_argument("--phase", default="", help="phase key, e.g. wf-build")
-    parser.add_argument("--context", required=True, help="path to {FEATURE-ID}-context.json")
+    parser.add_argument("--context", default="", help="path to {FEATURE-ID}-context.json")
     parser.add_argument("--artifact", default="", help="phase artifact markdown file")
-    parser.add_argument("--mode", choices=["record", "total", "detail"], default="record")
+    parser.add_argument("--mode", choices=["record", "total", "detail", "split"],
+                        default="record")
     parser.add_argument("--session", default="",
                          help="session id to read instead of $CLAUDE_CODE_SESSION_ID "
                               "(for --mode detail backfills)")
+    parser.add_argument("--ledger-dir", default="",
+                         help="directory of the git-committed per-ticket CSV ledger "
+                              "(e.g. {specDir}/token-ledger); omit to skip ledger writing")
     parser.add_argument("--ledger", default="",
-                         help="path to a git-committed CSV ledger to append this row to "
-                              "(e.g. {specDir}/TOKEN_LEDGER.csv); omit to skip ledger writing")
+                         help="--mode split only: the old single-file ledger to convert")
     parser.add_argument("--ticket", default="",
                          help="ticket id for the ledger row; defaults to the context file's "
                               "featureId if omitted")
@@ -497,7 +547,11 @@ def main():
     cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     sid = args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 
-    if args.mode == "total":
+    if args.mode == "split":
+        _split(args)
+    elif args.mode in ("record", "total") and not args.context:
+        parser.error("--context is required for --mode " + args.mode)
+    elif args.mode == "total":
         _total(args)
     elif args.mode == "detail":
         _detail(args, cfg, sid)

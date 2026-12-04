@@ -104,10 +104,10 @@ so the ledger is the only record.
 ```bash
 TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
 CTX="{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json"
-LEDGER="{specDir}/TOKEN_LEDGER.csv"
+LEDGER="{specDir}/token-ledger"
 if [ -f "$TU" ]; then
-  python3 "$TU" --phase wf-close --context "$CTX" --ledger "$LEDGER" --ticket "{TICKET}"
-  python3 "$TU" --mode total --context "$CTX" --artifact "{doc path}" --ledger "$LEDGER" --ticket "{TICKET}"
+  python3 "$TU" --phase wf-close --context "$CTX" --ledger-dir "$LEDGER" --ticket "{TICKET}"
+  python3 "$TU" --mode total --context "$CTX" --artifact "{doc path}" --ledger-dir "$LEDGER" --ticket "{TICKET}"
 else
   echo "token-usage: script not found, skipping (best-effort)"
 fi
@@ -120,7 +120,7 @@ committing.
 ## Step 7: Commit and finish
 
 1. Commit the doc, rule, roadmap and ledger changes following the project's commit rules (one
-   commit for the doc close-out including `{specDir}/TOKEN_LEDGER.csv`, any earlier specs updated
+   commit for the doc close-out including `{specDir}/token-ledger/{TICKET}.csv`, any earlier specs updated
    in Step 2 and, if the doc moved, the old path's deletion; a separate one for rule changes).
    The ledger is the only durable per-phase record once the context file is deleted, so it must
    be committed, even if it was untracked before.

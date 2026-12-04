@@ -144,11 +144,12 @@ detected stack.
 ### Specs
 
 A spec is the design doc `/wf-design` writes. Specs are grouped by ticket prefix, so each
-team's specs share a folder, and the token ledger is one file per repo:
+team's specs share a folder, and the token ledger is one file per ticket:
 
 ```
 docs/specs/
-  TOKEN_LEDGER.csv
+  token-ledger/
+    TRA-1544.csv
   tra/
     tra-1544-schedule-without-file-proxy.md
     tra-1544-assets/          (only when the ticket had images)
@@ -185,11 +186,15 @@ flight at once without overwriting each other.
 
 Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
 usage — main session **plus every subagent it spawned** — into the context file and a row in
-`{specDir}/TOKEN_LEDGER.csv`. Next to that `scope=phase` row, the ledger gets one `main` row
-per model and effort the session ran on and one `subagent` row per agent type, model and
-effort (dispatch count, outcomes, tokens by type), so models can be compared per role. An
-older ledger is widened to the new columns on the next write. `/wf-close` writes an all-phases total into the doc and a final
-`ALL_PHASES_TOTAL` ledger row. Commit the ledger: it is the only durable, cross-feature record
+`{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
+`main` row per model and effort the session ran on and one `subagent` row per agent type,
+model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
+role. `/wf-close` writes an all-phases total into the doc and a final `ALL_PHASES_TOTAL`
+ledger row. The ledger is one file per ticket so that branches working on different tickets
+never edit the same file; read it all by globbing the directory. Versions before 2.10 kept a
+single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with
+`record-token-usage.py --mode split --ledger {specDir}/TOKEN_LEDGER.csv --ledger-dir
+{specDir}/token-ledger` and delete it. Commit the ledger: it is the only durable, cross-feature record
 of what each ticket cost and who ran it. Best-effort: if the helper
 (`scripts/record-token-usage.py`) is missing, the session proceeds without recording.
 
