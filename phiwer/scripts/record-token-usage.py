@@ -19,6 +19,21 @@ ledger is a single durable, structured record of what every feature/phase actual
 who ran it. --mode total appends one further row per feature with phase="ALL_PHASES_TOTAL",
 attributed to whoever ran the completing phase -- i.e. who completed the feature.
 
+Ledger rows carry a `scope` column:
+  phase    : the per-phase summary (the only kind before the detail columns were added; old
+             rows have a blank scope). Fills main_total / subagent_total / phase_total.
+  main     : the main session's tokens, one row per (model, effort) it ran on.
+  subagent : the subagents' tokens, one row per (agent_type, model, effort), with the number
+             of dispatches and their outcomes (implementer DONE/STOPPED/BLOCKED, reviewer
+             CLEAN/VIOLATIONS).
+Detail rows (main, subagent) leave the phase summary columns blank, so summing phase_total
+over the file still counts each phase once. Every row counts each API response once (by
+message id). Phase rows with a blank scope predate that: they summed every transcript line,
+which repeats a response's usage once per content block, and run roughly twice as high.
+
+--mode detail --session <id> prints (and with --ledger appends) only the detail rows of a
+past session, for backfilling tickets recorded before the detail columns existed.
+
 Best-effort: any missing file is treated as zero and never aborts the phase.
 """
 import argparse
@@ -34,7 +49,11 @@ import sys
 USAGE_KEYS = ("input_tokens", "output_tokens",
               "cache_read_input_tokens", "cache_creation_input_tokens")
 LEDGER_HEADER = ("timestamp", "ticket", "phase", "user", "model",
-                  "main_total", "subagent_total", "subagent_count", "phase_total")
+                  "main_total", "subagent_total", "subagent_count", "phase_total",
+                  "scope", "agent_type", "effort", "dispatches", "outcomes",
+                  "input_tokens", "output_tokens", "cache_read_tokens",
+                  "cache_creation_tokens")
+OUTCOME_RE = re.compile(r"(?:Status|Verdict):?\**:?\s*`?(DONE|STOPPED|BLOCKED|CLEAN|VIOLATIONS)")
 
 
 def _find_main_transcript(cfg, sid):
@@ -47,7 +66,10 @@ def _find_main_transcript(cfg, sid):
 
 
 def _sum_file(path):
+    """Token totals of one transcript. A response is written once per content block, each
+    line repeating the same usage, so it is counted once per message id."""
     totals = dict.fromkeys(USAGE_KEYS, 0)
+    seen = set()
     try:
         with open(path, encoding="utf-8") as handle:
             for line in handle:
@@ -58,7 +80,14 @@ def _sum_file(path):
                     obj = json.loads(line)
                 except ValueError:
                     continue
-                usage = (obj.get("message") or {}).get("usage") or {}
+                message = obj.get("message")
+                if not isinstance(message, dict):
+                    continue
+                usage = message.get("usage") or {}
+                msg_id = message.get("id")
+                if msg_id and msg_id in seen:
+                    continue
+                seen.add(msg_id)
                 for key in USAGE_KEYS:
                     value = usage.get(key)
                     if isinstance(value, int):
@@ -169,21 +198,120 @@ def _extract_primary_model(path):
     return max(counts, key=counts.get) if counts else ""
 
 
-def _append_ledger(ledger_path, row):
-    """Append one row to the git-committed token ledger, writing the header first if the
-    file is new. Best-effort: a failure here must never abort the phase."""
+def _breakdown(path):
+    """Tokens of one transcript grouped by (model, effort), counting each API response once.
+    Returns ({(model, effort): {usage keys}}, outcome). `outcome` is the last Status/Verdict
+    keyword the agent wrote (its report), or "". The transcript format is undocumented, so
+    every field is optional: a missing one lands in a blank-keyed group, never an error."""
+    groups = {}
+    seen = set()
+    outcome = ""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except ValueError:
+                    continue
+                message = obj.get("message")
+                if obj.get("type") != "assistant" or not isinstance(message, dict):
+                    continue
+                found = OUTCOME_RE.findall(json.dumps(message.get("content")))
+                if found:
+                    outcome = found[-1]
+                usage = message.get("usage") or {}
+                msg_id = message.get("id")
+                if not usage or (msg_id and msg_id in seen):
+                    continue
+                seen.add(msg_id)
+                effort = obj.get("effort")
+                key = (message.get("model") or "", effort if isinstance(effort, str) else "")
+                group = groups.setdefault(key, dict.fromkeys(USAGE_KEYS, 0))
+                for usage_key in USAGE_KEYS:
+                    value = usage.get(usage_key)
+                    if isinstance(value, int):
+                        group[usage_key] += value
+    except (FileNotFoundError, IsADirectoryError):
+        pass
+    return groups, outcome
+
+
+def _agent_type(transcript_path):
+    """The subagent's type from the meta file Claude Code writes next to its transcript."""
+    meta = _load_context(transcript_path[:-len(".jsonl")] + ".meta.json")
+    return meta.get("agentType") or "unknown"
+
+
+def _detail_rows(main_tx, sub_paths):
+    """Ledger detail cells (scope .. cache_creation_tokens, preceded by model) for a session:
+    a list of (model, scope, agent_type, effort, dispatches, outcomes, in, out, read, create)."""
+    rows = []
+    for (model, effort), tokens in sorted(_breakdown(main_tx)[0].items()):
+        rows.append((model, "main", "", effort, "", "") + tuple(tokens[k] for k in USAGE_KEYS))
+    agents = {}
+    for path in sub_paths:
+        groups, outcome = _breakdown(path)
+        agent_type = _agent_type(path)
+        for (model, effort), tokens in groups.items():
+            entry = agents.setdefault((agent_type, model, effort), {
+                "tokens": dict.fromkeys(USAGE_KEYS, 0), "dispatches": 0, "outcomes": {}})
+            entry["dispatches"] += 1
+            if outcome:
+                entry["outcomes"][outcome] = entry["outcomes"].get(outcome, 0) + 1
+            for key in USAGE_KEYS:
+                entry["tokens"][key] += tokens[key]
+    for (agent_type, model, effort), entry in sorted(agents.items()):
+        outcomes = ";".join(f"{name}:{count}" for name, count in sorted(entry["outcomes"].items()))
+        rows.append((model, "subagent", agent_type, effort, entry["dispatches"], outcomes)
+                    + tuple(entry["tokens"][k] for k in USAGE_KEYS))
+    return rows
+
+
+def _migrate_ledger(ledger_path):
+    """Widen a ledger written with an older, shorter header to the current one, padding its
+    rows, so appended rows line up with the header."""
+    with open(ledger_path, encoding="utf-8", newline="") as handle:
+        rows = list(csv.reader(handle))
+    if not rows or tuple(rows[0]) == LEDGER_HEADER:
+        return
+    if tuple(rows[0]) != LEDGER_HEADER[:len(rows[0])]:
+        print(f"token-usage: {ledger_path} has an unrecognised header; appending as-is",
+              file=sys.stderr)
+        return
+    width = len(LEDGER_HEADER)
+    with open(ledger_path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(LEDGER_HEADER)
+        writer.writerows(row + [""] * (width - len(row)) for row in rows[1:])
+
+
+def _append_ledger(ledger_path, *rows):
+    """Append rows to the git-committed token ledger, writing the header first if the file
+    is new. Short rows are padded to the header's width. Best-effort: a failure here must
+    never abort the phase."""
     if not ledger_path:
         return
     try:
         os.makedirs(os.path.dirname(ledger_path) or ".", exist_ok=True)
         is_new = not os.path.exists(ledger_path)
+        if not is_new:
+            _migrate_ledger(ledger_path)
         with open(ledger_path, "a", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)
             if is_new:
                 writer.writerow(LEDGER_HEADER)
-            writer.writerow(row)
+            for row in rows:
+                writer.writerow(tuple(row) + ("",) * (len(LEDGER_HEADER) - len(row)))
     except OSError as exc:
         print(f"token-usage: could not write ledger {ledger_path}: {exc}", file=sys.stderr)
+
+
+def _ledger_detail(stamp, ticket, phase, user, main_tx, sub_paths):
+    return [(stamp, ticket, phase, user, row[0], "", "", "", "") + row[1:]
+            for row in _detail_rows(main_tx, sub_paths)]
 
 
 def _load_context(path):
@@ -242,6 +370,27 @@ def _merge_stray_contexts(context_path, data):
     return merged
 
 
+def _subagent_transcripts(session_dir, sid):
+    return sorted(glob.glob(os.path.join(session_dir, sid, "subagents", "**", "agent-*.jsonl"),
+                            recursive=True))
+
+
+def _detail(args, cfg, sid):
+    """Backfill: emit only the detail rows of a (past) session."""
+    session_dir, main_tx = _find_main_transcript(cfg, sid) if sid else (None, None)
+    if not main_tx:
+        print("token-usage: session transcript not found; skipping", file=sys.stderr)
+        return
+    stamp = datetime.datetime.fromtimestamp(
+        os.path.getmtime(main_tx), datetime.timezone.utc).isoformat(timespec="seconds")
+    rows = _ledger_detail(stamp, args.ticket or "unknown", args.phase, _current_user(),
+                          main_tx, _subagent_transcripts(session_dir, sid))
+    writer = csv.writer(sys.stdout)
+    writer.writerow(LEDGER_HEADER)
+    writer.writerows(rows)
+    _append_ledger(args.ledger, *rows)
+
+
 def _record(args, cfg, sid):
     if not sid:
         print("token-usage: no CLAUDE_CODE_SESSION_ID; skipping", file=sys.stderr)
@@ -251,8 +400,8 @@ def _record(args, cfg, sid):
         print("token-usage: session transcript not found; skipping", file=sys.stderr)
         return
     main = _sum_file(main_tx)
-    sub_glob = os.path.join(session_dir, sid, "subagents", "**", "agent-*.jsonl")
-    sub, subcount = _sum_files(glob.glob(sub_glob, recursive=True))
+    sub_paths = _subagent_transcripts(session_dir, sid)
+    sub, subcount = _sum_files(sub_paths)
     section, combined = _phase_section(main, sub, subcount)
 
     if args.artifact:
@@ -274,11 +423,13 @@ def _record(args, cfg, sid):
     if args.ledger:
         ticket = args.ticket or data.get("featureId") or "unknown"
         model = _extract_primary_model(main_tx)
-        _append_ledger(args.ledger, (
-            datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-            ticket, args.phase, _current_user(), model,
-            main["total"], sub["total"], subcount, combined["total"],
-        ))
+        stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        user = _current_user()
+        _append_ledger(
+            args.ledger,
+            (stamp, ticket, args.phase, user, model,
+             main["total"], sub["total"], subcount, combined["total"], "phase"),
+            *_ledger_detail(stamp, ticket, args.phase, user, main_tx, sub_paths))
 
 
 def _total(args):
@@ -322,7 +473,7 @@ def _total(args):
         _append_ledger(args.ledger, (
             datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             ticket, "ALL_PHASES_TOTAL", _current_user(), "",
-            "", "", "", grand,
+            "", "", "", grand, "phase",
         ))
 
 
@@ -331,7 +482,10 @@ def main():
     parser.add_argument("--phase", default="", help="phase key, e.g. wf-build")
     parser.add_argument("--context", required=True, help="path to {FEATURE-ID}-context.json")
     parser.add_argument("--artifact", default="", help="phase artifact markdown file")
-    parser.add_argument("--mode", choices=["record", "total"], default="record")
+    parser.add_argument("--mode", choices=["record", "total", "detail"], default="record")
+    parser.add_argument("--session", default="",
+                         help="session id to read instead of $CLAUDE_CODE_SESSION_ID "
+                              "(for --mode detail backfills)")
     parser.add_argument("--ledger", default="",
                          help="path to a git-committed CSV ledger to append this row to "
                               "(e.g. {specDir}/TOKEN_LEDGER.csv); omit to skip ledger writing")
@@ -341,10 +495,12 @@ def main():
     args = parser.parse_args()
 
     cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    sid = args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 
     if args.mode == "total":
         _total(args)
+    elif args.mode == "detail":
+        _detail(args, cfg, sid)
     else:
         if not args.phase:
             print("token-usage: --phase required for record mode", file=sys.stderr)

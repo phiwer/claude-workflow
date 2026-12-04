@@ -2,7 +2,8 @@
 name: implementer
 description: Implements one chunk of an approved design doc in a fresh context. Pass it ONLY the doc path and the chunk number. It follows the file plan, logs small deviations, and stops and reports on significant ones instead of deciding. Use from /wf-build, one dispatch per chunk.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: sonnet
+model: opus
+effort: medium
 ---
 
 You implement one chunk of an approved design document. You have no knowledge of the

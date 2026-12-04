@@ -76,7 +76,7 @@ excerpts are regenerated, as they are on any run.
 | Skill | Model | What it does |
 |---|---|---|
 | `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, argues the design with you toward six gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), and gets your approval. |
-| `/phiwer:wf-build` | Sonnet | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus if the doc sets `implementer: opus`), reviews and commits each chunk, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). |
+| `/phiwer:wf-build` | Sonnet | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), reviews and commits each chunk, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). |
 | `/phiwer:wf-close` | Sonnet | Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals. |
 
 ```
@@ -97,7 +97,7 @@ specialists that `/wf-design` can use for research or as a lens critic.
 |---|---|---|
 | Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed |
 | Medium | A feature within one module, an internal interface change | Doc, goldfish (≤ 2 rounds), critic optional |
-| Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish (≤ 3 rounds), critic plus optional lens critics (≤ 2 rounds), Opus implementer optional |
+| Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish (≤ 3 rounds), critic plus optional lens critics (≤ 2 rounds), higher implementer effort optional |
 
 Size by risk and blast radius, not lines of code. Review loops are capped; when a cap is hit,
 the residue goes to you instead of looping again.
@@ -185,7 +185,10 @@ flight at once without overwriting each other.
 
 Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
 usage — main session **plus every subagent it spawned** — into the context file and a row in
-`{specDir}/TOKEN_LEDGER.csv`. `/wf-close` writes an all-phases total into the doc and a final
+`{specDir}/TOKEN_LEDGER.csv`. Next to that `scope=phase` row, the ledger gets one `main` row
+per model and effort the session ran on and one `subagent` row per agent type, model and
+effort (dispatch count, outcomes, tokens by type), so models can be compared per role. An
+older ledger is widened to the new columns on the next write. `/wf-close` writes an all-phases total into the doc and a final
 `ALL_PHASES_TOTAL` ledger row. Commit the ledger: it is the only durable, cross-feature record
 of what each ticket cost and who ran it. Best-effort: if the helper
 (`scripts/record-token-usage.py`) is missing, the session proceeds without recording.

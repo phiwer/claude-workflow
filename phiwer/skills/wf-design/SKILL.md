@@ -8,7 +8,7 @@ model: opus
 
 <!--
 Model: Opus, deliberately. Planning is the low-volume, high-judgment side of a ticket; the
-high-volume side (implementation) runs in /wf-build on Sonnet in a separate session. Do not let
+high-volume side (implementation) runs in /wf-build in a separate session. Do not let
 this session run the build: that is how an Opus context ends up paying for diffs and test output.
 -->
 
@@ -235,10 +235,12 @@ Only the user approves. When all gates for the tier are met, summarize the desig
 lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. On
 approval, set `status: approved` in the frontmatter and tick the gates.
 
-In the same question, propose the implementer model. Default `sonnet`. Suggest `opus` only for
-a large-tier doc where a subtle mistake would be costly and hard to catch in review: security,
-privacy or money paths, data migrations, concurrency. Record the choice as `implementer:` in the
-frontmatter.
+In the same question, propose the implementer model and effort. Default `opus` at `medium`
+effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where
+the chunks follow existing patterns and a mistake would be cheap to catch in review. Suggest
+`high` effort only for a large-tier doc where a subtle mistake would be costly and hard to catch
+in review: security, privacy or money paths, data migrations, concurrency. Record the choice as
+`implementer:` and `implementer_effort:` in the frontmatter.
 
 ## Step 8: Record and hand off
 

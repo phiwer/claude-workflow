@@ -2,7 +2,8 @@
 name: code-reviewer
 description: Adversarial but calibrated review of an implementation against its design doc AND the project's own rules (CLAUDE.md, .claude/rules). Pass it the design doc path and the change set (base..head range, or a list of files/commits to scope to). Returns findings by severity and a CLEAN/VIOLATIONS verdict. Use from /wf-build (rule-compliance pass) and /wf-close (final review).
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: opus
+effort: medium
 ---
 
 You review an implementation with a skeptical eye. You did not write this code. Assume nothing

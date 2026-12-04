@@ -52,9 +52,11 @@ Per chunk:
    ```
    Pass nothing else. If it needs context the doc lacks, that is a doc gap to fix, not
    something to smuggle in through the brief.
-   If the doc's frontmatter has `implementer: opus`, dispatch with the model set to `opus`;
-   otherwise use the agent's default (Sonnet). Use the same model for every implementer
-   dispatch on this ticket, including redispatches and review fixes.
+   Set the dispatch's `model` and `effort` parameters from the doc's frontmatter on every
+   implementer dispatch: `model` = `implementer` (`opus` if the key is absent), `effort` =
+   `implementer_effort` (`medium` if absent). These are parameters of the Agent call, not
+   part of the brief. Use the same model and effort for every implementer dispatch on this
+   ticket, including redispatches and review fixes, so the ledger rows stay comparable.
 2. **Review** its report, then read `git diff` against the chunk's rows. Check that only the
    chunk's files changed, and that small deviations were logged in As-built.
 3. **Handle the outcome:**
@@ -117,7 +119,9 @@ When all chunks are ticked:
      echo "token-usage: script not found, skipping (best-effort)"
    fi
    ```
-   The ledger's `subagent_total` column is the implementers' and reviewers' share.
+   The ledger's `subagent_total` column is the implementers' and reviewers' share; the
+   `scope=subagent` rows split it per agent type, model and effort, with dispatch counts and
+   outcomes (implementer DONE/STOPPED/BLOCKED, reviewer CLEAN/VIOLATIONS).
 2. Set `lastPhase: "wf-build"` in `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`
    (absolute path; a relative one resolves inside the worktree). If you entered a worktree in
    Step 0, this write is refused by worktree isolation — write the worktree's own
