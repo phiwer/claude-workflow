@@ -1,7 +1,7 @@
 ---
 name: wf-init
 description: Initialize or upgrade the feature workflow for a project — detects tech stack, proposes review agents (asks user to confirm), creates agent files and project-config.json. Re-run after a plugin update to refresh generated agents to the current template without touching project-specific content.
-allowed-tools: Read, Glob, Grep, Bash, Write, AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash, Write, AskUserQuestion, ToolSearch
 model: sonnet
 ---
 
@@ -44,7 +44,9 @@ upgrade path does not read `project-config.json` at all.
 - Set a flag `upgradeOnly=true` if user selects "Upgrade agents to current template". In that
   case **skip Steps 1, 2 and 3** (no stack detection, no agent proposal, no generation — the
   agent roster is whatever the project already has) and run Step 3U instead, then Step 4b,
-  then continue from Step 5. Leave `project-config.json` untouched.
+  then continue from Step 5. Leave `project-config.json` untouched, with one exception: if it
+  exists and has no `jira` block, offer Step 4J once (a first question "Use Jira?"; on no, change
+  nothing) and, on a verified setup, add only the `jira` block to the config.
 
 ### Step 1: Detect Tech Stack
 
@@ -316,6 +318,40 @@ Use AskUserQuestion:
 
 Set `localOnly` to `true` or `false`. Do not store it in `project-config.json`.
 
+#### Step 4J: Jira (last question of Step 4)
+
+Lets the workflow talk to Jira through an MCP server the project chooses. The shared rules, the
+`jira` config schema and the seven operations are in `{SKILL_DIR}/../../references/jira.md`
+(sections `Config schema`, `Operations`, `Tool loading`); read it first. Each question below is
+its own AskUserQuestion call.
+
+Re-runs: "Re-run full setup" and "Add missing agents only" run 4J, pre-filled from an existing
+`jira` block (offer its values as the recommended options) and re-verified in step 5 below. In
+`upgradeOnly` mode 4J runs only when `jira` is absent (see Step 0).
+
+1. **Use Jira?** (header "Jira"): "Should the workflow move Jira tickets and post progress
+   comments?" Options: "Yes" and "No (Recommended when you don't use Jira)". No: omit the `jira`
+   block (on a re-run, drop an existing one only after the user confirms) and skip the rest of 4J.
+2. **Discover servers.** `ToolSearch` with keywords `jira issue transition comment`. Group the
+   results by their `mcp__<server>__` prefix and offer the servers found plus "Other / not
+   listed". If the chosen server exposes only `authenticate` / `complete_authentication` tools,
+   run that flow, then search again; if the flow fails, tell the user to authenticate via `/mcp`
+   and retry. `mcpServer` is the prefix taken from the discovered tool names, never what the user
+   typed (a name with `.` or a space appears with `_` in tool names).
+3. **Details.** Ask, one call each: site URL, board URL (optional, informational), project key,
+   issue type (default `Task`). Status names default to `In Progress` and `In Review`; they are
+   adjusted at run time when the Jira workflow differs (`Transition by name` in `jira.md`).
+4. **Map operations to tools.** `ToolSearch` `select:` the shortlisted tool names to read their
+   schemas, then map each of the seven operations (`getProject`, `getIssue`, `listTransitions`,
+   `transition`, `addComment`, `createIssue`, `updateIssue`) to exactly one tool, stored as the full
+   `mcp__<server>__<tool>` name. Ask the user when several candidates fit. Record `cloudId` if the
+   server has a discovery tool for it (call it) and needs it on calls. If an operation has no tool,
+   refuse to enable Jira: say which one is missing and go to step 5's failure options.
+5. **Verify.** Call `getProject(projectKey)` (pass `cloudId` when set); on success also check that
+   `issueType` exists if the server can list issue types. Success: `enabled: true`. Failure: show
+   the error and ask: retry / change server / save with `enabled: false`.
+6. The `mcp__<server>` allow rule is added in Step 5 and the Jira line printed in Step 7.
+
 Write `.claude/workflow/project-config.json`:
 ```json
 {
@@ -323,7 +359,8 @@ Write `.claude/workflow/project-config.json`:
   "designTemplate": "{default | frontend | ddd-hexagonal | path}",
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
   "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
-  "worktreesEnabled": {true or false}
+  "worktreesEnabled": {true or false},
+  "jira": {the block from Step 4J, in the schema of references/jira.md; omit the key if the user said no}
 }
 ```
 
@@ -390,6 +427,11 @@ each of these entries to the `allow` array if not already present:
 "Skill(wf-close)"
 "Skill(wf-clear-context)"
 ```
+
+If a `jira` block with `enabled: true` was saved in Step 4J, also add `"mcp__{server}"` (matches every tool of that
+server; `{server}` is `jira.mcpServer`, the prefix from the discovered tool names) to `allow`, even
+in local-only mode (this file is already local). A user who skips this step gets ordinary
+permission prompts for the Jira tools.
 
 Write the updated file. Do not remove any existing entries.
 
@@ -466,6 +508,7 @@ Otherwise display:
 - Design doc template: {designTemplate}
 - Roadmap file: {roadmapFile, or "none"}
 - Specs on close: {deleted by /wf-close | kept}
+- Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by

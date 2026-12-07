@@ -247,7 +247,7 @@ the config/context schemas in this Plan are present. Chunk 6: the version appear
 
 ### Chunk progress
 - [x] Chunk 1: Shared Jira reference
-- [ ] Chunk 2: wf-init Jira setup and verification
+- [x] Chunk 2: wf-init Jira setup and verification
 - [ ] Chunk 3: wf-design ticket handling and milestone comments
 - [ ] Chunk 4: wf-build chunk comments
 - [ ] Chunk 5: wf-close closing comment and In Review
@@ -273,4 +273,5 @@ ledger.
 
 ## As-built
 - Chunk 1: split the `description-updated` milestone key into `description-updated-start` and `description-updated-approved`, so the two refresh offers (Step 2b and before `approved`) are each guarded once. Later chunks must use these keys.
+- Chunk 2: in `upgradeOnly` mode, Step 0 now says the config stays untouched except that a missing `jira` block is offered once via 4J (the plan said "leaves config alone but offers 4J", which needs a write). Step 4J is a `####` subsection placed before the config write so the `jira` block goes into the same JSON.
 
