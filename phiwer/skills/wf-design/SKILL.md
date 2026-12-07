@@ -2,7 +2,7 @@
 name: wf-design
 description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a design doc as the source of truth, while fresh-context subagents research the codebase, test that the doc stands on its own (goldfish), and critique it. Ends with an approved doc that /wf-build implements chunk by chunk. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", or resumes a doc in the design directory.
 argument-hint: [TICKET-ID] [what the change should do]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
 model: opus
 ---
 
@@ -31,7 +31,9 @@ $ARGUMENTS
 
 The arguments hold the ticket ID and the user's description of the change, plus any attached
 images. Treat the description as the primary definition of the work. If no ticket ID is given,
-ask for one (it names the doc, the worktree, the ledger row and the commit prefix).
+ask for one (it names the doc, the worktree, the ledger row and the commit prefix). When
+`jira.enabled` (Step 0) and no ID is given, do not ask here: Step 2b handles it (create a Jira
+ticket, or ask for a non-Jira ID).
 
 ## Step 0: Config
 
@@ -43,6 +45,12 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `deleteSpecOnClose` = `false`. When `true`, `/wf-close` deletes the ticket's spec once it has
   harvested it, for projects that don't keep specs in the repo.
 - `worktreesEnabled` = `false`
+- `jira` = unset. When `jira.enabled` is true, Steps 2b-7 have Jira branches. Each one first
+  checks `jira.enabled` and that the ticket's context `jira` object (both locations, see below)
+  has neither `noIssue` nor `disabled`; if the check fails, behave exactly as without Jira. Every
+  Jira branch follows `{SKILL_DIR}/../../references/jira.md` (read it once, when the first Jira
+  branch runs): sections `Tool loading`, `Failure policy`, `Transition by name`, `Comments`,
+  `Milestone keys`, `Ticket state`. Only this session calls Jira; subagents never do.
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. The
 context file is `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`.
@@ -92,9 +100,35 @@ Read `references/tiers.md`. Propose small, medium or large with a one-line reaso
 user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
 small work; that is how a process gets abandoned.
 
-For **small**: no doc. State the files you intend to touch and why, then implement directly in
-this session, following CLAUDE.md and `.claude/rules/`, with tests. Stop using this skill's
-remaining steps. Escalate to medium if the change turns out bigger than it looked.
+For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
+and why (if Jira is active, also post them as a comment; see Comments in `jira.md`), then implement
+directly in this session, following CLAUDE.md and `.claude/rules/`, with tests. Stop using this
+skill's remaining steps. If Jira is active, finish by commenting a short summary (`Design:`
+label) and transitioning to `statuses.inReview` (no `/wf-close` runs for small tickets); Jira
+state is session-only, nothing is written to a context file. Escalate to medium if the change
+turns out bigger than it looked.
+
+## Step 2b: Jira ticket
+
+Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed. Load the tools
+(`Tool loading` in `jira.md`). Jira state (`commented`, `noIssue`, `skipped`, `disabled`,
+`statuses`) is held in memory until Step 3 writes it into the context file's `jira` object.
+
+- **Key given**: check the shape `^[A-Z][A-Z0-9]+-\d+$`, then `getIssue`. A lookup miss (see
+  `Operations`) asks the user: retype the key, or continue without Jira (`noIssue: true`, skip
+  the rest of this step and all later Jira branches).
+- **No key**: ask (AskUserQuestion) "Create a Jira ticket for this?". Yes: draft a one-line
+  imperative title and a description (problem, intended outcome, tier) from the user's
+  description, show it, and `createIssue` in `jira.projectKey` with `jira.issueType` on
+  confirmation. The new key is the TICKET. No: ask for a ticket ID as usual and set
+  `noIssue: true`.
+- **Key given and fetched**: compare the issue's title and description with what the user said
+  and what is already known. If vague or contradicting, propose a refresh per "Refreshing an
+  existing ticket" in `jira.md` (key `description-updated-start`). A ticket created above is
+  already written from the full description; do not refresh it.
+- From here on, TICKET is the Jira key when one was created or given.
+- Transition to `statuses.inProgress` (`Transition by name`) and post `started` ("Design started:
+  tier and problem"), unless `started` is already in `jira.commented`.
 
 ## Step 3: Create the doc early
 
@@ -118,9 +152,13 @@ For medium and large:
      "tier": "medium | large",
      "lastPhase": "wf-design",
      "worktreePath": "{if any}",
-     "branchName": "{if any}"
+     "branchName": "{if any}",
+     "jira": {"commented": [], "skipped": [], "disabled": false, "noIssue": false}
    }
    ```
+   The `jira` object is written only when `jira.enabled`; fill it from the Jira state held in
+   memory since Step 2b (`commented` includes `started` and any `description-updated-start`;
+   `statuses` only if an override was saved). See `Ticket state` in `jira.md`.
 2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
    born on the feature branch. Read back the path and branch, and compare them with what you
    predicted in step 1. If either differs, say so to the user and give them the one-line fix
@@ -172,6 +210,8 @@ How to behave while planning:
 - **Chunk for review.** Cut the Implementation table into chunks that each form one logical,
   reviewable change (one commit) and can be verified on their own. Tests live in the same chunk
   as the code they cover.
+- **Jira: `design-chosen`.** If Jira is active, once gates 3 and 4 are met post `design-chosen`
+  (the approach and one line per rejected alternative). Skip if already in `jira.commented`.
 
 ## Step 5: Dispatch subagents
 
@@ -217,6 +257,11 @@ Run the general critic and the lens critics in parallel. Together they count as 
 round. Before triage, merge their reports: drop duplicates (keep the most concrete version),
 and drop findings that have no concrete failure scenario.
 
+**Jira: `design-round-<n>`.** If Jira is active, after each goldfish or critic round post
+`design-round-<n>` (verdict and what changed) only when the round changed the doc or its verdict
+was not clean. `n` is one global counter across goldfish and critic rounds. The subagents never
+call Jira; post from the verdict they report.
+
 Run the goldfish first; there is no point critiquing a doc that cannot be understood. Loop:
 fix the doc, spawn a *new* goldfish or critic (never reuse one; it is no longer a goldfish),
 and stop when the goldfish's guess-list is empty or trivial and the critics return no blocker
@@ -235,6 +280,11 @@ questions. Expect a fair share of findings to be noise; filtering is the point.
 Only the user approves. When all gates for the tier are met, summarize the design in a few
 lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. On
 approval, set `status: approved` in the frontmatter and tick the gates.
+
+**Jira, on approval.** If Jira is active, offer once a second refresh of the ticket's description
+to match the approved scope (`jira.md` "Refreshing an existing ticket", key
+`description-updated-approved`; skip if already in `jira.commented`). Then post `approved`
+(problem, approach, chunk list, doc path). Across a whole design this is about 4-6 comments.
 
 In the same question, propose the implementer model and effort. Default `opus` at `medium`
 effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where
