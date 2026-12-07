@@ -252,6 +252,7 @@ the config/context schemas in this Plan are present. Chunk 6: the version appear
 - [x] Chunk 4: wf-build chunk comments
 - [x] Chunk 5: wf-close closing comment and In Review
 - [x] Chunk 6: README and version bump
+- Build review: CLEAN after 1 pass on 14734ff..9ed21f6 (minor findings fixed in 99b7ece); no test suite, check-rule-citations.py runs, grep for 2.10.0 shows only plugin version history in this doc
 
 ## Verification
 No test suite exists in this repo; verification is by reading and by a dry run.
