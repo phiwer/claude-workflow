@@ -1,7 +1,7 @@
 ---
 title: Jira integration for the workflow
 ticket: WF-1
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: sonnet
@@ -278,3 +278,23 @@ ledger.
 - Chunk 3: the pre-`approved` refresh offer is made for any Jira ticket, including one created in Step 2b, since by approval the scope may have moved (the plan said "an existing ticket"). Small-tier file list comment is posted with the `Design:` label and has no milestone key (session-only state, no resume).
 - Chunk 4: Jira read is Step 0 item 6 in wf-build. The `escalation-<n>-<k>` comment is posted before the user is asked (so Jira shows the pause), for both STOPPED and BLOCKED. `build-done` is Step 2 item 8; no transition in build.
 - Chunk 5: Jira read is a paragraph at the end of wf-close Step 0. The `closed` comment and the inReview transition are Step 7 item 2 (before the context file is deleted, which is now item 3); later items renumbered. The comment says "spec deleted" instead of a doc path when `deleteSpecOnClose` is true.
+- Chunk 6 and review: README gained a "### Jira" subsection under Config; version bumped to 2.11.0. Build review fixes (99b7ece) reworded the wf-init upgrade-path text so it no longer contradicts 4J, and made each `/wf-design` milestone record its key after posting. A known narrow gap remains: if a `/wf-design` session dies between Step 2b and Step 3, the `started` comment is posted but not recorded, so a rerun posts it again.
+- Not exercised: a dry run against a real Jira project (Verification item). The flow is verified by reading and review only.
+
+## Retrospective
+- **Goldfish/implementer gaps:** goldfish round 1 found 19 gaps (step placement of ticket acquisition, context-file state, failure handling, non-Jira tickets), caught at design stage and fixed. Round 2 hit the 2-round cap and its fixes were accepted untested. Implementers reported no STOPPED or BLOCKED; their only doc gaps were small (escalation comment timing, phase label for small tier, whether to refresh a just-created ticket).
+- **What went well:** one shared `references/jira.md` kept four skills consistent; the reviewer found only wording contradictions, not logic errors.
+- **To change:** the plan allowed one milestone key for two refresh offers, found by the chunk-1 implementer; keys should be enumerated against every posting site during design. The installed plugin (2.8.0) lags the repo (2.10.0), so a design session followed older skill text than the repo.
+- **CLAUDE.md candidates:** none; the repo has no CLAUDE.md or rules.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 3 | 38,469 | 2,105,917 |
+| wf-design-s2 | 3 | 43,036 | 2,663,783 |
+| wf-build | 10 | 77,831 | 7,391,985 |
+| wf-close | 11 | 81,859 | 8,236,096 |
+| **grand total** |  | **241,195** | **20,397,781** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
