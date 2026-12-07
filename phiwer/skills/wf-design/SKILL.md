@@ -283,7 +283,7 @@ approval, set `status: approved` in the frontmatter and tick the gates.
 
 **Jira, on approval.** If Jira is active, offer once a second refresh of the ticket's description
 to match the approved scope (`jira.md` "Refreshing an existing ticket", key
-`description-updated-approved`; skip if already in `jira.commented`, else record it after the update). Then post `approved`
+`description-updated-approved`; skip if already in `jira.commented`; record the key after posting that comment). Then post `approved`
 (problem, approach, chunk list, doc path) and record the key. Across a whole design this is about 4-6 comments.
 
 In the same question, propose the implementer model and effort. Default `opus` at `medium`
