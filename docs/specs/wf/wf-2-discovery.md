@@ -1,7 +1,7 @@
 ---
 title: Discovery skill
 ticket: WF-2
-status: approved        # draft | approved | built | superseded. Only the user sets approved.
+status: built           # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
 tier: medium         # medium | large
 implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
@@ -459,6 +459,9 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
   guesses were small behavioural details, all answered in "Clarifications (after goldfish round
   2)"; no third round was run. Residual risk: the clarifications themselves are untested by a
   fresh reader. Accepted by the user as a known risk on approval (2026-12-07).
+- The manual end-to-end run from Verification (scratch repo, `/phiwer:wf-discover` on a small
+  idea, snapshot on a later date, `mmdc` hidden from PATH) has not been done; the first real use
+  of the skill is its test. Accepted by the user at close (2026-12-07).
 
 ## As-built
 - Chunk 1: Mermaid legend convention extended (verified by rendering with mmdc 12.2). `direction LR`
@@ -494,3 +497,42 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
   keeps both new keys (`jira`, `discoveryDir`).
 - Renumbered from WF-1 to WF-2 (user decision, 2026-12-07): the Jira integration on main had
   taken WF-1 in parallel. Spec file, context file, token ledger and commit subjects were renamed.
+- Close-out fixes (2026-12-07) for the four minor review findings, none of which the plan
+  specified: the context file is `discovery-{slug}.context.json` (ends `.context.json`, so the
+  `*-context.json` globs of `/wf-build` and `/wf-clear-context` never match it); the diagrammer may
+  exceed ~15 nodes for a Graphviz `system-map`; `/wf-discover` Start asks to resume or rename when
+  the confirmed slug's folder exists; the skill's `argument-hint` is quoted (a bare comma made it
+  a YAML list). Review nits left as they are: suggested tier limited to medium/large, the
+  case-insensitive ID pattern also matching prose like `utf-8`, stale `marketplace.json`
+  description, `orders-api` coloured differently in two catalogue examples.
+- Verification note: the plan names version 2.11.0; the released version is 2.12.0 (see the rebase
+  entry above). The manual end-to-end check was not run; see Open questions.
+
+## Retrospective
+- **Goldfish/implementer gaps:** the goldfish hit its 2-round cap on GAPS, and round 2's guesses
+  went into "Clarifications". The implementers still met two gaps the doc left open, both found
+  during chunk 1 and 2: the legend layout (the plan's `direction LR` alone does not compact the
+  legend in mmdc 12.2; found by rendering) and what to do when the diagrammer reports FAILED.
+  The compliance reviewer found four minors the goldfish could not: a name collision between the
+  new context file and the `*-context.json` globs of other skills, and three edge cases.
+- **What went well:** verifying the plan's assumptions by rendering before approval (Assumptions)
+  meant the catalogue examples rendered first time; one implementer dispatch per chunk stayed
+  cheap (about 45-65k tokens each).
+- **What to change:** a new file or naming scheme that lives in a shared directory should be
+  checked against every glob over that directory during design; the context-file collision was
+  only found in review. The ticket ID WF-1 was also taken on main in parallel by another
+  author, which forced a rebase, a version bump and a renumbering; fetch main before choosing a
+  ticket ID.
+- **CLAUDE.md candidates:** none. The repo has no CLAUDE.md or `.claude/rules`, and the lessons
+  above are about this plugin's own design process, not rules for a project built with it.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 2 | 54,321 | 3,504,020 |
+| wf-build | 4 | 56,789 | 4,085,963 |
+| wf-close | 4 | 68,738 | 6,311,160 |
+| **grand total** |  | **179,848** | **13,901,143** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
