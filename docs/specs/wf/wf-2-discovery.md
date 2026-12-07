@@ -47,7 +47,8 @@ Skills are `phiwer/skills/<name>/SKILL.md` with frontmatter `name`, `description
 - `README.md` documents the flow, the config keys and the agents.
 
 Earlier specs this builds on:
-- none (this repo has no specs before WF-1)
+- none (the repo had no specs when this was designed; WF-1, the Jira integration, landed on main
+  in parallel and is unrelated)
 
 ## Assumptions
 - Mermaid CLI (`mmdc`) and Graphviz (`dot`) are available on the author's machine (verified
@@ -487,3 +488,9 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
 - After chunk 3 (user decision, 2026-12-07): `/wf-init` Step 5 also writes `"Skill(wf-discover)"`
   to the allow list, so `/wf-discover` runs without a permission prompt like the other skills.
   The plan had not listed it.
+- Rebase onto origin/main (2026-12-07): main had meanwhile released 2.11.0 with the Jira
+  integration (also filed as WF-1, `wf-1-jira-integration.md`), so this ticket's release is
+  **2.12.0**, not the 2.11.0 the Plan and Verification name. The `/wf-design` Step 0 config list
+  keeps both new keys (`jira`, `discoveryDir`).
+- Renumbered from WF-1 to WF-2 (user decision, 2026-12-07): the Jira integration on main had
+  taken WF-1 in parallel. Spec file, context file, token ledger and commit subjects were renamed.
