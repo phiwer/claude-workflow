@@ -425,7 +425,7 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
 
 ### Chunk progress
 - [x] Chunk 1: diagram catalogue and diagrammer agent
-- [ ] Chunk 2: discovery template, outsider agent, wf-discover skill
+- [x] Chunk 2: discovery template, outsider agent, wf-discover skill
 - [ ] Chunk 3: wf-design/wf-init/README integration and version bump
 
 ## Verification
@@ -472,3 +472,10 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
   report therefore has an optional `Caption legend:` line in addition to the planned fields
   (status, files, what it shows, compromises, error).
 - Chunk 1: stateDiagram-v2 examples use `class A, B new` rather than `:::`.
+- Chunk 2: SKILL.md Step 4 adds FAILED handling the plan left open: fix the brief and redispatch
+  once; otherwise embed the source as a `mermaid` block and note it under Open questions.
+- Chunk 2: the discovery template's intro repeats the embed and caption-legend conventions from
+  Clarifications, so a reader of the doc template alone knows how diagrams appear.
+- Chunk 2: Step 9 phase key suffix is "the next number after the existing ones" (the plan said
+  only `-s2`, `-s3`, …); a discovery concluded without tasks shows the snapshot path and reason
+  in place of hand-off lines.
