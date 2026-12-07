@@ -2,7 +2,7 @@
 name: wf-close
 description: Close a ticket built with /wf-build - verify it against the design doc's Verification section, make the doc match what was actually built (As-built, status built), write a short retrospective into the doc, feed project-general lessons into CLAUDE.md / .claude/rules, and record the token totals. Use after /wf-build finishes.
 argument-hint: [TICKET-ID or doc path]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
 model: sonnet
 ---
 
@@ -23,6 +23,16 @@ and context file — globbing both `{GIT_MAIN_ROOT}/.claude/workflow/` and
 `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/` — and enter the worktree if one is
 recorded. The doc must be `approved` with every
 chunk ticked; if not, point the user at `/wf-build` and stop.
+
+**Jira state.** Read the `jira` block of `project-config.json` and the ticket's context `jira`
+object (check both `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` and the worktree
+copy; prefer the worktree copy). Jira is **active** only when `jira.enabled` is true and the
+context `jira` object has neither `noIssue` nor `disabled`. When it is not active, every Jira
+branch below is skipped and this skill behaves exactly as without Jira. When active, read
+`{SKILL_DIR}/../../references/jira.md` once (sections `Tool loading`, `Failure policy`,
+`Transition by name`, `Comments`, `Milestone keys`, `Ticket state`) and load the tools the phase
+needs (`addComment`, `listTransitions`, `transition`) with `ToolSearch`. Only this session calls
+Jira; subagents never do. Writes to the context's `jira` object follow `Ticket state`.
 
 ## Step 1: Verify against the doc
 
@@ -130,16 +140,22 @@ committing.
    deleting, print the doc's As-built and Retrospective sections in the chat, since nothing
    else keeps them, and tell the user that rule citations tagged with this ticket now point at
    a deleted spec (history keeps it). Delete only this ticket's spec, never an earlier one.
-2. Delete the context file from **both** locations it may exist in:
+2. **Jira: `closed`.** Before the context file is deleted, if Jira is active: unless `closed` is
+   already in `jira.commented`, post a `Close:` comment with that key (verification result,
+   As-built highlights, and the `jira.skipped` entries one line each; refer to the doc by its
+   repo-relative path, or say the spec was deleted), then record the key in `jira.commented`.
+   Then move the ticket to the `inReview` status by `Transition by name` (already there: do
+   nothing). Failures follow `Failure policy`.
+3. Delete the context file from **both** locations it may exist in:
    `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` and
    `{worktreePath}/.claude/workflow/{TICKET}-context.json`. If you are inside the worktree,
    the first delete is refused by worktree isolation — remove the worktree copy, then give the
    user the one-liner for the other:
    `! rm .claude/workflow/{TICKET}-context.json`
-3. If a `worktreePath` is recorded and its branch is merged, offer to remove the worktree
+4. If a `worktreePath` is recorded and its branch is merged, offer to remove the worktree
    (`ExitWorktree` with `remove`, or `git worktree remove`). Worktrees left behind accumulate:
    check `git worktree list` against `git branch --merged origin/main` and tell the user about
    any other stale ones you find.
-4. Display: verification result, As-built summary (and "spec deleted" if it was), rule changes, never-cited rules flagged,
-   token total. Then:
+5. Display: verification result, As-built summary (and "spec deleted" if it was), rule changes, never-cited rules flagged,
+   token total, and the `jira.skipped` entries if any (Jira active). Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.
