@@ -211,7 +211,7 @@ How to behave while planning:
   reviewable change (one commit) and can be verified on their own. Tests live in the same chunk
   as the code they cover.
 - **Jira: `design-chosen`.** If Jira is active, once gates 3 and 4 are met post `design-chosen`
-  (the approach and one line per rejected alternative). Skip if already in `jira.commented`.
+  (the approach and one line per rejected alternative). Skip if already in `jira.commented`; after posting, record the key there.
 
 ## Step 5: Dispatch subagents
 
@@ -259,7 +259,7 @@ and drop findings that have no concrete failure scenario.
 
 **Jira: `design-round-<n>`.** If Jira is active, after each goldfish or critic round post
 `design-round-<n>` (verdict and what changed) only when the round changed the doc or its verdict
-was not clean. `n` is one global counter across goldfish and critic rounds. The subagents never
+was not clean, then record the key in `jira.commented`. `n` is one global counter across goldfish and critic rounds. The subagents never
 call Jira; post from the verdict they report.
 
 Run the goldfish first; there is no point critiquing a doc that cannot be understood. Loop:
@@ -283,8 +283,8 @@ approval, set `status: approved` in the frontmatter and tick the gates.
 
 **Jira, on approval.** If Jira is active, offer once a second refresh of the ticket's description
 to match the approved scope (`jira.md` "Refreshing an existing ticket", key
-`description-updated-approved`; skip if already in `jira.commented`). Then post `approved`
-(problem, approach, chunk list, doc path). Across a whole design this is about 4-6 comments.
+`description-updated-approved`; skip if already in `jira.commented`, else record it after the update). Then post `approved`
+(problem, approach, chunk list, doc path) and record the key. Across a whole design this is about 4-6 comments.
 
 In the same question, propose the implementer model and effort. Default `opus` at `medium`
 effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where

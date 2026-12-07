@@ -27,7 +27,8 @@ worth protecting, so never fall through to a silent full setup. Ask first.
 `.claude/workflow/` is git-ignored, so a fresh clone or a new git worktree has the agents but
 no `project-config.json`. Gating on both would make the upgrade option unreachable exactly
 where this plugin expects you to work, and would regenerate tuned agents without asking. The
-upgrade path does not read `project-config.json` at all.
+upgrade path does not read `project-config.json`, except for the Jira offer in Step 0 (Step 4J), which
+reads it and, on a verified setup, adds only the `jira` key.
 
 - Use AskUserQuestion. If the config is missing, say so in the question text and note that
   "Re-run full setup" will recreate it:
@@ -241,8 +242,8 @@ Then state plainly that custom-zone findings were reported only, and that fixing
 ordinary edit the user can ask for.
 
 Continue with Step 5 (permissions) and Step 6 (context excerpts), both of which are already
-idempotent. Skip Step 4 — `project-config.json` is the user's, and an upgrade must not reset
-paths they chose.
+idempotent. Skip Step 4 except the Jira offer (4J) described in Step 0 — `project-config.json` is the user's,
+and an upgrade must not reset paths they chose, so only the `jira` key may be added.
 
 ### Step 4: Write Project Config
 
