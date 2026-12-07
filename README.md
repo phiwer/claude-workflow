@@ -75,11 +75,14 @@ excerpts are regenerated, as they are on any run.
 
 | Skill | Model | What it does |
 |---|---|---|
+| `/phiwer:wf-discover` | Opus | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
 | `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, argues the design with you toward six gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), and gets your approval. |
 | `/phiwer:wf-build` | Sonnet | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), reviews and commits each chunk, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). |
 | `/phiwer:wf-close` | Sonnet | Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals. |
 
 ```
+/phiwer:wf-discover <description of the idea>    # optional; ends in proposed tasks
+# new session
 /phiwer:wf-design TRA-1 [description + attach images]
 # new session
 /phiwer:wf-build TRA-1
@@ -87,8 +90,8 @@ excerpts are regenerated, as they are on any run.
 /phiwer:wf-close TRA-1
 ```
 
-The five agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
-`phiwer:implementer`, `phiwer:code-reviewer`). Project agents from `/wf-init` are domain
+The seven agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
+`phiwer:implementer`, `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
 specialists that `/wf-design` can use for research or as a lens critic.
 
 ### Tiers
@@ -118,6 +121,11 @@ the residue goes to you instead of looping again.
 only if the project keeps its tickets in a file rather than an issue tracker: `/wf-design` then
 reads a ticket's entry from it, and `/wf-close` marks the ticket complete. `/wf-init` offers it
 when it finds a `ROADMAP.md`, `BACKLOG.md` or `TODO.md`.
+
+`discoveryDir` is optional and defaults to `docs/discovery`: the folder where `/wf-discover`
+keeps its discoveries, one subfolder per feature slug. `/wf-design` reads a discovery from there
+when a ticket's description or roadmap entry references it. `/wf-init` does not ask about it;
+set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 
 `deleteSpecOnClose` is optional and `false` by default. Set it to `true` (`"deleteSpecOnClose": true`)
 for repos that don't want specs kept: `/wf-close` still verifies, writes As-built and the
@@ -214,6 +222,50 @@ Before 2.5, specs went into a flat `designDir` (default `docs/design`). They are
 there; `/wf-init` offers to move the finished ones, and `/wf-close` moves an in-flight ticket's
 spec when it closes. `docs/specs/archive` from the pre-2.0 pipeline stays where it is and is
 still scanned for rule citations.
+
+### Discovery
+
+`/phiwer:wf-discover` is for the step before a ticket exists: an idea that has to be understood
+and explained, to engineers and product people alike, before it can be split into tickets. It
+is keyed by a feature **slug** rather than a ticket. `/phiwer:wf-discover <description>` starts
+one (Claude proposes the slug, you confirm it); `/phiwer:wf-discover <slug>` resumes it.
+
+```
+docs/discovery/<slug>/
+  2026-12-07-discovery.md                 the discovery doc
+  2026-12-07-workflow.mmd .svg .png       today vs proposed workflow (required)
+  2026-12-07-system-map.mmd .svg .png     systems and modules, new / changed / unchanged (required)
+  2026-12-07-sequence-<topic>.mmd ...     optional diagrams from the catalogue
+  2026-12-09-discovery.md                 a later iteration; `previous:` links back
+  2026-12-09-workflow.mmd .svg .png       only diagrams revised that day get a new date
+```
+
+Revisions are new dated snapshots: a doc or diagram changed on a later day is written under that
+day's date and the old file stays, so links never break and the evolution of the idea stays
+visible. A change on the same day overwrites that day's file. The doc's top half (summary,
+problem, actors, today and proposed, scope) is written for product people; the bottom half
+(system changes with `file:line` references, decisions, open questions, proposed tasks) for
+engineers.
+
+Diagrams come from a catalogue layered by audience (product, interaction, engineering) with one
+shared colour code for new, changed, unchanged and removed parts. `workflow` and `system-map` are
+always drawn; `task-plan` is drawn when there are three or more tasks. The **diagrammer** writes
+the source, renders it, looks at the PNG and fixes what it sees, so the session never handles
+render errors or images itself. Before the tasks are final, an **outsider** reads only the doc
+and the PNGs and reports what it understood (at most two rounds).
+
+Rendering needs the Mermaid CLI (`npm install -g @mermaid-js/mermaid-cli`, provides `mmdc`) and
+optionally Graphviz (`dot`, used for large system maps). Without a renderer the diagram source
+is still written and embedded in the doc as a `mermaid` block, which GitHub and most IDEs
+render; a later run renders it once a renderer is installed. Expect roughly 200 KB per Mermaid
+SVG.
+
+A discovery ends in proposed tasks, each with a description you can pass to `/wf-design` as
+is. If `roadmapFile` is set, the tasks are also appended there after you confirm them, with the
+next free ticket IDs when the roadmap uses IDs. The skill does not commit; it lists the files it
+wrote and prints one `/phiwer:wf-design` line per task. A discovery may also conclude without
+tasks when the idea is dropped. Its token usage goes to
+`{specDir}/token-ledger/discovery-<slug>.csv`.
 
 ### Worktrees
 

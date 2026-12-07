@@ -53,6 +53,8 @@ updated: <YYYY-MM-DD>
 How the relevant parts of the system work today, with file references
 (`path/to/File.java:line` where useful). Name upstream/downstream systems and who owns them.
 
+Discovery this comes from: <path to the snapshot> (or none)
+
 Earlier specs this builds on, with what each still says that matters here:
 - `<TICKET>` (`<path>`): <what it decided>. <superseded by this | changed: <what> | still holds>
 

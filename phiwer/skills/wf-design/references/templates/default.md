@@ -39,6 +39,8 @@ updated: <YYYY-MM-DD>
 How the relevant parts of the system work today, with file references
 (`path/to/file.ext:line` where useful). Only what a reader needs to understand this change.
 
+Discovery this comes from: <path to the snapshot> (or none)
+
 Earlier specs this builds on, with what each still says that matters here:
 - `<TICKET>` (`<path>`): <what it decided>. <superseded by this | changed: <what> | still holds>
 

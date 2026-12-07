@@ -51,6 +51,8 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
   Jira branch follows `{SKILL_DIR}/../../references/jira.md` (read it once, when the first Jira
   branch runs): sections `Tool loading`, `Failure policy`, `Transition by name`, `Comments`,
   `Milestone keys`, `Ticket state`. Only this session calls Jira; subagents never do.
+- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
+  feature slug, with dated snapshots); read only, see Step 1.
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. The
 context file is `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`.
@@ -93,6 +95,13 @@ override) the user's description.
 - If the doc is `approved` or `built`, say so and point at `/wf-build` or `/wf-close` instead
   of re-planning, unless the user wants to reopen the design (then set `status: draft`).
 - Otherwise, start at Step 2.
+
+**Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
+roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
+(the lexicographically last `*-discovery.md` in its folder) and the sources of the diagrams it
+embeds (the `[source](...)` links, `.mmd` or `.dot`). Treat it as input on intent and scope; the
+code still wins on how the system works. List the snapshot's path in the doc's Context under
+"Discovery this comes from". Without such a reference, nothing changes.
 
 ## Step 2: Propose a tier
 

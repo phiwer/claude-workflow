@@ -426,7 +426,7 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
 ### Chunk progress
 - [x] Chunk 1: diagram catalogue and diagrammer agent
 - [x] Chunk 2: discovery template, outsider agent, wf-discover skill
-- [ ] Chunk 3: wf-design/wf-init/README integration and version bump
+- [x] Chunk 3: wf-design/wf-init/README integration and version bump
 
 ## Verification
 - Chunk 1: every example source in the catalogue renders without error with the catalogue's
@@ -479,3 +479,7 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
 - Chunk 2: Step 9 phase key suffix is "the next number after the existing ones" (the plan said
   only `-s2`, `-s3`, …); a discovery concluded without tasks shows the snapshot path and reason
   in place of hand-off lines.
+- Chunk 3: the `/wf-design` discovery rule is a "Discovery input" paragraph at the end of Step 1,
+  applied to new docs only (a resumed doc already lists it in Context); it names how to find the
+  latest snapshot and the diagram sources (the `[source](...)` links). README's Discovery section
+  sits between Specs and Worktrees.

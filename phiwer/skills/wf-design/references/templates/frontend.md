@@ -49,6 +49,8 @@ How the relevant screens and code work today, with file references (`path/to/fil
 where useful). Name the route, the components, where the data comes from, and the backend
 endpoints involved.
 
+Discovery this comes from: <path to the snapshot> (or none)
+
 Earlier specs this builds on, with what each still says that matters here:
 - `<TICKET>` (`<path>`): <what it decided>. <superseded by this | changed: <what> | still holds>
 

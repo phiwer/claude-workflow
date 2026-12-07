@@ -381,6 +381,8 @@ never shared. Run `git rev-parse --is-inside-work-tree 2>/dev/null` first; if it
 already present:
 - `.claude/workflow/`, `.claude/agents/`, `.claude/context/`
 - `{specDir}/` (and, if `{specDir}` is a path inside the repo, nothing else for specs)
+- `{discoveryDir}/` (`discoveryDir` from the config, default `docs/discovery/`), where
+  `/wf-discover` writes its docs and diagrams
 - the project template's path, if `designTemplate` is a path inside the repo
 Then run `git status --short` and tell the user what is still visible. Exclude rules do not
 hide files that are already tracked, so report any workflow file git already tracks instead of
@@ -506,6 +508,7 @@ Otherwise display:
 ### Config
 - Sharing: {local only (via .git/info/exclude) | shared via git}
 - Spec directory: {specDir} (specs in {specDir}/<ticket prefix>/)
+- Discovery directory: {discoveryDir, default docs/discovery}
 - Design doc template: {designTemplate}
 - Roadmap file: {roadmapFile, or "none"}
 - Specs on close: {deleted by /wf-close | kept}
@@ -516,6 +519,7 @@ Otherwise display:
   /wf-close)
 
 ### Available commands
+- /wf-discover          Explore and communicate an idea with diagrams, ending in tasks (optional, before /wf-design)
 - /wf-design            Plan a ticket (default) — design doc, goldfish test, critic, your approval
 - /wf-build             Implement the approved doc chunk by chunk (fresh session)
 - /wf-close             Verify against the doc, as-built, retrospective, rule updates, token totals
