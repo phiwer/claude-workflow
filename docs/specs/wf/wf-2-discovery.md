@@ -427,6 +427,7 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
 - [x] Chunk 1: diagram catalogue and diagrammer agent
 - [x] Chunk 2: discovery template, outsider agent, wf-discover skill
 - [x] Chunk 3: wf-design/wf-init/README integration and version bump
+- Build review: CLEAN after 1 pass(es) on 14734ff..6765fe8 (4 minor, 4 nit findings left unfixed, reported to the user; the later one-line commit 0a493b3 was not reviewed); no project test or static-analysis commands exist (no CLAUDE.md), the chunk Verification checks were rerun by the reviewer and are green; the manual end-to-end check was not run
 
 ## Verification
 - Chunk 1: every example source in the catalogue renders without error with the catalogue's
