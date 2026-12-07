@@ -249,7 +249,7 @@ the config/context schemas in this Plan are present. Chunk 6: the version appear
 - [x] Chunk 1: Shared Jira reference
 - [x] Chunk 2: wf-init Jira setup and verification
 - [x] Chunk 3: wf-design ticket handling and milestone comments
-- [ ] Chunk 4: wf-build chunk comments
+- [x] Chunk 4: wf-build chunk comments
 - [ ] Chunk 5: wf-close closing comment and In Review
 - [ ] Chunk 6: README and version bump
 
@@ -275,4 +275,5 @@ ledger.
 - Chunk 1: split the `description-updated` milestone key into `description-updated-start` and `description-updated-approved`, so the two refresh offers (Step 2b and before `approved`) are each guarded once. Later chunks must use these keys.
 - Chunk 2: in `upgradeOnly` mode, Step 0 now says the config stays untouched except that a missing `jira` block is offered once via 4J (the plan said "leaves config alone but offers 4J", which needs a write). Step 4J is a `####` subsection placed before the config write so the `jira` block goes into the same JSON.
 - Chunk 3: the pre-`approved` refresh offer is made for any Jira ticket, including one created in Step 2b, since by approval the scope may have moved (the plan said "an existing ticket"). Small-tier file list comment is posted with the `Design:` label and has no milestone key (session-only state, no resume).
+- Chunk 4: Jira read is Step 0 item 6 in wf-build. The `escalation-<n>-<k>` comment is posted before the user is asked (so Jira shows the pause), for both STOPPED and BLOCKED. `build-done` is Step 2 item 8; no transition in build.
 
