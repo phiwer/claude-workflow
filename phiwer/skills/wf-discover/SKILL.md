@@ -1,7 +1,7 @@
 ---
 name: wf-discover
 description: Discovery before design. Explores and communicates a fuzzy feature idea with engineers and product people - what it is, which workflows, actors and systems it touches - in a dated discovery doc with rendered diagrams (Mermaid/Graphviz, drawn by a diagrammer subagent), tested by an outsider subagent for comprehension, and ending in proposed tasks ready for /wf-design. Optional step before /wf-design. Use when the user wants to explore, discover or communicate an idea, says "let's discover", asks for diagrams of a feature idea, or resumes a discovery by its slug.
-argument-hint: [slug to resume, or a description of what to discover]
+argument-hint: "[slug to resume, or a description of what to discover]"
 allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion
 model: opus
 ---
@@ -119,14 +119,17 @@ tasks. Then, if a renderer is now present for a diagram that has a source but no
 dispatch a diagrammer to render it (this is an edit: snapshot rules apply) and replace its
 `mermaid` block with the image embed.
 
-**Start**: propose a slug (kebab-case, 2–4 words) and confirm it with AskUserQuestion. Create
+**Start**: propose a slug (kebab-case, 2–4 words) and confirm it with AskUserQuestion. If
+`{discoveryDir}/<slug>/` already exists, never overwrite it: ask whether to resume it or pick
+another slug. Create
 `{discoveryDir}/<slug>/` and `{today}-discovery.md` from `references/discovery-template.md`,
 headings and frontmatter only, `status: exploring`, `previous:` empty.
 
 ## Step 2: Context file
 
-If absent, write `{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}-context.json`, so token usage
-can be recorded. The complete file:
+If absent, write `{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json`, so token usage
+can be recorded. The name deliberately ends in `.context.json`, not `-context.json`, so that
+`/wf-build` and `/wf-clear-context`, which glob `*-context.json` for tickets, never see it. The complete file:
 ```json
 {
   "featureId": "discovery-{slug}",
@@ -249,7 +252,7 @@ Without a roadmap, the tasks stay in the doc only. Set the doc's `status: conclu
    ```bash
    TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
    if [ -f "$TU" ]; then
-     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "discovery-{slug}"
+     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json" --ledger-dir "{specDir}/token-ledger" --ticket "discovery-{slug}"
    else
      echo "token-usage: script not found, skipping (best-effort)"
    fi

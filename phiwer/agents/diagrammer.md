@@ -40,7 +40,8 @@ with what is missing.
    product diagrams use plain language with no class, file or table names; engineering diagrams
    may use module names. Title, colour classes, legend and the ~15 node limit as in the
    catalogue. If the content needs more than ~15 nodes, split it into two diagrams with
-   `-{topic}` suffixes on the Output base and say so in the report.
+   `-{topic}` suffixes on the Output base and say so in the report. Exception: a `system-map`
+   with `Language: graphviz` may exceed ~15 nodes; the session chose Graphviz for exactly that.
 4. Render, if a renderer for the language is present (`mmdc=yes` for Mermaid, `dot=yes` for
    Graphviz): the SVG and PNG commands from the catalogue. On a Chromium sandbox error from
    `mmdc`, retry with the `--no-sandbox` puppeteer config as the catalogue shows, in a `mktemp`
