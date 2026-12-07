@@ -425,6 +425,7 @@ each of these entries to the `allow` array if not already present:
 
 ```
 "Skill(wf-init)"
+"Skill(wf-discover)"
 "Skill(wf-design)"
 "Skill(wf-build)"
 "Skill(wf-close)"

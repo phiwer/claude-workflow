@@ -483,3 +483,6 @@ Chunk notes: 2 depends on 1 (the skill's brief references the catalogue and agen
   applied to new docs only (a resumed doc already lists it in Context); it names how to find the
   latest snapshot and the diagram sources (the `[source](...)` links). README's Discovery section
   sits between Specs and Worktrees.
+- After chunk 3 (user decision, 2026-12-07): `/wf-init` Step 5 also writes `"Skill(wf-discover)"`
+  to the allow list, so `/wf-discover` runs without a permission prompt like the other skills.
+  The plan had not listed it.
