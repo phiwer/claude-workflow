@@ -141,6 +141,49 @@ The bundled templates give structure only; project conventions belong in `CLAUDE
 `.claude/rules/`, which every phase already follows. `/wf-init` recommends a template from the
 detected stack.
 
+### Jira
+
+Optional. `/wf-init` asks "Use Jira?" and, on yes, finds the Jira MCP server your project uses,
+asks for the site URL, project key and issue type, maps each operation to one of the server's
+tools and verifies the project with a read-only lookup. Nothing is enabled until that check
+passes. The result is a `jira` block in `project-config.json`:
+
+```json
+"jira": {
+  "enabled": true,
+  "mcpServer": "atlassian",
+  "siteUrl": "https://example.atlassian.net",
+  "projectKey": "TRA",
+  "issueType": "Task",
+  "statuses": { "inProgress": "In Progress", "inReview": "In Review" },
+  "tools": { "getProject": "mcp__atlassian__...", "getIssue": "...", "listTransitions": "...",
+             "transition": "...", "addComment": "...", "createIssue": "...", "updateIssue": "..." }
+}
+```
+
+`cloudId` and `boardUrl` are optional. `statuses` maps the two workflow states to your Jira
+status names (for example `"inReview": "Code Review"`); on a mismatch the skill asks once and
+remembers the answer. `/wf-init` also adds an `mcp__<server>` allow rule to
+`.claude/settings.local.json` so the Jira tools do not prompt on every call. With `jira` absent
+or `enabled: false`, every skill behaves as before.
+
+The flow, with the Jira key as the ticket ID:
+
+| Phase | In Jira |
+|---|---|
+| `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds with findings, approved. |
+| `/wf-build` | One comment per committed chunk, one per STOPPED or BLOCKED escalation, and one with the final review and test result. |
+| `/wf-close` | A closing comment (verification, As-built highlights, any skipped updates), then moves the ticket to In Review. |
+
+Small-tier tickets get a files-to-touch comment and a summary, and move to In Review after the
+implementation, since no `/wf-close` runs for them.
+
+Only the orchestrating session calls Jira; subagents never do. The failure policy is stop and
+ask: when a call fails, the skill shows the error and asks whether to retry, skip that update
+(it is listed by `/wf-close`) or stop using Jira for the ticket. A long `/wf-build` can pause
+on this. Comments already posted are recorded in the ticket's context file, so a resumed
+session does not repost them. The shared rules live in `phiwer/references/jira.md`.
+
 ### Specs
 
 A spec is the design doc `/wf-design` writes. Specs are grouped by ticket prefix, so each

@@ -251,7 +251,7 @@ the config/context schemas in this Plan are present. Chunk 6: the version appear
 - [x] Chunk 3: wf-design ticket handling and milestone comments
 - [x] Chunk 4: wf-build chunk comments
 - [x] Chunk 5: wf-close closing comment and In Review
-- [ ] Chunk 6: README and version bump
+- [x] Chunk 6: README and version bump
 
 ## Verification
 No test suite exists in this repo; verification is by reading and by a dry run.
