@@ -75,8 +75,8 @@ Per chunk:
      following the project's commit rules in CLAUDE.md (ticket prefix, subject/body style).
      Tick the chunk in Chunk progress (same commit). Summarize for the user in a line or two.
      **Jira:** if Jira is active (Step 0.6) and `chunk-{n}` is not in `jira.commented`, post a
-     `Build:` comment with that key (chunk number, name, files, commit sha, tests added), then
-     record the key in `jira.commented`.
+     concise `Build:` comment with that key (one line on what the chunk delivered; no files, shas or
+     counts; see `Comments`), then record the key in `jira.commented`.
    - **STOPPED**: **Jira:** if Jira is active, first post a `Build:` comment with key
      `escalation-{n}-{k}` (`k` = how many STOPPED/BLOCKED outcomes this chunk has had, counting
      this one; skip if already in `jira.commented`) saying what stopped and what is being

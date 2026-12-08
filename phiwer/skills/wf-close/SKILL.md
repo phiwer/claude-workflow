@@ -141,9 +141,9 @@ committing.
    else keeps them, and tell the user that rule citations tagged with this ticket now point at
    a deleted spec (history keeps it). Delete only this ticket's spec, never an earlier one.
 2. **Jira: `closed`.** Before the context file is deleted, if Jira is active: unless `closed` is
-   already in `jira.commented`, post a `Close:` comment with that key (verification result,
-   As-built highlights, and the `jira.skipped` entries one line each; refer to the doc by its
-   repo-relative path, or say the spec was deleted), then record the key in `jira.commented`.
+   already in `jira.commented`, post a concise `Close:` comment with that key (what was delivered,
+   whether verification passed, any notable deviation, in 2-3 lines, plus the `jira.skipped`
+   entries one line each; see `Comments`), then record the key in `jira.commented`.
    Then move the ticket to the `inReview` status by `Transition by name` (already there: do
    nothing). Failures follow `Failure policy`.
 3. Delete the context file from **both** locations it may exist in:
