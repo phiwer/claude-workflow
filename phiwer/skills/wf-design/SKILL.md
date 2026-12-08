@@ -110,10 +110,11 @@ user confirm or override (AskUserQuestion). The user decides. Don't run large-ti
 small work; that is how a process gets abandoned.
 
 For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
-and why (if Jira is active, also post them as a comment; see Comments in `jira.md`), then implement
+and why (if Jira is active, also post a one-line comment on what will change; see Comments in
+`jira.md`), then implement
 directly in this session, following CLAUDE.md and `.claude/rules/`, with tests. Stop using this
 skill's remaining steps. If Jira is active, finish by commenting a short summary (`Design:`
-label) and transitioning to `statuses.inReview` (no `/wf-close` runs for small tickets); Jira
+label, 2 lines at most) and transitioning to `statuses.inReview` (no `/wf-close` runs for small tickets); Jira
 state is session-only, nothing is written to a context file. Escalate to medium if the change
 turns out bigger than it looked.
 
@@ -137,7 +138,7 @@ Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed
   already written from the full description; do not refresh it.
 - From here on, TICKET is the Jira key when one was created or given.
 - Transition to `statuses.inProgress` (`Transition by name`) and post `started` ("Design started:
-  tier and problem"), unless `started` is already in `jira.commented`.
+  the problem in a sentence, and the tier"), unless `started` is already in `jira.commented`.
 
 ## Step 3: Create the doc early
 

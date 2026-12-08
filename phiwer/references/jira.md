@@ -103,9 +103,16 @@ its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disable
 
 ## Comments
 
-- Plain prose for humans. Format: `<Phase>: <headline>` then a short body. Phase label is
-  `Design`, `Build` or `Close`.
-- Never paste the doc, never include secrets; refer to the doc by repo-relative path.
+- The reader is someone watching the ticket, not the implementer. They need the progress and a
+  little of how and why the work went the way it did: the problem, what was done or decided,
+  and the outcome. Nothing else.
+- **Keep it short.** Format: `<Phase>: <headline>` (one line), then at most 2-3 short lines or
+  bullets, about 60 words in total. One sentence per point. No file lists, no function or
+  config names unless the point is unintelligible without one, no commit shas, no test counts,
+  no restating the design doc, no process narration (which subagents ran, how many rounds).
+  Phase label is `Design`, `Build` or `Close`.
+- Say what changed for the user or the system and why it matters; not what was typed.
+- Never paste the doc, never include secrets. The doc path appears once, in `approved`.
 - A milestone with nothing to say is not posted.
 - After posting, append the milestone key to `jira.commented`.
 
@@ -113,16 +120,16 @@ its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disable
 
 | Key | Posted by | Content |
 |-----|-----------|---------|
-| `started` | design | tier and problem |
-| `design-chosen` | design | approach and one line per rejected alternative, once gates 3 and 4 are met |
-| `design-round-<n>` | design | verdict and what changed; `n` is a global counter across goldfish and critic rounds; posted only when the round changed the doc or its verdict was not clean |
-| `approved` | design | problem, approach, chunk list, doc path |
-| `description-updated-start` | design | what changed in the title or description at ticket setup (`/wf-design` Step 2b) |
-| `description-updated-approved` | design | what changed in the title or description just before `approved` |
-| `chunk-<n>` | build | chunk number, name, files, commit sha, tests added |
-| `escalation-<n>-<k>` | build | chunk `n`, k-th STOPPED/BLOCKED outcome of that chunk |
-| `build-done` | build | review verdict and test result |
-| `closed` | close | verification result, As-built highlights, the `jira.skipped` list |
+| `started` | design | the problem in one sentence and the tier |
+| `design-chosen` | design | the chosen approach in one or two sentences and the main alternative rejected, with why, once gates 3 and 4 are met |
+| `design-round-<n>` | design | one line: what the review found that changed the design; `n` is a global counter across goldfish and critic rounds; posted only when the round changed the design, not for wording fixes or clean rounds |
+| `approved` | design | one line on the approach, the chunk titles as a short list, doc path |
+| `description-updated-start` | design | one line: what changed in the title or description at ticket setup (`/wf-design` Step 2b) |
+| `description-updated-approved` | design | one line: what changed in the title or description just before `approved` |
+| `chunk-<n>` | build | one line: what the chunk delivered and the outcome (for example "wf-build now comments per chunk"); no files, shas or counts |
+| `escalation-<n>-<k>` | build | chunk `n`, k-th STOPPED/BLOCKED outcome of that chunk: what stopped it and what is being decided, in one or two lines |
+| `build-done` | build | one line: review verdict and test result |
+| `closed` | close | what was delivered, whether verification passed, and any notable deviation, in two or three lines; plus the `jira.skipped` list, one line each |
 
 `jira.skipped` entries are listed one line each in the `closed` comment and in the chat.
 

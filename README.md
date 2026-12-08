@@ -179,9 +179,11 @@ The flow, with the Jira key as the ticket ID:
 
 | Phase | In Jira |
 |---|---|
-| `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds with findings, approved. |
+| `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds that changed the design, approved. |
 | `/wf-build` | One comment per committed chunk, one per STOPPED or BLOCKED escalation, and one with the final review and test result. |
-| `/wf-close` | A closing comment (verification, As-built highlights, any skipped updates), then moves the ticket to In Review. |
+| `/wf-close` | A closing comment (what was delivered, verification, any skipped updates), then moves the ticket to In Review. |
+
+Comments are kept short for people watching the ticket: a headline and two or three short lines on the problem, the decision or what a chunk delivered, and the outcome. No file lists, shas or process narration.
 
 Small-tier tickets get a files-to-touch comment and a summary, and move to In Review after the
 implementation, since no `/wf-close` runs for them.
