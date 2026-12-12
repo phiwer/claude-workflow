@@ -827,6 +827,7 @@ knows where to resume.
 - [x] Chunk 2: rule coverage script, wf-close and code-reviewer integration
 - [x] Chunk 3: wf-build loop, implementer brief, File-cell rule in gate 5 and templates
 - [x] Chunk 4: wf-init question, README and version bump
+- Build review: CLEAN after 1 pass(es) on 6884eb5..00eadaf; `python3 -m unittest discover -s phiwer/scripts/tests` green (52 tests). A first reviewer run that read only part of the doc and script was discarded and repeated in full; no CLAUDE.md commands exist in this repo.
 
 ## Verification
 - Chunk 1, as unit tests in temporary git repositories:
@@ -1050,3 +1051,9 @@ reader would otherwise be misled by.
 - Chunk 4: the README's guardrails example is the plan's (ADR paths in `rules`); the reference
   file's example uses one ADR path and one prose id. The `/wf-build` row in "The flow" links to
   the new section.
+- Build review: `--all` mode also fails on lines added to a shrink-only file in a dirty tree,
+  because step 8 re-runs the shrink-only step on the final tree; at the end of a build the tree
+  is clean, so this does not show.
+- Build review: the check-changed-tree comparison hashes a directory entry in `git status` (an
+  untracked nested repository or a submodule) as the constant `dir`, so a check that rewrites
+  files inside one is not detected.
