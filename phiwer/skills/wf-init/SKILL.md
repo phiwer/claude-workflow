@@ -99,9 +99,9 @@ is explicitly listed, not hidden behind a vague "Other".
 - AskUserQuestion cannot pre-select; instead put candidates that match detected signals first
   and mark them "(Recommended)"
 - **Ask this agent batch in its own AskUserQuestion call, and nothing else in it.** Never add
-  the spec directory, roadmap, template, worktree, guardrails or sharing questions to it: those are asked
-  later (Step 4), one AskUserQuestion call each, only after this one returns. Merged calls
-  leave the user with "you haven't answered all questions" for a question they never saw.
+  the spec directory, roadmap, template, worktree, guardrails or sharing questions to it: those
+  are asked later (Step 4), one AskUserQuestion call each, only after this one returns. Merged
+  calls leave the user with "you haven't answered all questions" for a question they never saw.
 - Answers must not be required: a multi-select left empty means "none of these". If a
   question is reported as unanswered, treat it as none selected and carry on; never stall.
 
