@@ -1,0 +1,21 @@
+---
+title: Life of one chunk in the factory build
+---
+stateDiagram-v2
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  [*] --> Pending
+  Pending --> Implementing: runner starts an implementer
+  Implementing --> Checking: implementer reports done
+  Implementing --> Parked: implementer stops, the plan is wrong
+  Checking --> Committed: every check passes
+  Checking --> Implementing: a check fails, attempts left
+  Checking --> Parked: a check fails, no attempts left
+  Parked --> Pending: a person fixes the plan or the code
+  Committed --> [*]
+
+  class Pending, Committed unchanged
+  class Implementing changed
+  class Checking, Parked new

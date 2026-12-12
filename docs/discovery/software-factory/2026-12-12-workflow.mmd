@@ -1,0 +1,40 @@
+---
+title: Building a change, today and proposed
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+  classDef removed fill:#ffffff,stroke:#c62828,stroke-dasharray:5 5,color:#000
+
+  subgraph Today
+    direction TB
+    T1[Developer and AI assistant plan the change]:::unchanged --> T2[Developer approves the plan]:::unchanged
+    T2 --> T3[Developer supervises the assistant while it builds each part]:::removed
+    T3 --> T4[AI reviewer judges the work against written rules]:::unchanged
+    T4 --> T5[Developer and assistant close the ticket step by step]:::removed
+  end
+
+  subgraph Proposed
+    direction TB
+    P1[Developer and AI assistant plan the change]:::unchanged --> P2[Plan is checked for completeness automatically]:::new
+    P2 --> P3[Developer approves the plan]:::unchanged
+    P3 --> P4[Factory builds each part unattended]:::new
+    P4 --> P5{Automatic rule checks on every part}:::new
+    P5 -->|fail, tries left| P4
+    P5 -->|fail, out of tries| P7[Developer takes over the part that was handed back]:::new
+    P7 --> P4
+    P5 -->|pass| P6[AI reviewer advises on what the checks cannot cover]:::changed
+    P6 --> P8[Clean build, packaging and ticket updates run automatically]:::new
+  end
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L4[Removed]:::removed
+    L1 ~~~ L2 ~~~ L3 ~~~ L4
+  end
+  Legend ~~~ Today
+  Legend ~~~ Proposed

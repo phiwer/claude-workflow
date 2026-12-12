@@ -1,0 +1,21 @@
+---
+title: Software factory, proposed tasks
+---
+flowchart LR
+  A[1. Build guardrails<br/>phase 1]
+  B[2. Headless build runner<br/>phase 2]
+  C[3. Spec structure check<br/>phase 2]
+  H[8. Java architecture starter<br/>phase 2]
+  D[4. Scripted close<br/>phase 3]
+  E[5. Architecture delta in specs<br/>phase 3]
+  F[6. Verify and package<br/>phase 3]
+  G[7. Factory in CI<br/>phase 4]
+  A --> B
+  A --> C
+  A --> H
+  B --> D
+  B --> F
+  A --> E
+  C --> E
+  D --> G
+  F --> G
