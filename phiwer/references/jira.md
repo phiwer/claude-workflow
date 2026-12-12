@@ -127,7 +127,7 @@ its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disable
 | `description-updated-start` | design | one line: what changed in the title or description at ticket setup (`/wf-design` Step 2b) |
 | `description-updated-approved` | design | one line: what changed in the title or description just before `approved` |
 | `chunk-<n>` | build | one line: what the chunk delivered and the outcome (for example "wf-build now comments per chunk"); no files, shas or counts |
-| `escalation-<n>-<k>` | build | chunk `n`, k-th STOPPED/BLOCKED outcome of that chunk: what stopped it and what is being decided, in one or two lines |
+| `escalation-<n>-<k>` | build | chunk `n`, k-th escalation of that chunk, counting STOPPED, BLOCKED, guardrail-parked and guardrail exit-2 outcomes alike: what stopped it and what is being decided, in one or two lines |
 | `build-done` | build | one line: review verdict and test result |
 | `closed` | close | what was delivered, whether verification passed, and any notable deviation, in two or three lines; plus the `jira.skipped` list, one line each |
 

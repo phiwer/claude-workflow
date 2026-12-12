@@ -825,7 +825,7 @@ Ticked by /wf-build after each chunk is reviewed and committed; this is how a ne
 knows where to resume.
 - [x] Chunk 1: guardrails reference, run-guardrails script and its tests
 - [x] Chunk 2: rule coverage script, wf-close and code-reviewer integration
-- [ ] Chunk 3: wf-build loop, implementer brief, File-cell rule in gate 5 and templates
+- [x] Chunk 3: wf-build loop, implementer brief, File-cell rule in gate 5 and templates
 - [ ] Chunk 4: wf-init question, README and version bump
 
 ## Verification
@@ -1022,3 +1022,22 @@ reader would otherwise be misled by.
 - Chunk 2: in `/wf-close` the coverage block uses `if/else` instead of the citation block's
   `[ -f ] && … || echo` form, so that exit 1 is not reported as "script not found"; exit 2 is
   reported and does not block the close.
+- Chunk 3: in `/wf-build` the guardrail Step 0 work is item 7, after the Jira item, not a new
+  item directly after the worktree item: it needs the doc and Chunk progress read (items 4–5),
+  and appending keeps the existing numbering (`Step 0.6` is referenced in Step 1). Item 5's drift
+  rule forward-references item 7's test. Step 1's items are renumbered (new item 2 is the
+  guardrail run; review is 3, outcomes 4, continue 5), and the parked outcome is a fourth bullet
+  under item 4. The "who edits the doc" and resume rules are paragraphs at the top of Step 1.
+- Chunk 3: if `run-guardrails.py` is not found at `{SKILL_DIR}/../../scripts/` while guardrails
+  are active, `/wf-build` tells the user and dispatches nothing (the plan did not say; the other
+  scripts are best-effort, but a silent skip would defeat the guardrail).
+- Chunk 3: a re-run after the session's own small fix keeps the same attempt number (the pass did
+  not raise it); only a failing re-run raises it, as the plan's attempt rule implies.
+- Chunk 3: the implementer gets a short "Before you start" paragraph naming the two- or
+  three-line brief, and its report's "Deviations logged" line says that with guardrails the
+  deviations are listed for the session to log.
+- Chunk 3: the plan does not say how an `--all` run that ends in ERROR (exit 2) appears in the
+  `Build review:` line; `/wf-build` documents only `guardrails: PASS` and `FAIL <check id>`.
+- Chunk 3: the implementer's "When a guardrail report is given" section tells it to revert a
+  file with a scope failure unless the chunk plainly needs it (then `STOPPED`); the plan named
+  only protected paths for reverting.

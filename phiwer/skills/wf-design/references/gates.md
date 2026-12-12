@@ -42,8 +42,10 @@ options someone would plausibly propose again later.
 
 **Pass:** Implementation lists every file to create or change with what changes and why,
 grouped into chunks that can each be implemented and verified on their own, with dependencies
-between chunks stated. Verification states how we will know it works: tests to add, behaviour to
-observe, what must not change.
+between chunks stated. Each File cell holds the full repo-relative path of every file the chunk
+creates, changes or deletes, each in backticks, test files included; no abbreviations such as
+`.../x.md`. Verification states how we will know it works: tests to add, behaviour to observe,
+what must not change.
 
 **Faked when:** entries like "update service layer as needed". Every entry should name a file
 and a concrete change. A chunk that cannot be verified without a later chunk is too small or

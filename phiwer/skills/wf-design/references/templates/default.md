@@ -58,6 +58,8 @@ What it was, and why it lost.
 ## Implementation
 Every file created or changed, grouped into chunks. A chunk is a unit one implementer can
 complete and verify on its own; later chunks may depend on earlier ones.
+Each File cell holds the full repo-relative path of every file the chunk creates, changes or
+deletes, each in backticks, test files included; no abbreviations such as `.../x.md`.
 
 | Chunk | File | Change | Why |
 |-------|------|--------|-----|
