@@ -1,0 +1,2 @@
+timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total
+2026-12-12T15:31:42+00:00,WF-3,wf-design,Philip Werner,claude-fable-5-2,10771732,2771799,7,13543531
