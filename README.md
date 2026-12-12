@@ -77,7 +77,7 @@ excerpts are regenerated, as they are on any run.
 |---|---|---|
 | `/phiwer:wf-discover` | Opus | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
 | `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, argues the design with you toward six gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), and gets your approval. |
-| `/phiwer:wf-build` | Sonnet | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), reviews and commits each chunk, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). |
+| `/phiwer:wf-build` | Sonnet | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), reviews and commits each chunk (when [guardrails](#guardrails) are configured, only after its deterministic checks pass, with bounded retries), handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). |
 | `/phiwer:wf-close` | Sonnet | Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals. |
 
 ```
@@ -148,6 +148,83 @@ keep the frontmatter, Gates, Alternatives, Implementation (with Chunk progress) 
 The bundled templates give structure only; project conventions belong in `CLAUDE.md` and
 `.claude/rules/`, which every phase already follows. `/wf-init` recommends a template from the
 detected stack.
+
+### Guardrails
+
+Optional. Guardrails are deterministic checks (compile, architecture tests, unit tests) that
+`/wf-build` runs on every chunk before it commits, so the same code always gets the same pass
+or fail instead of a language model's judgment. They live in `.claude/guardrails.json`, which,
+unlike `project-config.json`, is **committed** and shared with the team. Without that file in
+`HEAD`, every skill behaves exactly as before. `/wf-init` offers to write a skeleton in full
+setup (it proposes checks from `CLAUDE.md` and never overwrites an existing file); in an
+existing project, create it by hand from this example. It takes effect once it is committed.
+
+```json
+{
+  "version": 1,
+  "maxAttempts": 3,
+  "checks": [
+    {"id": "compile", "run": "./gradlew -q compileJava compileTestJava", "timeoutSec": 300},
+    {"id": "architecture", "run": "./gradlew -q :architecture-tests:test", "timeoutSec": 600,
+     "rules": ["docs/adr/0012-aggregate-references.md", "docs/adr/0014-module-boundaries.md"]},
+    {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200}
+  ],
+  "ruleFiles": ["docs/adr/*.md"],
+  "protectedPaths": ["CLAUDE.md", ".claude/rules/**", "docs/adr/**", "architecture-tests/**",
+                     "build.gradle.kts"],
+  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"]
+}
+```
+
+- `checks` run in order, cheapest first, under Git Bash or `bash` when available; the first
+  failure ends the run. `timeoutSec` defaults to 600.
+- `protectedPaths` are files the implementer may not change (the config file itself always is).
+  A protected file is allowed only when the approved design doc lists that exact path for the
+  chunk; `/wf-build` shows every such authorization before the first dispatch.
+- `shrinkOnlyPaths` are baselines of tolerated violations (such as ArchUnit's freeze store):
+  lines may be removed, never added. Growing one is a human edit.
+- Every changed file must be listed for the chunk in the doc's Implementation table (full
+  repo-relative paths, test files included), or the run fails with a scope failure.
+
+The script is `phiwer/scripts/run-guardrails.py` (stdlib Python). It never edits, reverts or
+commits anything, and it reads the config and the design doc from commits, never from the
+working tree, so an implementer cannot change its own verdict. The full rules are in
+`phiwer/references/guardrails.md`.
+
+**In `/wf-build`.** With guardrails active, chunks are built one at a time. Before the first
+dispatch a preflight run validates the config and the doc's Implementation table and asks you
+about any uncommitted files. After each implementer reports DONE the checks run:
+
+- **Pass:** the chunk is reviewed and committed as usual; its progress tick records the
+  attempts it took, e.g. `(attempts: 2)`.
+- **Fail:** a new implementer fixes forward from the report, up to `maxAttempts` attempts per
+  chunk (default 3). After the last one the chunk is **parked**: nothing is committed and the
+  build stops for you to fix it by hand, change the doc or change the guardrail. A commit made
+  by an implementer parks the chunk at once.
+- **Error** (bad config, unreadable table, a check that cannot start or that writes into the
+  tree): handled like BLOCKED, with no retry.
+
+The implementer does not edit the design doc while guardrails are active; it reports deviations
+and the build session records them. At the end of the build the checks run once more, next to
+the test commands in `CLAUDE.md`.
+
+**Rule coverage.** A check names the rules it enforces in `rules`: ADR paths matched by
+`ruleFiles`, or ids of prose rules in `CLAUDE.md` and `.claude/rules/*.md`, written as a
+bracketed id at the start of a list item (`- [ARCH-3] Aggregates reference other aggregates by
+id only.`; ticket tags stay in parentheses). `/wf-close` runs
+`phiwer/scripts/check-rule-coverage.py` and shows which rules are still prose only, as
+candidates for a check. The code-reviewer still judges every rule.
+
+**Limits.**
+- The verdict is deterministic; asking for it is not. The build session, a language model, is
+  instructed to run the script before every commit and could skip it, until a later headless
+  runner owns the commit.
+- The script sees only what `git status` shows. A file hidden from it (`git update-index
+  --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
+- Growing a shrink-only baseline is a human edit.
+
+So your **CI** stays the authority for merged code: have it run the same check commands, and
+protect the same paths there (for example with CODEOWNERS).
 
 ### Jira
 

@@ -99,7 +99,7 @@ is explicitly listed, not hidden behind a vague "Other".
 - AskUserQuestion cannot pre-select; instead put candidates that match detected signals first
   and mark them "(Recommended)"
 - **Ask this agent batch in its own AskUserQuestion call, and nothing else in it.** Never add
-  the spec directory, roadmap, template, worktree or sharing questions to it: those are asked
+  the spec directory, roadmap, template, worktree, guardrails or sharing questions to it: those are asked
   later (Step 4), one AskUserQuestion call each, only after this one returns. Merged calls
   leave the user with "you haven't answered all questions" for a question they never saw.
 - Answers must not be required: a multi-select left empty means "none of these". If a
@@ -309,6 +309,44 @@ Use AskUserQuestion:
 
 Set `worktreesEnabled` to `true` or `false` accordingly.
 
+Then ask about guardrails (full setup only; this step is skipped in `upgradeOnly` mode, and
+existing projects add the file by hand from the README example). Guardrails are deterministic
+checks that `/wf-build` runs on every chunk before it commits; the rules are in
+`{SKILL_DIR}/../../references/guardrails.md` (read it first if the user says yes).
+
+If `.claude/guardrails.json` already exists, do not ask: say it exists, leave it untouched and
+count its `checks` for Step 7.
+Otherwise use AskUserQuestion:
+- header: "Guardrails?"
+- question: "Run deterministic guardrails on every chunk in /wf-build? A committed .claude/guardrails.json lists check commands (compile, architecture tests, tests) and protected paths. /wf-build runs them after each implementer, retries a failing chunk up to maxAttempts times and does not commit it until they pass. Chunks are then built one at a time."
+- option1: label="Yes — write .claude/guardrails.json", description="Shared with the team; active once committed"
+- option2: label="No — skip", description="No guardrails; /wf-build reviews and commits as before"
+
+On yes:
+1. Propose the checks: from the test and static-analysis commands in `CLAUDE.md` and the build
+   tool detected in Step 1, choose a short list ordered cheapest first (compile, then
+   architecture or lint, then tests), each with an `id`, the `run` command and a `timeoutSec`.
+   This is your judgment, not a fixed mapping. With no command found, propose `[]`.
+2. Show the proposed `checks` to the user and let them confirm or edit the list
+   (AskUserQuestion, header "Guardrail checks": "Use these checks?" with options "Use them" and
+   "Edit them"; on edit, take the user's list).
+3. Write `.claude/guardrails.json` (never overwrite an existing file):
+   ```json
+   {
+     "version": 1,
+     "maxAttempts": 3,
+     "checks": [{"id": "{id}", "run": "{command}", "timeoutSec": {seconds}}],
+     "protectedPaths": ["CLAUDE.md", ".claude/rules/**"]
+   }
+   ```
+4. Tell the user that guardrails become active once the file is committed, and that CI should
+   run the same commands and protect the same paths.
+
+Remember `guardrailChecks` (the number of checks written, or "not configured") for Step 7; in
+`upgradeOnly` mode take it from an existing `.claude/guardrails.json`, if any. Do
+not store anything about guardrails in `project-config.json`. In `localOnly` mode,
+`.claude/guardrails.json` is not added to the exclude file: it only takes effect when committed.
+
 Then ask whether the workflow files are shared with the team:
 
 Use AskUserQuestion:
@@ -514,6 +552,7 @@ Otherwise display:
 - Roadmap file: {roadmapFile, or "none"}
 - Specs on close: {deleted by /wf-close | kept}
 - Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
+- Guardrails: {configured (.claude/guardrails.json, {N} checks; active once committed) | not configured}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by

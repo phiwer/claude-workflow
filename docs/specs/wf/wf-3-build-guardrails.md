@@ -826,7 +826,7 @@ knows where to resume.
 - [x] Chunk 1: guardrails reference, run-guardrails script and its tests
 - [x] Chunk 2: rule coverage script, wf-close and code-reviewer integration
 - [x] Chunk 3: wf-build loop, implementer brief, File-cell rule in gate 5 and templates
-- [ ] Chunk 4: wf-init question, README and version bump
+- [x] Chunk 4: wf-init question, README and version bump
 
 ## Verification
 - Chunk 1, as unit tests in temporary git repositories:
@@ -1041,3 +1041,12 @@ reader would otherwise be misled by.
 - Chunk 3: the implementer's "When a guardrail report is given" section tells it to revert a
   file with a scope failure unless the chunk plainly needs it (then `STOPPED`); the plan named
   only protected paths for reverting.
+- Chunk 4: `/wf-init` does not ask "Guardrails?" when `.claude/guardrails.json` already exists
+  (it says so and counts that file's checks for the summary); the checks are confirmed with a
+  second question ("Use them" / "Edit them"). The Step 7 `Guardrails:` line is also shown in
+  `upgradeOnly` mode, read from an existing file. In `localOnly` mode the file is not added to
+  `.git/info/exclude`, since it only works when committed. Step 2's list of questions never
+  batched with the agent question gains "guardrails".
+- Chunk 4: the README's guardrails example is the plan's (ADR paths in `rules`); the reference
+  file's example uses one ADR path and one prose id. The `/wf-build` row in "The flow" links to
+  the new section.
