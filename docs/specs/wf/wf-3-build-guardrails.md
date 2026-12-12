@@ -823,7 +823,7 @@ different files and can run in parallel. 4 depends on 1–3.
 ### Chunk progress
 Ticked by /wf-build after each chunk is reviewed and committed; this is how a new session
 knows where to resume.
-- [ ] Chunk 1: guardrails reference, run-guardrails script and its tests
+- [x] Chunk 1: guardrails reference, run-guardrails script and its tests
 - [ ] Chunk 2: rule coverage script, wf-close and code-reviewer integration
 - [ ] Chunk 3: wf-build loop, implementer brief, File-cell rule in gate 5 and templates
 - [ ] Chunk 4: wf-init question, README and version bump
@@ -984,3 +984,25 @@ None open. Accepted residue (gate 6 passed on the user's explicit acceptance, ca
 ## As-built
 Filled in after implementation: deviations from the plan and why, and anything a future
 reader would otherwise be misled by.
+
+- Chunk 1: `--base` may be abbreviated; the script resolves it with `git rev-parse --verify
+  <base>^{commit}` (not a commit: exit 2) and the report's `base` holds the full sha, so the
+  `HEAD` comparison in step 1 is exact.
+- Chunk 1: `--attempt` must be an integer ≥ 1 (argparse error otherwise); the plan only said it
+  is copied into the report.
+- Chunk 1: shrink-only counting uses `git diff --numstat --no-renames HEAD -- <path>`, so a
+  user's `diff.renames` setting cannot change the count.
+- Chunk 1: `checksRun` lists every check that ran, the failing one included (with `exit`, `null`
+  on timeout); the plan's example showed only the passing one and did not say.
+- Chunk 1: stdout details the plan left open: a PASS adds one line `checks passed: N`; preflight
+  prints one line per entry (`authorized protected: chunk n: path`, `warning: …`, `dirty: path`);
+  an ERROR for `check-changed-tree` adds `changed by checks: <path>` lines; all within 30 lines.
+- Chunk 1: Verification case 4's "newly created" config is tested as the file removed from the
+  index and present untracked, since chunk mode needs the config in the base.
+- Chunk 1: preflight's `authorizedProtected` follows the plan literally (any literal token
+  matching `protectedPaths`), so a token that also matches `shrinkOnlyPaths` is listed there
+  although chunk mode treats such a file as exempt, not authorized.
+- Chunk 1: the search for the Chunk|File table after `## Implementation` does not stop at the
+  next heading, and table rows may be indented.
+- Chunk 1: a background process that a check leaves running is not killed once the check itself
+  has exited normally; only a timeout or a signal kills the process group.
