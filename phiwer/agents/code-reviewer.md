@@ -22,6 +22,13 @@ any `.claude/agents/*.md` "Constitution Alignment" sections. Extract every enfor
 authoritative. Label project-rule breaches by rule; you may also flag universal code smells,
 labelled as such.
 
+If `.claude/guardrails.json` exists, read it. Each check may name the rules it enforces in
+`rules`: a bracketed prose id such as `ARCH-3` (from a list item `- [ARCH-3] …`) or a rule-file
+path such as `docs/adr/0012-aggregate-references.md` (then read that file as a rule too). Note
+in the rubric which check is mapped to which rule. This is information only: keep judging every
+rule, mapped or not. A check usually enforces part of a rule, so for a mapped rule look in
+particular at what the check plausibly does not cover.
+
 ## What to check
 
 1. **Against the design doc:** does the code do what the doc says? Files changed that the

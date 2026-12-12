@@ -98,6 +98,24 @@ If an older config sets `archiveDir` to somewhere outside `{specDir}`, add
 with `--design-dir "{legacyDocDir}"` and merge the counts.
 Never-cited rules are candidates for the user to reconsider, not automatic deletions.
 
+If `.claude/guardrails.json` exists, also check rule coverage (see
+`{SKILL_DIR}/../../references/guardrails.md`), from the repo root:
+```bash
+CR="{SKILL_DIR}/../../scripts/check-rule-coverage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
+if [ -f "$CR" ]; then
+  python3 "$CR" --rules CLAUDE.md '.claude/rules/*.md' --config .claude/guardrails.json
+else
+  echo "check-rule-coverage: script not found, skipping (best-effort)"
+fi
+```
+It prints `| Rule | Text | Enforced by |`, one row per `[ID]` prose rule and per active rule
+file from `ruleFiles`. Show the `prose only` rows to the user as candidates to convert into a
+check; they are not defects. Exit 1 means a stale mapping (listed under `Stale mappings:`: a
+check's `rules` names an unknown id, a missing or unmatched path or an inactive ADR, or an id
+is defined twice). Fix it with the user before committing rule changes; renaming or removing
+an `[ID]` in this step is the usual cause, and the config is a protected file the user edits.
+Exit 2 (unreadable config, not a git repository) is reported and does not block the close.
+
 If `.claude/context/` exists, regenerate `.claude/context/{agent}.md` for each agent in
 `.claude/agents/` from the updated rules (same as `/wf-init` Step 6).
 

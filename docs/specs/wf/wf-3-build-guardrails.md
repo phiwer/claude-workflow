@@ -824,7 +824,7 @@ different files and can run in parallel. 4 depends on 1–3.
 Ticked by /wf-build after each chunk is reviewed and committed; this is how a new session
 knows where to resume.
 - [x] Chunk 1: guardrails reference, run-guardrails script and its tests
-- [ ] Chunk 2: rule coverage script, wf-close and code-reviewer integration
+- [x] Chunk 2: rule coverage script, wf-close and code-reviewer integration
 - [ ] Chunk 3: wf-build loop, implementer brief, File-cell rule in gate 5 and templates
 - [ ] Chunk 4: wf-init question, README and version bump
 
@@ -1006,3 +1006,19 @@ reader would otherwise be misled by.
   next heading, and table rows may be indented.
 - Chunk 1: a background process that a check leaves running is not killed once the check itself
   has exited normally; only a timeout or a signal kills the process group.
+- Chunk 2: `check-rule-coverage.py` validates the config only as far as it reads it (`checks`
+  as objects with a string `id`, `rules` and `ruleFiles` as string lists); unreadable JSON or a
+  wrong type there is exit 2 with a message on stderr. The plan defined only exits 0 and 1 and
+  exit 2 outside a git repository.
+- Chunk 2: `git ls-files` is called only when `ruleFiles` is non-empty, so without rule files
+  (or without a config) the script also works outside a git repository.
+- Chunk 2: a `rules` path counts as mapped only when it is one of the listed (`git ls-files`)
+  files matched by `ruleFiles`; an existing file that is gitignored or not matched is
+  `not in ruleFiles`. Paths are compared literally (no `./` normalisation).
+- Chunk 2: a bracketed id defined twice keeps one table row per definition (both get the
+  mapping); `--rules` paths are de-duplicated after `normpath`, so passing the same file twice
+  is not a duplicate. `|` in rule text is escaped as `\|`. Fenced blocks are recognised by
+  lines starting with ```` ``` ```` or `~~~`. `--rules` defaults to no files.
+- Chunk 2: in `/wf-close` the coverage block uses `if/else` instead of the citation block's
+  `[ -f ] && … || echo` form, so that exit 1 is not reported as "script not found"; exit 2 is
+  reported and does not block the close.
