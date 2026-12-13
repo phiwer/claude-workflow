@@ -1,0 +1,31 @@
+---
+title: "One chunk built by the runner (example: first attempt fails, second passes)"
+---
+sequenceDiagram
+  participant R as Runner
+  participant I as Implementer<br/>(AI worker)
+  participant G as Guardrail script<br/>(the checks)
+  participant T as Git<br/>(the code)
+  Note over R,I: Example run with one retry
+  rect rgb(212, 244, 221)
+    R->>T: Read the spec, pick the first unticked chunk
+    R->>T: Note the current commit as the base
+    R->>I: Start an AI worker with the brief (attempt 1)
+    I->>T: Edit files, no commit
+    I-->>R: Report: done, with usage and cost
+    R->>G: Check chunk, attempt 1
+    G->>T: Read spec and config at the base, list changed files
+    G-->>R: Checks fail, report with the failures
+    R->>I: Start a NEW AI worker, point it to the failure report (attempt 2)
+    I->>T: Fix forward in the same files
+    I-->>R: Report: done
+    R->>G: Check chunk, attempt 2
+    G-->>R: Checks pass
+    alt Checks pass
+      R->>T: Write As-built and tick the chunk, one commit
+      R->>R: Record usage, move to the next chunk
+    else Checks still fail at the last attempt,<br/>the implementer reports the plan is wrong,<br/>or a turn, budget or time limit is hit
+      R->>R: Park the chunk: nothing committed, nothing ticked
+      R-->>R: Runner exits, a person takes over
+    end
+  end

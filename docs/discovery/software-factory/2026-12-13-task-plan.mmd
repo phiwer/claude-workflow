@@ -1,0 +1,52 @@
+---
+title: Software factory, tasks and order
+---
+flowchart LR
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+  classDef pre fill:#ffffff,stroke:#777777,stroke-dasharray:5 5,color:#000
+
+  subgraph Done
+    direction TB
+    WF3[WF-3 Build guardrails<br/>built]:::unchanged
+  end
+  subgraph Next
+    direction TB
+    Trial([Trial run of the guardrails in a scratch project<br/>precondition, no ticket]):::pre
+    WF4[WF-4 Headless build runner: chunk loop]:::new
+    WF5[WF-5 Java architecture starter]:::new
+  end
+  subgraph Then
+    direction TB
+    WF6[WF-6 Headless final review]:::new
+    WF12[WF-12 Factory settings and profiles]:::new
+    WF7[WF-7 Spec structure check]:::new
+  end
+  subgraph Later
+    direction TB
+    WF8[WF-8 Scripted close]:::new
+    WF10[WF-10 Verify and package]:::new
+    WF11[WF-11 Factory in the cloud]:::new
+    WF9[WF-9 Architecture delta in specs]:::new
+  end
+
+  WF3 --> Trial --> WF4
+  WF3 --> WF5
+  WF3 --> WF7
+  WF4 --> WF6
+  WF4 --> WF12
+  WF12 --> WF11
+  WF6 --> WF8
+  WF6 --> WF10
+  WF5 --> WF9
+  WF7 --> WF9
+
+  subgraph Legend
+    direction TB
+    L1[New task]:::new
+    L2[Already built]:::unchanged
+    L3([Precondition]):::pre
+    L4[Arrow: must come before]
+    L1 ~~~ L2 ~~~ L3 ~~~ L4
+  end
+  Legend ~~~ Done

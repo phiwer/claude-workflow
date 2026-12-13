@@ -1,0 +1,68 @@
+---
+title: Plugin parts involved in the software factory
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L1 ~~~ L2 ~~~ L3
+  end
+
+  subgraph PLANNING
+    direction TB
+    Design[wf-design skill]:::changed
+    Check[spec structure check script]:::new
+    Gold[goldfish and critic agents]:::unchanged
+  end
+
+  subgraph BUILDING
+    direction TB
+    Runner[build runner script<br/>run-build.py]:::new
+    WfBuild[wf-build skill]:::unchanged
+    Impl[implementer agent]:::changed
+    Guard[run-guardrails script]:::unchanged
+    Review[code-reviewer agent]:::unchanged
+    Ledger[token ledger script]:::changed
+    RunFile[(run file<br/>TICKET-run.json)]:::new
+    GJson[(guardrails.json<br/>in the project)]:::unchanged
+    Ctx[(context file<br/>TICKET-context.json)]:::unchanged
+    Clear[wf-clear-context skill]:::changed
+  end
+
+  subgraph CLOSING
+    direction TB
+    Close[wf-close skill]:::changed
+    CScripts[close scripts]:::new
+    Ext[Jira and git host]:::unchanged
+  end
+
+  Legend ~~~ PLANNING
+  Legend ~~~ BUILDING
+  Legend ~~~ CLOSING
+
+  Design --> Check
+  Design --> Gold
+
+  Runner -->|starts headless| Impl
+  Runner -->|runs before every commit| Guard
+  Runner -->|starts headless after the last chunk| Review
+  Runner -->|writes| RunFile
+  Runner -->|passes usage numbers| Ledger
+  Runner -->|reads only| Ctx
+  WfBuild --> Impl
+  WfBuild --> Guard
+  WfBuild --> Review
+  WfBuild --> Ctx
+  Guard -->|reads| GJson
+  Clear -->|deletes| Ctx
+  Clear -->|deletes| RunFile
+
+  Close --> CScripts
+  CScripts --> Ext
+  CScripts -->|reads recorded ticket comments| RunFile
