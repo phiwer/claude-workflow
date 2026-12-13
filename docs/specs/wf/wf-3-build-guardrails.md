@@ -1,12 +1,12 @@
 ---
 title: Deterministic guardrails in the build loop
 ticket: WF-3
-status: approved        # draft | approved | built | superseded. Only the user sets approved.
+status: built           # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
 tier: large          # medium | large. Confirmed by the user 2026-12-12.
 implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
 implementer_effort: medium  # low | medium | high | xhigh. Raise only for high-stakes tickets.
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # Deterministic guardrails in the build loop
@@ -981,6 +981,10 @@ None open. Accepted residue (gate 6 passed on the user's explicit acceptance, ca
   detector, and the feature is opt-in. If chunk 3 turns out to be unworkable, the fallback is
   to ship chunks 1, 2 and 4 and move the per-chunk integration to the headless-runner ticket.
 - The script itself (Plan parts 1, 2 and 4) drew only minor findings in rounds 2 and 3.
+- Close (2026-12-13), accepted by the user: the end-to-end verification in a scratch repo
+  (fresh sessions, plugin loaded from the working tree) was not run. The `/wf-build` guardrail
+  loop of chunk 3 is therefore reviewed against the plan but has never executed. Watch the
+  first real use; the fallback above still applies.
 
 ## As-built
 Filled in after implementation: deviations from the plan and why, and anything a future
@@ -1057,3 +1061,40 @@ reader would otherwise be misled by.
 - Build review: the check-changed-tree comparison hashes a directory entry in `git status` (an
   untracked nested repository or a submodule) as the constant `dir`, so a check that rewrites
   files inside one is not detected.
+- Close: after the build, the README's Guardrails section was rewritten to list every config key
+  (table with defaults), the shell and glob rules, the protected-path and scope rules, and every
+  option and exit code of `run-guardrails.py` and `check-rule-coverage.py`. This goes beyond
+  chunk 4's row, which asked for a shorter section.
+- Close: files changed against the Implementation table: only the ledger
+  `docs/specs/token-ledger/WF-3.csv` (design output, committed by the build) is not listed.
+  Verification: chunk 1 and 2 cases are covered by the 52 unit tests (the build reviewer mapped
+  the test names to cases 1-26 and the chunk 2 list; the Windows kill path is excluded by the
+  doc); the chunk 2-4 greps, the frontmatter check, version 2.13.0 and "existing scripts
+  unchanged" were re-run at close and pass.
+
+## Retrospective
+- **Doc gaps found at build:** the plan placed the `/wf-build` Step 0 guardrail work "after the
+  worktree item", but it needs the doc and progress read by later items (caught by the chunk 3
+  implementer, logged, resolved by appending as item 7). Missing-script behaviour, `/wf-init`
+  with an existing config, and the `--all` ERROR line in the build review were unspecified
+  (caught at chunk 3, chunk 4 and the build review). All were small and resolved without a STOPPED.
+- **Went well:** four chunks, each DONE on the first dispatch, zero escalations; the strict
+  File-cell rule and table-from-commit design gave the implementers an unambiguous scope.
+  Cause: three critic rounds had already hardened the script's contract.
+- **To change:** the first code-reviewer run read only part of the doc and script and said so;
+  it was discarded and repeated with an instruction to read everything. Cause: a 1050-line doc
+  truncates in a single read. Brief reviewers to read large docs in parts.
+- **Risk carried:** the prompt-driven `/wf-build` integration, where the critic rounds kept
+  finding problems, was never run end to end (see Open questions).
+- **CLAUDE.md candidates:** none; this repo has no CLAUDE.md or `.claude/rules`.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 7 | 316,609 | 13,543,531 |
+| wf-build | 6 | 252,151 | 15,397,949 |
+| wf-close | 6 | 267,268 | 18,745,579 |
+| **grand total** |  | **836,028** | **47,687,059** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
