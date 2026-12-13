@@ -176,20 +176,66 @@ existing project, create it by hand from this example. It takes effect once it i
 }
 ```
 
-- `checks` run in order, cheapest first, under Git Bash or `bash` when available; the first
-  failure ends the run. `timeoutSec` defaults to 600.
-- `protectedPaths` are files the implementer may not change (the config file itself always is).
-  A protected file is allowed only when the approved design doc lists that exact path for the
-  chunk; `/wf-build` shows every such authorization before the first dispatch.
-- `shrinkOnlyPaths` are baselines of tolerated violations (such as ArchUnit's freeze store):
-  lines may be removed, never added. Growing one is a human edit.
-- Every changed file must be listed for the chunk in the doc's Implementation table (full
-  repo-relative paths, test files included), or the run fails with a scope failure.
+**Config keys.** An invalid config stops the run with an error (exit 2). Unknown keys are
+ignored.
 
-The script is `phiwer/scripts/run-guardrails.py` (stdlib Python). It never edits, reverts or
-commits anything, and it reads the config and the design doc from commits, never from the
-working tree, so an implementer cannot change its own verdict. The full rules are in
-`phiwer/references/guardrails.md`.
+| Key | Required | Type and rule | Default |
+|-----|----------|---------------|---------|
+| `version` | yes | the integer `1` | |
+| `checks` | yes | list of objects, may be empty; run in the listed order, so put the cheapest first; the first failure ends the run | |
+| `checks[].id` | yes | non-empty string, unique within the file | |
+| `checks[].run` | yes | non-empty string: the command, run from the repo (or worktree) root | |
+| `checks[].timeoutSec` | no | number > 0; when it passes, the check is killed and fails | `600` |
+| `checks[].rules` | no | list of strings: the rules this check enforces (see Rule coverage) | `[]` |
+| `maxAttempts` | no | integer ≥ 1: attempts per chunk, the first dispatch included | `3` |
+| `protectedPaths` | no | list of globs: files the implementer may not change | `[]` |
+| `shrinkOnlyPaths` | no | list of globs: baselines of tolerated violations (such as ArchUnit's freeze store); lines may be removed, never added | `[]` |
+| `ruleFiles` | no | list of globs: files that are each one rule, such as ADRs (see Rule coverage) | `[]` |
+
+- **Shell.** Each `run` string is executed as `<bash> -c "<run>"`, with the bash named by the
+  environment variable `CLAUDE_CODE_GIT_BASH_PATH` if set, else `bash` from `PATH`, else the
+  platform shell. There is no config key for it. Under bash, exit 126 or 127 counts as "could
+  not start" (an error, not a failure).
+- **Globs** are matched against the whole repo-relative path, case-sensitively. `*` and `?` do
+  not cross `/`; `**/` is zero or more whole directories; any other `**` matches anything.
+  There is no negation and there are no character classes, and a pattern without `/` matches
+  only a file in the repo root. `src/*.java` matches `src/A.java` but not `src/a/B.java`;
+  `**/pom.xml` matches `pom.xml` and `a/b/pom.xml`.
+- **Protected paths.** `.claude/guardrails.json` is always protected, listed or not. Any other
+  protected file is allowed only when the approved design doc lists that exact path (not a
+  glob) for the chunk; `/wf-build` shows every such authorization before the first dispatch.
+  A path that also matches `shrinkOnlyPaths` is exempt from `protectedPaths`.
+- **Scope.** Every changed file must be listed for the chunk in the doc's Implementation table
+  (full repo-relative paths in backticks, test files included), or the run fails with a scope
+  failure. Shrink-only files are exempt. Files under `.claude/workflow/` and
+  `.claude/worktrees/` are never judged.
+
+**The script** is `phiwer/scripts/run-guardrails.py` (stdlib Python). `/wf-build` runs it for
+you; you can also run it by hand from the repo root. It never edits, reverts, stages or commits
+anything, and it reads the config and the design doc from commits, never from the working tree,
+so an implementer cannot change its own verdict. The config path is fixed; there is no
+`--config` option.
+
+```
+python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k> --report <path>
+python3 run-guardrails.py --all --report <path>
+python3 run-guardrails.py --preflight --doc <doc> --report <path>
+```
+
+| Option | Used in | Meaning |
+|--------|---------|---------|
+| `--chunk <n\|all>` | chunk mode | Judge the uncommitted change against chunk `n`'s rows, or every chunk's rows for `all` (review fixes), then run the checks. |
+| `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
+| `--preflight` | preflight mode | Judge nothing and run no check: validate the config and the Implementation table, list the protected paths the doc authorizes, bare file names that look like abbreviated paths, and files already changed. |
+| `--doc <path>` | chunk, preflight | The design doc. Required in both; not allowed with `--all`. |
+| `--base <sha>` | chunk | `HEAD` as recorded before the implementer was dispatched. The config and doc are read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
+| `--attempt <k>` | chunk | Integer ≥ 1, copied into the report. |
+| `--report <path>` | all modes | Where the JSON report is written. Always required; an existing file there is deleted at start. |
+
+Exit codes: `0` pass, `1` at least one guardrail failed (a check timeout included), `2` no
+verdict (missing or invalid config, bad Implementation table, git error, a check that could not
+start or that changed the tree, interrupted). Stdout is a summary of at most 30 lines; the
+details are in the report. The full rules are in `phiwer/references/guardrails.md`.
 
 **In `/wf-build`.** With guardrails active, chunks are built one at a time. Before the first
 dispatch a preflight run validates the config and the doc's Implementation table and asks you
@@ -214,6 +260,20 @@ bracketed id at the start of a list item (`- [ARCH-3] Aggregates reference other
 id only.`; ticket tags stay in parentheses). `/wf-close` runs
 `phiwer/scripts/check-rule-coverage.py` and shows which rules are still prose only, as
 candidates for a check. The code-reviewer still judges every rule.
+
+```
+python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' --config .claude/guardrails.json
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--rules <path or glob>…` | The prose rule files. The script expands globs itself; paths that do not exist are skipped. |
+| `--config <path>` | The guardrails config, read from the working tree. Required, but the file may be absent: then every rule is `prose only`. |
+
+It prints a table `| Rule | Text | Enforced by |` and exits `1` on a stale mapping (a check
+names an unknown id, a missing file, a path not matched by `ruleFiles` or an ADR whose status
+is superseded, deprecated or rejected, or an id is defined twice), `2` on an unreadable config,
+else `0`.
 
 **Limits.**
 - The verdict is deterministic; asking for it is not. The build session, a language model, is
