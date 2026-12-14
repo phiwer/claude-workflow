@@ -1,0 +1,43 @@
+---
+title: Building a change with an AI assistant, today and proposed
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+  classDef removed fill:#ffffff,stroke:#c62828,stroke-dasharray:5 5,color:#000
+
+  subgraph Today
+    direction TB
+    T1[Developer and AI assistant plan the change]:::unchanged --> T2[Developer approves the plan]:::unchanged
+    T2 --> T3[Developer supervises the assistant while it builds each part]:::removed
+    T3 --> T4["Automatic checks on each part, retried a few times, then handed back<br/>(only run if the assistant remembers)"]:::unchanged
+    T4 --> T5[AI reviewer judges the work against written rules]:::unchanged
+    T5 --> T6[Developer and assistant close the ticket step by step]:::removed
+  end
+
+  subgraph Proposed
+    direction TB
+    P1[Developer and AI assistant plan the change, stating the business need]:::changed --> P2["Plan declares any new structure: new public types, packages, dependencies"]:::new
+    P2 --> P3[Plan is checked for completeness automatically]:::new
+    P3 --> P4[Developer approves the plan and the structure it declares]:::changed
+    P4 --> P5[Factory builds each part unattended]:::new
+    P5 --> P6{"Automatic checks on every part, including: no structure beyond what the plan declared"}:::changed
+    P6 -->|fail, tries left| P5
+    P6 -->|fail, out of tries, or more structure needed| P7[Developer fixes the part or amends the plan]:::new
+    P7 --> P5
+    P6 -->|pass| P8[AI reviewer advises on what the checks cannot cover]:::changed
+    P8 --> P9[Clean build, packaging and ticket updates run automatically]:::new
+    P9 --> P10[Code metrics recorded on merge, trends watched over time]:::new
+  end
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L4[Removed]:::removed
+    L1 ~~~ L2 ~~~ L3 ~~~ L4
+  end
+  Legend ~~~ Today
+  Legend ~~~ Proposed

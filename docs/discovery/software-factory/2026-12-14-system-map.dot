@@ -1,0 +1,65 @@
+digraph system_map {
+  label="Software factory: plugin parts involved"; labelloc=t; fontsize=18; fontname="Helvetica";
+  rankdir=LR; compound=true; nodesep=0.3; ranksep=0.7;
+  node [shape=box, fontname="Helvetica", style=filled];
+  edge [fontname="Helvetica"];
+
+  subgraph cluster_planning { label="Planning"; style=rounded; color="#999999"; fontname="Helvetica";
+    wf_design [label="wf-design skill", fillcolor="#ffe9b3", color="#b26a00"];
+    spec_check [label="spec structure check script", fillcolor="#d4f4dd", color="#2e7d32"];
+    critic [label="goldfish and critic agents\n(new critic lens: structure and need)", fillcolor="#ffe9b3", color="#b26a00"];
+  }
+  subgraph cluster_building { label="Building"; style=rounded; color="#999999"; fontname="Helvetica";
+    wf_build [label="wf-build skill\n(interactive use, parked chunks)", fillcolor="#eeeeee", color="#777777"];
+    runner [label="build runner script", fillcolor="#d4f4dd", color="#2e7d32"];
+    roles [label="model roles config", fillcolor="#d4f4dd", color="#2e7d32"];
+    impl [label="implementer agent", fillcolor="#ffe9b3", color="#b26a00"];
+    guard [label="run-guardrails script\n(WF-3)", fillcolor="#eeeeee", color="#777777"];
+    sdiff [label="structure diff check", fillcolor="#d4f4dd", color="#2e7d32"];
+    nlink [label="need link check", fillcolor="#d4f4dd", color="#2e7d32"];
+    review [label="code-reviewer and goldfish agents", fillcolor="#ffe9b3", color="#b26a00"];
+    state [label="runner state file", shape=cylinder, fillcolor="#d4f4dd", color="#2e7d32"];
+    ledger [label="token ledger script", fillcolor="#ffe9b3", color="#b26a00"];
+    clear [label="wf-clear-context skill", style="filled,dashed", fillcolor="#ffffff", color="#c62828"];
+  }
+  subgraph cluster_closing { label="Closing"; style=rounded; color="#999999"; fontname="Helvetica";
+    wf_close [label="wf-close skill", fillcolor="#ffe9b3", color="#b26a00"];
+    close_s [label="close scripts", fillcolor="#d4f4dd", color="#2e7d32"];
+    ext [label="Jira and git host\n(external)", fillcolor="#eeeeee", color="#777777"];
+  }
+  subgraph cluster_setup { label="Setup"; style=rounded; color="#999999"; fontname="Helvetica";
+    wf_init [label="wf-init skill", fillcolor="#ffe9b3", color="#b26a00"];
+    gjson [label="guardrails.json\n(in project, WF-3)", shape=cylinder, fillcolor="#eeeeee", color="#777777"];
+    cov [label="rule coverage script\n(WF-3)", fillcolor="#eeeeee", color="#777777"];
+  }
+  subgraph cluster_measuring { label="Measuring"; style=rounded; color="#999999"; fontname="Helvetica";
+    snap [label="metrics snapshot script\n(reads iterations, cost from ledger)", fillcolor="#d4f4dd", color="#2e7d32"];
+    mfile [label="metrics file\n(in project)", shape=cylinder, fillcolor="#d4f4dd", color="#2e7d32"];
+  }
+  subgraph cluster_java { label="Java starter (project side)"; style=rounded; color="#999999"; fontname="Helvetica";
+    arch [label="ArchUnit rules and\nfrozen baseline", fillcolor="#d4f4dd", color="#2e7d32"];
+    annot [label="building-block and\nuse-case annotations", fillcolor="#d4f4dd", color="#2e7d32"];
+    extr [label="public-surface extractor", fillcolor="#d4f4dd", color="#2e7d32"];
+  }
+
+  wf_design -> spec_check; wf_design -> critic;
+  runner -> roles; runner -> impl; runner -> guard; runner -> review; runner -> state; runner -> ledger; runner -> close_s;
+  wf_build -> impl; wf_build -> guard;
+  guard -> gjson; guard -> sdiff; guard -> nlink; guard -> arch [label="runs as check"];
+  sdiff -> extr;
+  nlink -> annot [label="reads use-case\nannotation"]; extr -> annot [label="reads building-block\nmarkers"];
+  clear -> state [style=dashed, color="#c62828", label="replaced by"];
+  wf_close -> close_s; close_s -> ext;
+  wf_init -> gjson; cov -> gjson;
+  snap -> mfile; snap -> ledger;
+
+  subgraph cluster_legend { label="Legend"; fontsize=12; style=rounded; color="#999999"; fontname="Helvetica";
+    rank=same;
+    l_new [label="New", fillcolor="#d4f4dd", color="#2e7d32"];
+    l_chg [label="Changed", fillcolor="#ffe9b3", color="#b26a00"];
+    l_unc [label="Unchanged", fillcolor="#eeeeee", color="#777777"];
+    l_rem [label="Removed", style="filled,dashed", fillcolor="#ffffff", color="#c62828"];
+    l_new -> l_chg -> l_unc -> l_rem [style=invis];
+  }
+  l_new -> wf_design [style=invis]; spec_check -> wf_build [style=invis]; guard -> wf_close [style=invis]; wf_design -> wf_init [style=invis];
+}

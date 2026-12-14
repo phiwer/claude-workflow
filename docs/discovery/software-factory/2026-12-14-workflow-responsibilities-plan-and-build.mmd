@@ -1,0 +1,47 @@
+---
+title: Software factory, who does what - plan and build
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  subgraph Dev [Developer: decides what to build and its structure]
+    direction TB
+    S1["1 State the business need<br/>(only for a new entry point)"]:::new
+    S2[2 Plan the change and declare its structure]:::new
+    S5[5 Approve the plan]:::new
+    S12[12 Fix the code or amend the plan]:::new
+  end
+  subgraph AI [AI worker: writes, drafts and advises, never decides]
+    direction TB
+    S4[4 Attack the spec, advisory]:::new
+    S7[7 Implement the chunk]:::new
+    S10[10 Write a change request]:::new
+  end
+  subgraph Fac [Factory script: fixed checks, pass or fail, no AI]
+    direction TB
+    S3[3 Check the spec's form]:::new
+    S6[6 Pick the next chunk]:::new
+    S8[8 Run the guardrails]:::unchanged
+    S9[9 Commit and record]:::new
+    S11[11 Park the chunk]:::new
+  end
+
+  S1 ~~~ S4 ~~~ S3
+  S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8
+  S3 -->|fails| S2
+  S8 -->|pass| S9
+  S8 -->|fail, attempts left| S7
+  S8 -->|fail, out of attempts| S11
+  S7 -->|plan is wrong or more structure needed| S10
+  S10 --> S11 --> S12
+  S12 -->|resume| S6
+  S9 -->|more chunks| S6
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+    L2[Already built]:::unchanged
+    L1 ~~~ L2
+  end
+  Legend ~~~ Dev

@@ -1,0 +1,62 @@
+---
+title: Software factory, proposed tasks and dependencies
+---
+flowchart LR
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  subgraph Done
+    direction TB
+    W3[WF-3 Build guardrails - built]:::unchanged
+  end
+  subgraph P1[Phase 1]
+    direction TB
+    T1[1. Headless build runner]:::new
+  end
+  subgraph P2[Phase 2]
+    direction TB
+    T2[2. Spec structure check]:::new
+    T3[3. Java architecture starter]:::new
+  end
+  subgraph P3[Phase 3]
+    direction TB
+    T4[4. Structural contract]:::new
+    T6[6. Code metrics snapshot]:::new
+    T7[7. Scripted close]:::new
+    T8[8. Verify and package]:::new
+  end
+  subgraph P4[Phase 4]
+    direction TB
+    T5[5. Business need on the code]:::new
+  end
+  subgraph P5[Phase 5]
+    direction TB
+    T9[9. Java contract adapters]:::new
+    T10[10. Factory in CI]:::new
+  end
+
+  W3 --> T1
+  W3 --> T3
+  W3 --> T4
+  T2 --> T4
+  T4 --> T5
+  T2 --> T5
+  T1 --> T6
+  T1 --> T7
+  T1 --> T8
+  T3 --> T9
+  T4 --> T9
+  T5 --> T9
+  T6 --> T9
+  T7 --> T10
+  T8 --> T10
+
+  Later[Later, own discovery: refactoring contract, background agent jobs]:::unchanged
+
+  subgraph Legend
+    direction TB
+    L1[Proposed]:::new
+    L2[Built]:::unchanged
+    L1 ~~~ L2
+  end
+  Legend ~~~ W3

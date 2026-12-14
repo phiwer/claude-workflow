@@ -1,0 +1,32 @@
+---
+title: Software factory, who does what - review and close
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+
+  subgraph Dev [Developer: decides what to build and its structure]
+    direction TB
+    S17[17 Review the pull request]:::new
+    S19[19 Retrospective and rule changes]:::new
+  end
+  subgraph AI [AI worker: writes, drafts and advises, never decides]
+    direction TB
+    S13[13 Review the whole change, advisory]:::new
+    S15[15 Draft the pull request and ticket text]:::new
+  end
+  subgraph Fac [Factory script: fixed checks, pass or fail, no AI]
+    direction TB
+    S14[14 Verify and package]:::new
+    S16[16 Push, open the pull request, update the ticket]:::new
+    S18[18 Record code metrics]:::new
+  end
+
+  S17 ~~~ S13 ~~~ S14
+  S13 --> S14 --> S15 --> S16 --> S17
+  S17 -->|merged| S18 --> S19
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+  end
+  Legend ~~~ Dev
