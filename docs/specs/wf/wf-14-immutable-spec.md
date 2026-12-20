@@ -640,7 +640,7 @@ Chunk notes: built in this order. 1, 2 and 4 need no earlier chunk, 3 needs 1, 5
 ### Chunk progress
 Ticked by the factory with each chunk's commit.
 - [x] Chunk 1: Read specs in the new format (attempts: 1)
-- [ ] Chunk 2: Let the guardrails take a scope file
+- [x] Chunk 2: Let the guardrails take a scope file (attempts: 1)
 - [ ] Chunk 3: Approve a spec and read progress from commits
 - [ ] Chunk 4: Write one build report per run and the new prompts
 - [ ] Chunk 5: Build from approved specs
@@ -853,3 +853,11 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - Chunk 1, spec gap: `None. reason` is accepted as well as `None: reason`, because the wording allows both readings.
 - Chunk 1, spec gap: Numbers are normalised, so `A01` and `A1` count as the same ID.
 - Chunk 1, spec gap: HTML comments are removed before fences are looked at, as the steps say, so an unclosed `<!--` at the start of a line inside a fenced example is a problem too.
+- Chunk 2: With a scope file, `scope` failures also carry `op` (what happened to the file) and `missing` failures carry `op` (what should have happened), so the builder can see why a listed file was refused.
+- Chunk 2: The stdout summary now lists every failing check and divides the 30 lines among their output, because `--all --scope` can report several; output with one failing check is unchanged.
+- Chunk 2: The error text when no mode argument is given now also names --scope; the exit code is the same.
+- Chunk 2, spec gap: `--all --scope` ignores the rest of the file, but a file that lacks a key is exit 2: here --all requires only `version` and `extraChecks`, and chunk mode requires every key.
+- Chunk 2, spec gap: A `create` path that exists but is ignored by git counts as `missing`, because it would never be committed.
+- Chunk 2, spec gap: `locked` also applies to files under shrinkOnlyPaths, since nothing can allow a change to a locked file.
+- Chunk 2, spec gap: The spec does not say what happens to a file that was staged and then deleted before the run: it fits no op, so it is a `scope` failure.
+- Chunk 2, spec gap: `baseline` in chunk 3 calls `run_check` directly: exit 126 or 127 raises GuardrailError unless the check dict has `extra: True`, in which case it is an ordinary failure.

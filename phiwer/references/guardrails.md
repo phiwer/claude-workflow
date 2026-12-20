@@ -87,7 +87,8 @@ root. It deletes any file at `--report` at start, so a stale report is never rea
 
 ```
 python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k> --report <path>
-python3 run-guardrails.py --all --report <path>
+python3 run-guardrails.py --scope <file> --base <sha> --attempt <k> --report <path>
+python3 run-guardrails.py --all [--scope <file>] --report <path>
 python3 run-guardrails.py --preflight --doc <doc> --report <path>
 ```
 
@@ -106,7 +107,11 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
   8. After the checks, the tree must be unchanged apart from shrink-only files (which are judged
      again as in step 5). A check that wrote into the tree is a script error
      (`check-changed-tree`); the maintainer fixes the check or its gitignore.
-- **`--all` mode**: steps 7 and 8 only, at the end of the build.
+- **Chunk mode with a scope file** (`--scope <file>` instead of `--doc` and `--chunk`): the same
+  steps, with the differences under "The scope file" below.
+- **`--all` mode**: steps 7 and 8 only, at the end of the build. With `--scope` it runs all project
+  checks, then the file's `extraChecks`, and does not stop at the first failure. It ignores the
+  rest of the file.
 - **Preflight mode**: validates config and table, judges nothing, runs no check. Reports
   `authorizedProtected` (`{chunk, path}` literal tokens matching `protectedPaths`), `warnings`
   (`{chunk, path}` tokens with no `/`, no glob character and no such file in the repo root:
@@ -119,23 +124,52 @@ full repo-relative path or glob (not empty, not starting with `/`, no backslash,
 `..` segment, not `.claude/guardrails.json`). A broken table, or `--chunk <n>` with no rows, is
 exit 2. A bare name like `frontend.md` means a root file and produces scope failures.
 
+**The scope file** says what a chunk may change when that is not in an Implementation table. The
+caller writes it just before each run; it is not read from a commit. The config still is.
+
+```json
+{"version": 1, "doc": "docs/specs/demo/demo-2-slugs.v1.md", "chunk": 2,
+ "files": [{"op": "create", "path": "tests/test_slugify.py"}],
+ "locked": ["docs/specs/**/*.approval.json"],
+ "skipChecks": ["tests"],
+ "extraChecks": [{"id": "slug-tests", "run": "python3 -m unittest tests.test_slugify", "timeoutSec": 600}]}
+```
+
+Every key is required (with `--all` only `version` and `extraChecks`). `doc` and all paths are
+relative to the repo root.
+
+- `doc`: changing it is `doc-edited`. The file itself is not read.
+- `files`: paths or globs, each with an `op`. A changed file must match an entry whose `op` fits what
+  happened to it: `create` (not in the base, exists now), `change` (was and is there) or `delete`
+  (was there, is gone). Otherwise it is a `scope` failure. A literal path authorizes a protected
+  file, whatever its `op`.
+- **`missing`**: a literal `create` or `delete` that did not happen. A file that git ignores does not
+  count as created. Globs are never missing, nor is a `change` that was not needed. Like the
+  other path failures, it keeps the checks from running.
+- `locked`: paths or globs. A changed file that matches is a `protected` failure that nothing can
+  authorize, shrink-only files included.
+- `skipChecks`: ids of project checks that do not run for this chunk.
+- `extraChecks`: run after the project checks. One that cannot start (exit 126 or 127) is an
+  ordinary `check` failure; for a project check that stays exit 2.
+
 **Exit codes.** `0` pass. `1` at least one guardrail failed (a check timeout included). `2` no
 verdict: invalid or missing config, not a git repository, a git call failing, unmerged paths, a
-table error, a check that could not start (bash only), a check that changed the tree, or
+table error, a bad scope file, a project check that could not start (bash only), a check that changed the tree, or
 `interrupted` (SIGTERM / SIGINT; the running check's process group is killed). An argument
 error is exit 2 with no report.
 
 **Report.** JSON at `--report`, written for every exit code (if it cannot be written the exit
 code stands). `result` is `pass`, `fail` or `error`. Chunk mode carries `doc`, `chunk`,
 `attempt`, `base`, `shell`, `changedFiles`, `authorizedProtected`, `failures` and `checksRun`.
-Failure kinds: `unexpected-commit` (`head`), `doc-edited`, `protected`, `scope` (`path`),
+Failure kinds: `unexpected-commit` (`head`), `doc-edited`, `protected`, `scope` (`path`; with a
+scope file also `op`, what happened to the file), `missing` (`path`, `op`: what should have happened),
 `shrink-only` (`path`, `addedLines`, `null` for binary), `check` (`id`, `exit`, `timedOut`,
 `outputTail`: the last 150 lines, at most 12 000 characters). An error report has `error`, and
 for `check-changed-tree` also `changedByChecks` and `checksRun`. Only `seconds` varies between
 runs on the same tree.
 
 **Stdout** is at most 30 lines: `guardrails: PASS|FAIL|ERROR (chunk n, attempt k)` (or `(all)`,
-`(preflight)`), up to 15 path-failure lines, the failing check with the tail of its output, and
+`(preflight)`), up to 15 path-failure lines, each failing check with the tail of its output, and
 `report: <path>` last.
 
 ## How the session runs the script
