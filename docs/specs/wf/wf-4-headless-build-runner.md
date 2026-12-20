@@ -246,3 +246,7 @@ discovery and the earlier decisions here expected:
 - The runner stops on a cost limit per call and per run and on a time limit. There is no turn limit.
 - The context file's `tokenUsage` is not written, only the ledger, so `/wf-close` has to take the
   build's row in its totals table from there.
+- Changed by WF-14 (`docs/specs/wf/wf-14-immutable-spec.md`): the factory builds only approved specs in
+  the new format and never edits them. Progress is a line in each chunk's commit message instead of a
+  tick, every run leaves its own build report, `report` is no longer a step, and the prompts are in
+  `phiwer/factory/prompts/` instead of shared with `/wf-build`.

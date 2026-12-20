@@ -30,8 +30,8 @@ build overwrites the earlier build report. The build also resumes from the ticks
 **Split (2026-12-20):** WF-14 covers the factory only: read, approve and build specs in the new format.
 The standalone install is WF-15 and the skills are WF-16.
 
-**Status:** design approved 2026-12-20, ready to build: [docs/specs/wf/wf-14-immutable-spec.md](docs/specs/wf/wf-14-immutable-spec.md).
-That spec uses the old format, because nothing can build the new one yet.
+**Status:** done, built and closed 2026-12-20: [docs/specs/wf/wf-14-immutable-spec.md](docs/specs/wf/wf-14-immutable-spec.md).
+That spec uses the old format, because nothing could build the new one yet.
 
 ## WF-15 The factory as a standalone install
 

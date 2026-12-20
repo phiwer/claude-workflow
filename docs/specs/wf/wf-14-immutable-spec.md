@@ -2,7 +2,7 @@
 type: Spec
 title: Build from an approved, immutable spec
 ticket: WF-14
-status: approved     # draft | approved | built | superseded. Only the user sets approved.
+status: built        # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
 tier: large          # medium | large. Confirmed by the user 2026-12-20.
 implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
@@ -914,3 +914,52 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - Chunk 6, spec gap: The spec does not say what users should do with a finished factory build until WF-16, since /wf-close only handles the old format; the factory README says that the skills do not write or close the new format yet.
 - Chunk 6, spec gap: phiwer/skills/wf-close/SKILL.md still mentions a factory build's report in Step 1; it is not listed for this chunk, so it was left for WF-16.
 - Chunk 6, spec gap: The copy recipe in the factory README leaves out the raised cost limits from 'Before the build', because the spec says they are for this build only.
+- After the build (`88a0963`), the five findings of the build review were fixed:
+  - Untracked files under `.claude/workflow/` and `.claude/worktrees/` are left out of every comparison
+    with the working tree (`sources`, `files`, `leftovers`), not only of `leftovers`. Tracked files there
+    are still searched.
+  - `contract.py` refuses a path that is not in normal form, such as `./new.py` or `src//new.py`.
+  - The comparison with the repo has a step that the Plan does not list, `locked_files`: an open chunk
+    may not name an approved spec or an approval file.
+  - On a timeout or Ctrl-C a child gets SIGTERM and up to 5 seconds before SIGKILL, so stopping can take
+    about 10 seconds.
+  - The commit of a resumed chunk takes deviations, spec gaps and worker from the earlier run folders of
+    the same spec hash, so only while those folders exist. `run.json` has the new keys `sha256` and
+    `resume` for this.
+- At close (`24fda95`): notes of discarded work could still reach a resumed chunk's commit when the fresh
+  build after it was interrupted in its first worker call. Fixed, with a test.
+- Known and left: when a detached child holds the output open after a stop, `run_process` does not close
+  the pipes. The tests show a `ResourceWarning`; a CLI run is not affected.
+
+### Verification result
+- Every item under Verification has a test. At close: 133 factory tests and 66 script tests pass.
+- By hand, reported by the user on 2026-12-20: `factory eval all` with a real LLM passed 5 of 5 (0.35 USD),
+  and a real build of the fixture repo (DEMO-2) passed with 0 review findings (0.35 USD).
+- The `- Build review:` line above covers the build only. The commits after it, `88a0963` and `484349d`,
+  were reviewed at close: CLEAN, 1 minor (fixed in `24fda95`) and 1 nit (left, see above). `24fda95` itself
+  was tested but not reviewed.
+
+## Retrospective
+- **Spec gaps found at build:** the chunks logged about 40, all settled by the builder without a STOPPED. Most
+  were edge cases of reading the format (chunk 1) and of `approve` and progress (chunk 3).
+- **Found by the build review:** 1 major and 4 minor. The major one was a search of untracked files that did
+  not skip the prefixes the rest of the pipeline skips. Cause: the plan described `leftovers` without
+  naming the existing rule in `run-guardrails.py`.
+- **Found at close:** one fix from the review was incomplete for an interrupted run. Cause: the fix commit
+  was made after the last review, and its test covered parked runs only.
+- **Went well:** six chunks, each done on the first attempt, for 12.22 USD. Building with a copy of the old
+  factory kept the running code apart from the code being changed.
+- **To change:** review fixes made after the build review before closing, and test both ways a run can end
+  early, parked and interrupted.
+- **CLAUDE.md candidates:** none; this repo has no `CLAUDE.md` or `.claude/rules`.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 6 | 165,716 | 10,071,323 |
+| wf-build | 7 | 195,213 | 4,807,007 |
+| wf-close | 1 | 14,638 | 1,076,320 |
+| **grand total** |  | **375,567** | **15,954,650** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
