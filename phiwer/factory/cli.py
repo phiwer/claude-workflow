@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import evals, spec as specs, workflow
+from . import approval, evals, spec as specs, workflow
 from .common import FactoryError, git, read_json, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -57,6 +57,15 @@ def cmd_check(args):
     print(json.dumps(spec, indent=2, ensure_ascii=False) if args.json else
           f"{spec['doc']} is a valid build input\n" + "\n".join(plan))
     return 0
+
+
+def cmd_approve(args):
+    root = repo_root(os.getcwd())
+    try:
+        return approval.approve(root, workflow.load_config(root), args.spec, args.yes)
+    except KeyboardInterrupt:
+        print("\ninterrupted; the spec is not approved", file=sys.stderr)
+        return 1
 
 
 def cmd_build(args):
@@ -123,6 +132,12 @@ def main(argv=None):
     check.add_argument("spec", help="ticket ID or path of the spec")
     check.add_argument("--json", action="store_true", help="print the build input as JSON")
     check.set_defaults(run=cmd_check)
+
+    approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
+    approve.add_argument("spec", help="ticket ID or path of the spec")
+    approve.add_argument("--yes", action="store_true", help="run the spec's commands and approve "
+                         "without asking")
+    approve.set_defaults(run=cmd_approve)
 
     run = commands.add_parser("build", parents=[common], help="build an approved spec")
     run.add_argument("spec", help="ticket ID or path of the spec")

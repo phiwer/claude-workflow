@@ -150,6 +150,17 @@ def head(root):
     return git(root, "rev-parse", "HEAD").stdout.strip()
 
 
+def default_branch(root):
+    """Its name, or an empty text when there is no telling."""
+    found = git(root, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD", check=False)
+    if found.returncode == 0:
+        return found.stdout.strip().split("/", 1)[1]
+    for name in ("main", "master"):
+        if git(root, "rev-parse", "-q", "--verify", f"refs/heads/{name}", check=False).returncode == 0:
+            return name
+    return ""
+
+
 def repo_root(start):
     result = git(start, "rev-parse", "--show-toplevel", check=False)
     if result.returncode != 0:

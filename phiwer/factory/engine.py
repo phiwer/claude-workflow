@@ -2,7 +2,8 @@
 import os
 
 from . import workflow
-from .common import FactoryError, git, guardrails, head, stamp, utc_now, write_json, write_text
+from .common import (FactoryError, default_branch, git, guardrails, head, stamp, utc_now, write_json,
+                     write_text)
 from .steps import execute, feedback_path
 
 EXIT = {"passed": 0, "parked": 1, "failed": 1, "error": 2, "interrupted": 2}
@@ -60,18 +61,12 @@ class Run:
         return sum(r["costUsd"] or 0 for r in self.results)
 
     def default_branch(self):
-        found = git(self.root, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD", check=False)
-        if found.returncode == 0:
-            return found.stdout.strip().split("/", 1)[1]
-        for name in ("main", "master"):
-            if git(self.root, "rev-parse", "-q", "--verify", f"refs/heads/{name}", check=False).returncode == 0:
-                return name
-        return ""
+        return default_branch(self.root)
 
     def review_range(self):
         """Everything on this branch that the default branch lacks; on the default branch itself,
         everything since this run started."""
-        tip, name = head(self.root), self.default_branch()
+        tip, name = head(self.root), default_branch(self.root)
         for ref in (f"refs/remotes/origin/{name}", f"refs/heads/{name}"):
             found = git(self.root, "merge-base", "HEAD", ref, check=False) if name else None
             if found and found.returncode == 0 and found.stdout.strip() != tip:

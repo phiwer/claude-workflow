@@ -641,7 +641,7 @@ Chunk notes: built in this order. 1, 2 and 4 need no earlier chunk, 3 needs 1, 5
 Ticked by the factory with each chunk's commit.
 - [x] Chunk 1: Read specs in the new format (attempts: 1)
 - [x] Chunk 2: Let the guardrails take a scope file (attempts: 1)
-- [ ] Chunk 3: Approve a spec and read progress from commits
+- [x] Chunk 3: Approve a spec and read progress from commits (attempts: 1)
 - [ ] Chunk 4: Write one build report per run and the new prompts
 - [ ] Chunk 5: Build from approved specs
 - [ ] Chunk 6: Document the new build and release 2.14.0
@@ -861,3 +861,20 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - Chunk 2, spec gap: `locked` also applies to files under shrinkOnlyPaths, since nothing can allow a change to a locked file.
 - Chunk 2, spec gap: The spec does not say what happens to a file that was staged and then deleted before the run: it fits no op, so it is a `scope` failure.
 - Chunk 2, spec gap: `baseline` in chunk 3 calls `run_check` directly: exit 126 or 127 raises GuardrailError unless the check dict has `extra: True`, in which case it is an ordinary failure.
+- Chunk 3: Run.default_branch() stays as a one-line wrapper around common.default_branch, because steps.py still calls it and is not listed for this chunk; it can go when steps.py changes.
+- Chunk 3: progress.read takes the factory config as a third argument, because the advice for a new version needs specDir and reportDir to recognise design output.
+- Chunk 3: The printed commands start with `git reset -q` when something is staged and unfinished work has to be stashed, because `git stash push -- <file>` cannot name a file that was deleted with `git rm`.
+- Chunk 3: Paths with glob characters are printed as `:(literal)path` in those commands, so that git does not expand them.
+- Chunk 3: leftovers returns guardrail failure entries (kind impact, path, name) instead of texts, so that chunk 5 can add them to the report as they are; baseline returns the results together with the problems.
+- Chunk 3: Added public helpers for chunk 5: approval.find, approval.load, approval.verify and approval.stop_on, against_repo.compare, against_repo.not_due and against_repo.all_checks, progress.is_design_output, and progress.record_command (the `git commit --allow-empty` command).
+- Chunk 3: approve compares an existing approval with the file before it parses the spec, so that an edit that also broke the format still gets the message about the approved text.
+- Chunk 3: progress.read also refuses a progress line for a chunk number that the spec does not have.
+- Chunk 3, spec gap: The spec does not say what approve does when chunks are finished but the approval file is missing; it refuses and says to restore the approval file, since the baseline can no longer show the state before the build.
+- Chunk 3, spec gap: A verified source counts as existing only if git tracks it or it is untracked and not ignored; an ignored file is a problem, because preflight compares with HEAD and would refuse it.
+- Chunk 3, spec gap: A file that matches both a chunk and a keep counts as kept in the summary, which is what the example (4 in chunks, 1 kept) requires.
+- Chunk 3, spec gap: A file that a chunk changes but that only an earlier glob `create` could have made is reported as missing, because only literal paths are followed.
+- Chunk 3, spec gap: Ctrl-C in approve is not described; it writes nothing and exits 1.
+- Chunk 3, spec gap: A missing git user.name and a missing terminal are reported after the comparison with the repo and before any command runs; without a terminal this also holds for a spec that has no Checks section.
+- Chunk 3, spec gap: The summary has no wording for a new check that cannot start or a chunk that covers nothing; it says `cannot start now, counts as failing` and `covers no criterion`. The approval file stores the former as `fail`.
+- Chunk 3, spec gap: When version 2 already exists on version 1's branch, the advice names version 2 itself; otherwise it names the version after the last one built.
+- Chunk 3, spec gap: If the default branch exists both locally and at origin, chunks on either count as merged, and the closest merge base is used.
