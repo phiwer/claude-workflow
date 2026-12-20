@@ -9,7 +9,7 @@ import time
 
 from . import against_repo, approval, contract, progress
 from .common import (FactoryError, changed_files, commit_paths, default_branch, git, guardrails, head,
-                     one_line, read_json, run_guardrails, run_process, tree_state,
+                     one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
 from .workers import WorkerError, build_prompt, call
 from .workflow import kind, pick_worker
@@ -131,10 +131,7 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
 def _shell(run, step, chunk, attempt, base, feedback, folder):
     env = dict(os.environ, FACTORY_TICKET=run.spec["id"], FACTORY_DOC=run.spec["doc"],
                FACTORY_CHUNK=str(chunk or ""), FACTORY_BASE=base)
-    shell = guardrails.select_shell()
-    argv = [shell, "-c", step["run"]] if shell != "platform" else \
-        (["cmd", "/c", step["run"]] if os.name == "nt" else ["sh", "-c", step["run"]])
-    code, out, err = run_process(argv, run.root, timeout=step.get("timeoutSec", 600), env=env)
+    code, out, err = run_process(shell_argv(step["run"]), run.root, timeout=step.get("timeoutSec", 600), env=env)
     tail = "\n".join((out + err).splitlines()[-150:])[-12000:]
     write_json(os.path.join(folder, "report.json"), {
         "version": 1, "result": "pass" if code == 0 else "fail",

@@ -65,7 +65,9 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 - **Checks** run in the listed order, cheapest first, from the repo (or worktree) root. The first
   failing check ends the run. Exit 0 passes.
 - **Shell.** Each `run` is executed as `<bash> -c "<run>"`, where `<bash>` is
-  `CLAUDE_CODE_GIT_BASH_PATH` if set, else `bash` on `PATH`, else the platform shell. The
+  `CLAUDE_CODE_GIT_BASH_PATH` if set, else `bash` on `PATH`, else the platform shell. On Windows
+  it is `CLAUDE_CODE_GIT_BASH_PATH`, else the bash of Git for Windows, else `cmd`; `PATH` is not
+  asked there, since a plain `bash` may be WSL's. The
   report's `shell` field names the one used (`"platform"` for the last). With a bash shell,
   exit 126 or 127 means the command could not start: a script error, not a failure.
 - **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `ruleFiles` and File cells):

@@ -388,8 +388,24 @@ def select_shell():
     configured = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")
     if configured:
         return configured
-    found = shutil.which("bash")
-    return found if found else "platform"
+    return (_git_bash() if os.name == "nt" else shutil.which("bash")) or "platform"
+
+
+def _git_bash():
+    """The bash that Git for Windows brings along. It is normally not on PATH, and the bash that is may
+    be WSL's: another system, without this one's tools and paths."""
+    try:
+        folder = os.path.normpath(git_text(["--exec-path"], None))
+    except GuardrailError:
+        return None
+    while True:
+        bash = os.path.join(folder, "bin", "bash.exe")
+        if os.path.isfile(bash):
+            return bash
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return None
+        folder = parent
 
 
 def _kill_group(proc):
@@ -803,6 +819,7 @@ def _on_signal(signum, frame):
 
 
 def main(argv=None):
+    sys.stdout.reconfigure(encoding="utf-8")     # on Windows a pipe gets the ANSI code page
     args = parse_args(argv)
     mode = "all" if args.all else "preflight" if args.preflight else "chunk"
     start_dir = os.getcwd()

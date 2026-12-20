@@ -21,7 +21,7 @@ PLUGIN = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, PLUGIN)
 
 from factory import cli, contract, evals, steps, workers, workflow  # noqa: E402
-from factory.common import FactoryError, git, read_json, schema_errors  # noqa: E402
+from factory.common import FactoryError, git, read_json, schema_errors, shell_argv  # noqa: E402
 from factory.engine import decide  # noqa: E402
 from factory.steps import derive_verdict  # noqa: E402
 
@@ -177,7 +177,7 @@ class RepoCase(unittest.TestCase):
     def write(self, path, text):
         full = os.path.join(self.root, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as handle:
+        with open(full, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
     def read(self, path):
@@ -205,7 +205,7 @@ class RepoCase(unittest.TestCase):
         with open(self.plan, "w", encoding="utf-8") as handle:
             json.dump({"calls": list(calls)}, handle)
         out = io.StringIO()
-        with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), write_through=True)) as raw, \
+        with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), write_through=True, newline="\n")) as raw, \
                 contextlib.redirect_stderr(out):
             code = cli.main(list(args))
         self.output = raw.buffer.getvalue().decode() + out.getvalue()
@@ -224,6 +224,27 @@ class RepoCase(unittest.TestCase):
 
     def build(self, *calls, args=("--branch", "work")):
         return self.factory("build", "DEMO-1", *args, calls=calls)
+
+
+class OutputTest(RepoCase):
+    def test_stdout_becomes_utf8(self):
+        raw = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", write_through=True, newline="\n")
+        with contextlib.redirect_stdout(raw), contextlib.redirect_stderr(io.StringIO()):
+            cli.main(["check", "DEMO-1"])
+            self.assertEqual(sys.stdout.encoding, "utf-8")
+
+
+class Python3OnPathTest(unittest.TestCase):
+    def test_python3_is_the_running_python(self):
+        before = os.environ["PATH"]
+        with evals._python3_on_path():
+            folder = os.environ["PATH"].split(os.pathsep)[0]
+            self.assertTrue(os.path.isdir(folder))
+            result = subprocess.run(shell_argv('python3 -c "import sys; print(sys.version)"'),
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(result.stdout.strip(), sys.version.strip(), result.stderr)
+        self.assertEqual(os.environ["PATH"], before)
+        self.assertFalse(os.path.exists(folder))
 
 
 class CheckTest(RepoCase):

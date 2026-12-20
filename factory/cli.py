@@ -188,7 +188,7 @@ def main(argv=None):
     ev.set_defaults(run=cmd_eval)
 
     args = parser.parse_args(argv)
-    sys.stdout.reconfigure(line_buffering=True)
+    sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     try:
         return args.run(args)
     except FactoryError as exc:

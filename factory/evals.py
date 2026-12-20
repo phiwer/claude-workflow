@@ -2,15 +2,17 @@
 
 A case is a folder under evals/<step>/<name>: case.json, repo/ and optionally change/ and hidden/.
 """
+import contextlib
 import glob
 import os
 import re
 import shutil
+import sys
 import tempfile
 
 from . import approval, workflow
-from .common import (HERE, FactoryError, commit_paths, git, guardrails, one_line, read_json,
-                     run_guardrails, run_process, stamp, utc_now, validate, write_json)
+from .common import (HERE, FactoryError, commit_paths, git, one_line, read_json, run_guardrails,
+                     run_process, shell_argv, stamp, utc_now, validate, write_json)
 from .engine import Run
 from .steps import execute, write_scope
 
@@ -28,6 +30,26 @@ def find(selector, folder=CASES):
     if not found:
         raise FactoryError(f"no eval case matches {selector!r} in {folder}")
     return found
+
+
+@contextlib.contextmanager
+def _python3_on_path():
+    """The cases call python3. Windows has no such command, nor has a machine where uv brought the
+    Python, so it runs the Python that runs the factory."""
+    folder, path = tempfile.mkdtemp(prefix="factory-python-"), os.environ["PATH"]
+    python = sys.executable.replace(os.sep, "/")
+    with open(os.path.join(folder, "python3"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(f'#!/bin/sh\nexec "{python}" "$@"\n')
+    os.chmod(os.path.join(folder, "python3"), 0o755)
+    if os.name == "nt":
+        with open(os.path.join(folder, "python3.cmd"), "w", encoding="utf-8") as handle:
+            handle.write(f'@"{sys.executable}" %*\n')
+    os.environ["PATH"] = folder + os.pathsep + path
+    try:
+        yield
+    finally:
+        os.environ["PATH"] = path
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def _steps(flow):
@@ -91,9 +113,7 @@ def _grade(grader, result, run, case, case_dir, temp):
     hidden = os.path.join(case_dir, "hidden")
     if os.path.isdir(hidden):
         shutil.copytree(hidden, copy, dirs_exist_ok=True)
-    shell = guardrails.select_shell()
-    code, out, err = run_process(["bash" if shell == "platform" else shell, "-c", grader["run"]], copy,
-                                 timeout=300)
+    code, out, err = run_process(shell_argv(grader["run"]), copy, timeout=300)
     return code == 0, f"exit {code}" + ("" if code == 0 else f": {one_line((out + err)[-300:])}")
 
 
@@ -148,7 +168,8 @@ def run_all(cases, flow, config, overrides, trials, out_dir, log=print):
         done = []
         for number in range(1, (trials if llm else 1) + 1):  # code gives the same answer every time
             keep = os.path.join(folder, re.sub(r"[^\w-]", "_", name), str(number))
-            trial = run_trial(name, case_dir, flow, config, overrides, keep)
+            with _python3_on_path():
+                trial = run_trial(name, case_dir, flow, config, overrides, keep)
             done.append(trial)
             log(f"{'PASS' if trial['passed'] else 'FAIL'} {name} #{number} ({trial['seconds']}s"
                 + (f", ${trial['costUsd']:.2f}" if trial["costUsd"] else "") + ")")

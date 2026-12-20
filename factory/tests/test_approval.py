@@ -66,7 +66,7 @@ class FixtureCase(unittest.TestCase):
     def write(self, path, text):
         full = os.path.join(self.root, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as handle:
+        with open(full, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
     def read(self, path):
@@ -102,7 +102,7 @@ class FixtureCase(unittest.TestCase):
                    "# Rename shorten and add slugs\nChanged from version 1: nothing.\n"), path=DOC2)
 
     def approve(self, *args, stdin=None):
-        out, err = io.TextIOWrapper(io.BytesIO(), write_through=True, encoding="utf-8"), io.StringIO()
+        out, err = io.TextIOWrapper(io.BytesIO(), write_through=True, newline="\n"), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
                 mock.patch.object(sys, "stdin", stdin or io.StringIO()):
             code = cli.main(["approve", *(args or ("DEMO-2",))])
@@ -113,7 +113,7 @@ class FixtureCase(unittest.TestCase):
 class ApproveTest(FixtureCase):
     def count_runs(self):
         """Lets the spec's own checks leave a line outside the repo."""
-        log = os.path.join(self.tmp, "ran")
+        log = os.path.join(self.tmp, "ran").replace(os.sep, "/")     # for a shell
         self.edit((f"slug-tests: `{SLUG_TEST}`", f"slug-tests: `echo x >> {log}; {SLUG_TEST}`"))
         return log
 
@@ -517,7 +517,7 @@ class ProgressTest(FixtureCase):
         self.chunk(1)
         git(self.root, "rm", "-q", "legacy.py")     # chunk 2, unfinished; a deletion in the index
         self.write("textkit.py", "half\n")
-        self.write("new file*.py", "half\n")
+        self.write("new [file].py", "half\n")
         self.version_2()
         self.assertEqual(self.approve("DEMO-2", "--yes"), 2)
         self.assertIn("this branch has chunk 1 of version 1", self.err)

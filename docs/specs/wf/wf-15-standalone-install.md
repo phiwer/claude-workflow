@@ -379,7 +379,7 @@ Chunk notes: in order, none in parallel. Files under `docs/` that mention `phiwe
 stay as they are.
 
 ### Chunk progress
-- [ ] Chunk 1: Make the factory work on Windows and macOS
+- [x] Chunk 1: Make the factory work on Windows and macOS (attempts: 1)
 - [ ] Chunk 2: Install it as a package that knows its commit, and test that in CI
 - [ ] Chunk 3: Document the install and release 2.15.0
 
@@ -434,3 +434,5 @@ ledger's format.
   has tested those answers. Accepted by the user, 2026-12-20.
 
 ## As-built
+- Chunk 1: as planned; the patch applied cleanly. With its tests and the three it lacked there are 136
+  factory tests and 67 script tests.

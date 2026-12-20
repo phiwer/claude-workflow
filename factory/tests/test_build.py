@@ -89,7 +89,7 @@ class FixtureBuildTest(FixtureCase):
     def build(self, *calls, args=("DEMO-2",), command="build"):
         with open(self.plan, "w", encoding="utf-8") as handle:
             json.dump({"calls": list(calls)}, handle)
-        raw, err = io.TextIOWrapper(io.BytesIO(), write_through=True, encoding="utf-8"), io.StringIO()
+        raw, err = io.TextIOWrapper(io.BytesIO(), write_through=True, newline="\n"), io.StringIO()
         with contextlib.redirect_stdout(raw), contextlib.redirect_stderr(err):
             code = cli.main([command, *args])
         self.output = raw.buffer.getvalue().decode() + err.getvalue()
@@ -353,6 +353,14 @@ class FixtureBuildTest(FixtureCase):
         thread.join()
         time.sleep(2.5)
         self.assertFalse(os.path.exists(ended))
+
+    def test_a_timeout_ends_the_children_too(self):
+        late = os.path.join(self.tmp, "late")
+        grandchild = f"import time; time.sleep(4); open({late!r}, 'w')"
+        child = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {grandchild!r}])"
+        self.assertEqual(run_process([sys.executable, "-c", child], self.root, timeout=2)[0], None)
+        time.sleep(4)
+        self.assertFalse(os.path.exists(late))
 
     @unittest.skipUnless(os.name == "posix", "process groups")
     def test_a_program_that_ignores_the_signal_is_killed(self):

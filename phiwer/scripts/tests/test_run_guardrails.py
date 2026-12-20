@@ -92,7 +92,7 @@ class RepoCase(unittest.TestCase):
     def write(self, path, text):
         full = os.path.join(self.repo, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as handle:
+        with open(full, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
 
     def remove(self, path):
@@ -363,7 +363,11 @@ class ChunkModeTests(RepoCase):
     @unittest.skipUnless(HAS_BASH, "bash not available")
     def test_14_shell_selection(self):
         _, _, report = self.chunk()
-        self.assertEqual(report["shell"], shutil.which("bash", path=self.env.get("PATH")))
+        if os.name == "nt":
+            self.assertTrue(report["shell"].lower().endswith("\\bin\\bash.exe"), report["shell"])
+            self.assertNotIn("system32", report["shell"].lower())
+        else:
+            self.assertEqual(report["shell"], shutil.which("bash", path=self.env.get("PATH")))
         fake = os.path.join(self.outside, "mybash")
         os.symlink(shutil.which("bash"), fake)
         env = dict(self.env, CLAUDE_CODE_GIT_BASH_PATH=fake)
@@ -391,6 +395,17 @@ class ChunkModeTests(RepoCase):
         self.assertTrue(lines[-1].startswith("report: "))
         self.assertIn("  line500", lines)
         self.assertEqual(len(report["failures"][0]["outputTail"].splitlines()), 150)
+
+    def test_15b_output_is_utf8_whatever_the_code_page(self):
+        for i in range(40):
+            self.write(f"extra/f{i:02d}.txt", "x\n")
+        env = dict(self.env, PYTHONIOENCODING="cp1252")
+        result = subprocess.run([sys.executable, SCRIPT, "--doc", DOC, "--chunk", "1", "--base",
+                                 self.head(), "--attempt", "1", "--report", REPORT],
+                                cwd=self.repo, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("… and 25 more", result.stdout.decode("utf-8").splitlines())
 
     def test_16_glob_token_in_file_cell(self):
         self.set_rows([(1, "`src/*.py`")])
@@ -451,7 +466,7 @@ class ChunkModeTests(RepoCase):
         self.assertEqual(code, 0, out)
         # shrink-only file changed by a check: shrinking passes even when unlisted
         self.write("store/s.txt", "1\n2\n3\n")
-        self.set_config(config([{"id": "shrink", "run": "sed -i '1d' store/s.txt"}],
+        self.set_config(config([{"id": "shrink", "run": "tail -n +2 store/s.txt > ignored/s && cp ignored/s store/s.txt"}],
                                shrinkOnlyPaths=["store/**"]))
         code, out, _ = self.chunk()
         self.assertEqual(code, 0, out)

@@ -196,6 +196,14 @@ def commit_paths(root, paths, message):
 
 # --- processes -----------------------------------------------------------------------------
 
+def shell_argv(command):
+    """Runs a command the way the project's checks are run."""
+    shell = guardrails.select_shell()
+    if shell != "platform":
+        return [shell, "-c", command]
+    return ["cmd", "/c", command] if os.name == "nt" else ["sh", "-c", command]
+
+
 GRACE_SEC = 5
 
 
@@ -212,10 +220,7 @@ def run_process(argv, cwd, stdin="", timeout=None, env=None):
         raise FactoryError(f"cannot start {argv[0]}: {exc}")
 
     def kill():
-        try:
-            os.killpg(proc.pid, signal.SIGKILL) if posix else proc.kill()
-        except OSError:
-            pass
+        guardrails._kill_group(proc)
 
     def stop():
         """Ends the group; returns what the child wrote."""
