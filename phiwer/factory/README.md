@@ -6,20 +6,57 @@ vendor's. Needs Python 3.10+ and git, nothing else.
 
 ```bash
 F=<path to the plugin>/factory
-python3 $F check WF-4                  # validate the spec, show the steps and workers
-python3 $F build WF-4 --branch wf-4    # build it
-python3 $F eval all                    # test the single steps (calls the LLM)
+python3 $F check DEMO-1                    # validate the spec, show the steps and workers
+python3 $F approve DEMO-1                  # run its checks, show a summary, ask, record the approval
+python3 $F build DEMO-1 --branch demo-1    # build it
+python3 $F eval all                        # test the single steps (calls the LLM)
 ```
 
-| Exit code | Meaning |
+Messages write `factory` for short, as in `factory approve DEMO-1`.
+
+| Exit code of `build` | Meaning |
 |---|---|
 | 0 | Built. Review findings, if any, are in the build report. |
 | 1 | Parked or failed. A person has to decide. |
-| 2 | No verdict: invalid input, a broken environment, an unusable answer. |
+| 2 | No verdict: not approved, invalid input, a broken environment, an unusable answer. |
+
+`check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
+
+## From spec to build
+
+1. **Write** a spec, see [the input](#1-input-the-spec). The skills do not write or close this format
+   yet: a doc from `/wf-design` is built with `/wf-build`.
+2. **Approve** it. `approve` compares the spec with the repo: do the listed files exist, is every
+   mention of a removed or changed name covered, do the checks for new behaviour fail now and do all
+   others pass? It asks before it runs the spec's own commands and again before it approves. `--yes`
+   skips both questions, for scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
+   the text (after CRLF becomes LF).
+3. **Build.** The spec is never edited again, by anyone. If its text differs from the approved one, or
+   the repo has moved on so that it no longer fits, the build refuses before any LLM call. If nothing
+   else is uncommitted, it commits the spec and its approval for you.
+
+`check --run-checks` runs the checks too, without asking. An approval records who decided what; it is
+not a security control.
+
+**A correction is a new version:** a new file ending in `.v2.md`, approved again. It starts over, on a
+branch without version 1's chunks. When that is needed, the message prints the git commands.
+
+**Progress is in the commits.** The message of each chunk's commit ends with
+
+```
+Factory-Chunk: DEMO-1 v1 chunk 1 sha256:0123456789abcdef
+```
+
+and a chunk with such a line on the branch is never built again. A rebase keeps the lines, and so does
+a squash as long as its message contains them. If they are lost, the build stops and prints the command
+that records a chunk as done. After a reverted chunk, it asks for a new version.
+*Known limit:* it does not notice a revert that was rebased afterwards, or the revert of a merge commit.
 
 **A parked chunk** stays uncommitted in the tree. Fix it and add `--resume`: the work is checked
-first, and goes to a worker only if it fails. Or discard it and build again. Finished chunks are
-never redone, because each chunk's tick is part of its commit.
+first, and goes to a worker only if it fails. Or discard it and build again.
+
+**When `verify` fails,** all chunks are committed already. Commit a fix and build again: it goes
+straight to `verify`.
 
 ## The four formats
 
@@ -27,30 +64,62 @@ Every format has a JSON Schema in [`schemas/`](schemas).
 
 ### 1. Input: the spec
 
-A Markdown file with frontmatter, as `/wf-design` writes it. It follows the
-[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format), which
-asks only for `type` and allows extra fields. Any tool or person can write one. The build needs:
+One Markdown file, `docs/specs/demo/demo-1-slugify.v1.md`: the folder is the part of the ID before the
+`-`, and the highest version counts. [`spec-template.md`](spec-template.md) explains every section,
+and [a complete example](tests/fixtures/complete/docs/specs/demo/demo-2-slugs.v1.md) is among the
+tests. Any tool or person can write one. The shortest spec looks like this:
 
 ```markdown
 ---
 type: Spec
-title: Slugs for article titles
-ticket: DEMO-1
-status: approved
-implementer: opus            # optional: worker for the builder role
-implementer_effort: medium   # optional
+spec_format: 1
+id: DEMO-1
+version: 1
 ---
-## Implementation
-| Chunk | File | Change | Why |
-|-------|------|--------|-----|
-| 1 | `textkit.py`, `tests/test_textkit.py` | Add `slugify` | … |
 
-### Chunk progress
-- [ ] Chunk 1: Add slugify
+# Add slugify
+
+## Problem
+Article addresses are typed by hand and contain typos.
+
+## Plan
+`slugify` in `textkit.py` builds an address from a title.
+
+## Assumptions
+- A1 [accepted]: Titles are in English. If wrong: other letters count as separators.
+
+## Decisions
+None
+
+## Impact
+None: nothing is removed, renamed or redefined
+
+## Out of scope
+Transliteration.
+
+## Checks
+- slug-tests: `python3 -m unittest tests.test_slugify`
+
+## Acceptance criteria
+- AC1 [new: slug-tests]: When the title is `Hello, World!`, `slugify` shall return `hello-world`.
+
+## Chunks
+
+### Chunk 1: Add slugify
+- covers: AC1
+- change `textkit.py`: add `slugify`
+- create `tests/test_slugify.py`: AC1
 ```
 
-The File cell is a permission: a chunk that changes any other file fails. The runner reads this
-into [`build-input`](schemas/build-input.schema.json); `check --json` prints it.
+- **The file lines are a permission:** a chunk that changes any other file, or does something else
+  with a listed one, fails. A listed file that was not created or deleted fails too.
+- **A criterion names a check,** from `## Checks` or from `.claude/guardrails.json`. With `new` it has to
+  fail before the build and runs from the last chunk that covers it. With `unchanged` it has to pass
+  all the time. `manual` is for a person, after the build.
+- **A `removed` name** under Impact may not be left in any file except those under `keep`.
+
+The runner reads this into [`spec.schema.json`](schemas/spec.schema.json); `check --json` prints it.
+The approval has [a schema](schemas/approval.schema.json) too.
 
 ### 2. The build steps
 
@@ -59,7 +128,7 @@ step has an `id` and exactly one of:
 
 | Key | The step is |
 |---|---|
-| `uses` | a built-in action: `preflight`, `guardrails`, `commit`, `checks`, `report` |
+| `uses` | a built-in action: `preflight`, `guardrails`, `commit`, `checks` |
 | `run` | a shell command; exit 0 passes |
 | `prompt` | an LLM call: a prompt file, a `role`, `access` (`read` or `write`), a `brief`, and a JSON Schema for the answer (`output`) |
 | `forEach: chunk` | a group of steps, repeated per chunk |
@@ -71,15 +140,16 @@ To add a linter to every chunk, put `{"id": "lint", "run": "npm run lint"}` afte
 - **`onFail`** is `retry` (default in a group: start the chunk again with the failure report, up
   to `maxAttempts`, then park), `halt` (default elsewhere) or `continue` (record only).
 - **Not configurable:** a group ends with `guardrails` and then `commit`, and only a step in a
-  group may write. So no workflow can commit unchecked work.
+  group may write. So no workflow can commit unchecked work. The build report is not a step: every
+  run that gets past `preflight` writes one.
 
 Paths are relative to the workflow file. The checks themselves are in `.claude/guardrails.json`,
 see the main README; a build needs that file committed.
 
 ### 3. Workers
 
-Built-in defaults, overlaid by `.factory/config.json`. `roles` maps a role to a worker. Order:
-`--worker builder=<name>`, then the spec's `implementer`, then `roles`.
+Built-in defaults, overlaid by `.factory/config.json`. `roles` maps a role to a worker, and
+`--worker builder=<name>` overrides it for one run. The spec has no say.
 
 ```json
 {
@@ -102,9 +172,11 @@ not what it does elsewhere. Run builds in a container when that matters.
 
 ### 4. Output
 
-- **Build report:** `docs/builds/<ticket>-build.md`, `type: Build Report`, with the result,
-  attempts, findings and cost.
-- **Records:** `.factory/runs/<ticket>/<run>/steps/<n>-<step>/` holds `input.json`, the prompt,
+- **Build report:** `docs/builds/<id>-v<version>-<run>.md`, `type: Build Report`. One per run, never
+  overwritten, also when the run parks or fails. It holds the result, every criterion with its check
+  before the build and now, deviations, review findings and cost. If git refuses to commit it, it
+  stays in the run's folder below, and the build prints a warning.
+- **Records:** `.factory/runs/<id>/<run>/steps/<n>-<step>/` holds `input.json`, the prompt,
   the raw answer and `result.json` of every step, all in [one shape](schemas/step-result.schema.json).
   Git ignores the folder.
 
@@ -130,15 +202,30 @@ python3 $F eval review --trials 5 --worker reviewer=sonnet \
 ```
 
 To improve a step: turn a build that went wrong into a case, run the cases for a baseline, change
-the prompt or the worker, and compare. The prompts are [`agents/implementer.md`](../agents/implementer.md)
-and [`agents/code-reviewer.md`](../agents/code-reviewer.md), shared with `/wf-build`.
+the prompt or the worker, and compare. The prompts are [`prompts/implementer.md`](prompts/implementer.md)
+and [`prompts/reviewer.md`](prompts/reviewer.md). `/wf-build` has its own, in `agents/`. The specs of
+the cases need no approval.
 
 ## Code
 
 `engine.py` is the loop, with the whole policy in `decide()`. `steps.py` runs one step,
-`workers.py` is the only file that knows a vendor, `spec.py` reads the input, `workflow.py` the
-steps and config, `report.py` writes the output, `evals.py` the evals.
+`workers.py` is the only file that knows a vendor, `workflow.py` reads the steps and config,
+`report.py` writes the output, `evals.py` runs the evals. For the spec: `contract.py` reads it,
+`against_repo.py` compares it with the repo, `approval.py` writes and verifies the approval, and
+`progress.py` reads the finished chunks from the commits.
 
 ```bash
 python3 -m unittest discover -s phiwer/factory/tests    # no LLM calls
 ```
+
+### Build the factory with itself
+
+The runner reads its prompts and schemas, and starts `run-guardrails.py`, from its own folder during
+the build. So for a spec that changes these files, build with a copy, from the root of this repo:
+
+```bash
+D=$(mktemp -d) && git archive HEAD phiwer | tar -x -C "$D"
+python3 "$D/phiwer/factory" build WF-20 --branch wf-20
+```
+
+Keep the folder until the build is done, and use the same copy for `--resume`.

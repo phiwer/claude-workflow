@@ -5,6 +5,11 @@ pass or fail result, run by `phiwer/scripts/run-guardrails.py`. (The word "gate"
 for the six planning gates.) The same working tree, config and check output always get the same
 verdict.
 
+The script has two callers. `/wf-build` uses `--doc`: what a chunk may change is in the design doc's
+Implementation table. The factory (`phiwer/factory/`) uses `--scope`: it has its own spec format and
+writes a scope file before each run. The sections about the session, who edits the doc and the build
+policy are about `/wf-build` only.
+
 ## When guardrails are active
 
 Exactly when `.claude/guardrails.json` exists in `HEAD`:
@@ -125,7 +130,8 @@ full repo-relative path or glob (not empty, not starting with `/`, no backslash,
 exit 2. A bare name like `frontend.md` means a root file and produces scope failures.
 
 **The scope file** says what a chunk may change when that is not in an Implementation table. The
-caller writes it just before each run; it is not read from a commit. The config still is.
+factory writes it just before each run, from the approved spec; it is not read from a commit. The
+config still is.
 
 ```json
 {"version": 1, "doc": "docs/specs/demo/demo-2-slugs.v1.md", "chunk": 2,

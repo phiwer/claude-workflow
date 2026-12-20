@@ -644,7 +644,7 @@ Ticked by the factory with each chunk's commit.
 - [x] Chunk 3: Approve a spec and read progress from commits (attempts: 1)
 - [x] Chunk 4: Write one build report per run and the new prompts (attempts: 1)
 - [x] Chunk 5: Build from approved specs (attempts: 1)
-- [ ] Chunk 6: Document the new build and release 2.14.0
+- [x] Chunk 6: Document the new build and release 2.14.0 (attempts: 1)
 
 ### The fixture
 `phiwer/factory/tests/fixtures/complete/` is a small repo. `fixtures/` gets no `__init__.py`, so that
@@ -909,3 +909,7 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - Chunk 5, spec gap: A worker's edit of the spec is still undone by the runner before the rest is judged, as before; the spec does not say whether `doc-edited` should now cost an attempt.
 - Chunk 5, spec gap: The eval specs state the new behaviour as `unchanged: tests` instead of `manual`, because the reviewer prompt tells the reviewer not to judge `manual` criteria and the planted bug has to be found.
 - Chunk 5, spec gap: Until chunk 6, `phiwer/factory/README.md` still links to the deleted `build-input.schema.json`.
+- Chunk 6: The main README also mentions --scope in its section about the guardrails script, with a pointer to phiwer/references/guardrails.md.
+- Chunk 6, spec gap: The spec does not say what users should do with a finished factory build until WF-16, since /wf-close only handles the old format; the factory README says that the skills do not write or close the new format yet.
+- Chunk 6, spec gap: phiwer/skills/wf-close/SKILL.md still mentions a factory build's report in Step 1; it is not listed for this chunk, so it was left for WF-16.
+- Chunk 6, spec gap: The copy recipe in the factory README leaves out the raised cost limits from 'Before the build', because the spec says they are for this build only.

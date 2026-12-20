@@ -96,16 +96,24 @@ specialists that `/wf-design` can use for research or as a lens critic.
 
 ### Factory
 
-Instead of `/phiwer:wf-build`, an approved spec can be built from the command line:
+A second way to build, from the command line and without a Claude Code session:
 
 ```bash
-python3 <path to the plugin>/factory build TRA-1 --branch tra-1
+F=<path to the plugin>/factory
+python3 $F approve TRA-1                 # compares the spec with the repo, then asks you
+python3 $F build TRA-1 --branch tra-1
 ```
 
 Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
-chunk and to review the result. The steps are defined in a file you can change, the LLM can be any
-vendor's, and every step can be tested on its own with evals. It needs a committed
-`.claude/guardrails.json`, and does not post to Jira. See [phiwer/factory/README.md](phiwer/factory/README.md).
+chunk and to review the result. An approved spec never changes: progress is in the commit messages,
+and every run that gets as far as the first chunk leaves a build report, with the state of each
+acceptance criterion. The steps are defined in a file you can change, the LLM can be any vendor's, and
+every step can be tested on its own with evals. It needs a committed `.claude/guardrails.json`, and
+does not post to Jira. See [phiwer/factory/README.md](phiwer/factory/README.md).
+
+**The factory has its own spec format**, described in
+[phiwer/factory/spec-template.md](phiwer/factory/spec-template.md). The skills do not use it yet: build a
+doc from `/phiwer:wf-design` with `/phiwer:wf-build`, and write a spec for the factory by hand.
 
 ### Tiers
 
@@ -234,6 +242,9 @@ python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k>
 python3 run-guardrails.py --all --report <path>
 python3 run-guardrails.py --preflight --doc <doc> --report <path>
 ```
+
+The [factory](#factory) calls the same script with `--scope <file>` instead of `--doc` and `--chunk`; see
+`phiwer/references/guardrails.md`.
 
 | Option | Used in | Meaning |
 |--------|---------|---------|

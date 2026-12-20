@@ -1,7 +1,8 @@
 # Spec template
 
-The proposed contract between design and build (WF-14). **The factory does not read this format
-yet**; until it does, use the templates in `skills/wf-design/references/templates/`.
+The contract between design and build: the format that `factory check`, `approve` and `build` read.
+`/wf-design` does not write it yet, and `/wf-build` does not read it; they use the templates in
+`skills/wf-design/references/templates/`.
 
 A spec is final once it is approved. It holds only what is true at that moment: no status, no
 progress, no results. A correction is a new file with the next version. It is written for a reader
