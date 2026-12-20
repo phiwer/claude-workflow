@@ -56,7 +56,7 @@ That spec uses the old format, because nothing could build the new one yet.
 **Status:** done, built and closed 2026-12-20:
 [docs/specs/wf/wf-15-standalone-install.md](docs/specs/wf/wf-15-standalone-install.md). Installed with
 `uv tool install git+https://github.com/phiwer/claude-workflow`; CI on Linux, macOS and Windows. Still open:
-the check after the merge to `main`, and `factory template` writes CRLF on Windows (for WF-16).
+the check after the merge to `main`, and `factory template` writes CRLF on Windows (WF-17).
 
 ## WF-16 Move the skills to the new spec
 
@@ -79,3 +79,15 @@ the check after the merge to `main`, and `factory template` writes CRLF on Windo
 - Which parts of the agents, templates and `guardrails.md` go when `/wf-build` goes.
 
 **Depends on:** WF-14, WF-15. Suggested tier: medium or large.
+
+## WF-17 `factory template` writes LF on every system
+
+**Goal:** `factory template > spec.md` gives the same bytes as `factory/spec-template.md` on Windows too.
+Today stdout turns `\n` into `\r\n` there, so a spec written on Windows starts with CRLF line ends. Found
+by the build review of WF-15.
+
+**Likely fix:** in `cmd_template` (`factory/cli.py`), write the file's bytes to `sys.stdout.buffer`, or call
+`sys.stdout.reconfigure(newline="\n")` first. Test with a real pipe, comparing bytes, so that the Windows CI job
+catches it; today's unit test uses a wrapper with `newline="\n"` and cannot.
+
+**Depends on:** WF-15. Before WF-16, which takes the format from this command. Tier: small.
