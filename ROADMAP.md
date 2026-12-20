@@ -1,26 +1,31 @@
 # Roadmap
 
-Open tasks for the phiwer workflow plugin. Each task is designed with `/phiwer:wf-design <ID> <title>`.
+Open tasks for the phiwer workflow plugin, added as we progress. Each task is designed with
+`/phiwer:wf-design <ID> <title>`. Earlier ideas that are not planned now are in the discovery
+snapshot [docs/discovery/software-factory/2026-12-14-discovery.md](docs/discovery/software-factory/2026-12-14-discovery.md),
+section 10.
 
-## Software factory
+## WF-14 An immutable spec as the contract for the build
 
-From the discovery snapshot [docs/discovery/software-factory/2026-12-14-discovery.md](docs/discovery/software-factory/2026-12-14-discovery.md), section 10. Listed in suggested order; "Depends on" decides what can start.
+**Goal:** define the contract for a spec that is the input to the build phase. Once a spec is
+approved nothing edits it, so every result can be traced to the exact spec it came from.
 
-| ID | Title | Description | Depends on | Tier |
-|----|-------|-------------|------------|------|
-| WF-4 | Headless build runner | A script that builds one approved spec without a coordinating Claude session: role-to-model config, one headless implementer per chunk, guardrails, commit, retry or park, final review, one state file, token ledger. Includes the end-to-end run that WF-3 skipped. | WF-3 | large |
-| WF-5 | Spec structure check | A script that checks a spec's form before approval and returns JSON repair orders: frontmatter, tier and gates, round caps, real paths, a Verification entry and a test file per chunk. | none | medium |
-| WF-6 | Java architecture starter | Reference and `/wf-init` scaffolding for Java projects: building-block annotations, standing ArchUnit rules from decision records, a frozen baseline on a shrink-only path, and a failing fixture per rule. | WF-3 | medium |
-| WF-7 | Structural contract | A machine-readable block in the spec declares new public types, packages and dependencies. A guardrail check fails any chunk that adds undeclared structure. Includes the constraints-file hook, a contract critic lens and the change-request format. | WF-3, WF-5 | large |
-| WF-8 | Business need on the code | The spec gains a Need section. A new method on an application interface must reference it, and a guardrail check fails on a missing or broken reference. | WF-7, WF-5 | medium |
-| WF-9 | Code metrics snapshot | A script that writes a per-package metrics file on every merge: configured metric commands, change coupling from git, and the factory's own numbers. Baseline, agent-commit tagging and trend alerts. | WF-4 | medium |
-| WF-10 | Scripted close | Move the mechanical parts of `/wf-close` into scripts: push, pull request, ticket comment and transition, token totals, clean-up. The retrospective and rule changes stay interactive. | WF-4 | medium |
-| WF-11 | Verify and package | After the last chunk, rerun all checks on a clean checkout, then run a configured package command and record what was produced. | WF-4 | medium |
-| WF-12 | Java contract adapters | The Java side of the structural contract, the need and the metrics: public-surface extractor, compiling skeleton, use-case annotation and detector, constraint checks, metric commands. | WF-6, WF-7, WF-8, WF-9 | large |
-| WF-13 | Factory in CI | Run the runner on a build server: credentials, secrets, one run per ticket branch, how a parked chunk reaches a person, where the metrics snapshot runs. | WF-10, WF-11 | large |
+**Decided (2026-12-20):**
+- One Markdown file in a strict form, with a proposed template in
+  [phiwer/factory/spec-template.md](phiwer/factory/spec-template.md). Every acceptance criterion
+  names a check or is marked manual.
+- A spec is identified by its ID, version and SHA-256 hash. A correction is a new version file.
+- Approval goes in a small file beside the spec, progress in the chunk commits, results in one build
+  report per run, the retrospective in a close record.
+- `/wf-build` is retired, since it edits the spec throughout.
+- A new version does not reuse chunks built under an earlier one.
+- The model choice moves from the spec to the factory's config.
+- The end user runs `factory check`, `factory approve`, `factory build` and `factory eval`, not
+  `python3 <path>`.
 
-## Done
+**What breaks this today:** the build ticks chunks in the spec and adds As-built notes and the review
+line, `/wf-close` adds the retrospective, token totals and status and edits earlier specs, and a new
+build overwrites the earlier build report. The build also resumes from the ticks.
 
-- WF-1 Jira integration
-- WF-2 Discovery skill
-- WF-3 Build guardrails
+**Status:** template proposed from research and from 36 retrospectives of built specs. Next: design
+WF-14. Its own spec uses the current format, because nothing can build the new one yet.
