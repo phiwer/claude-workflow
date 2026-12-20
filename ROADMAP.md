@@ -27,5 +27,43 @@ approved nothing edits it, so every result can be traced to the exact spec it ca
 line, `/wf-close` adds the retrospective, token totals and status and edits earlier specs, and a new
 build overwrites the earlier build report. The build also resumes from the ticks.
 
-**Status:** template proposed from research and from 36 retrospectives of built specs. Next: design
-WF-14. Its own spec uses the current format, because nothing can build the new one yet.
+**Split (2026-12-20):** WF-14 covers the factory only: read, approve and build specs in the new format.
+The standalone install is WF-15 and the skills are WF-16.
+
+**Status:** design approved 2026-12-20, ready to build: [docs/specs/wf/wf-14-immutable-spec.md](docs/specs/wf/wf-14-immutable-spec.md).
+That spec uses the old format, because nothing can build the new one yet.
+
+## WF-15 The factory as a standalone install
+
+**Goal:** the factory is installed once, outside any repo, and `factory check`, `approve`, `build` and
+`eval` work from any folder on Linux, macOS and Windows. Nobody types `python3 <path>`.
+
+**Decided (2026-12-20):** it will not be a Claude marketplace plugin.
+
+**To settle:**
+- How it is installed and updated on each system. Python standard library only at run time.
+- What it takes along from the plugin: `run-guardrails.py` and `record-token-usage.py` are in
+  `phiwer/scripts/`, and the skills in the plugin will still call some of them.
+- How the skills find out that the installed factory fits the spec format they write, now that the two
+  no longer share a version.
+- Whether the project's checks stay in `.claude/guardrails.json` or move to a place without a vendor's
+  name.
+- A build has to run from the installed copy, so that the factory can build this repo without running
+  the files it is changing.
+
+**Depends on:** nothing. Suggested tier: medium.
+
+## WF-16 Move the skills to the new spec
+
+**Goal:** `/wf-design` writes specs in the new format and hands over to `factory approve`.
+`/wf-close` no longer edits any spec and writes a close record instead. `/wf-build` is retired.
+
+**To settle:**
+- What `/wf-close` reads (build reports, commits) and writes: retrospective, token totals, results of
+  the manual criteria, and which earlier specs this one replaces or changes.
+- What happens to specs in the old format that are not built yet, here and in other projects.
+- What replaces the Jira comments that `/wf-build` posts.
+- Projects without `.claude/guardrails.json`: the factory needs it, `/wf-build` did not.
+- Which parts of the agents, templates and `guardrails.md` go when `/wf-build` goes.
+
+**Depends on:** WF-14, WF-15. Suggested tier: medium or large.

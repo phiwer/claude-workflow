@@ -1,0 +1,842 @@
+---
+type: Spec
+title: Build from an approved, immutable spec
+ticket: WF-14
+status: approved     # draft | approved | built | superseded. Only the user sets approved.
+superseded-by:       # set by /wf-close of the ticket that replaces this one
+tier: large          # medium | large. Confirmed by the user 2026-12-20.
+implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
+implementer_effort: medium  # low | medium | high | xhigh. Raise only for high-stakes tickets.
+updated: 2026-12-20
+---
+
+# Build from an approved, immutable spec
+
+## Gates
+- [x] 1. Problem stated and agreed
+- [x] 2. Assumptions challenged
+- [x] 3. First design proposed by Claude, argued to a choice
+- [x] 4. Alternatives recorded
+- [x] 5. File-level plan and acceptance criteria
+- [x] 6. Goldfish clean (large: critic clean too). Both caps reached; the user accepted what is left, see
+  Open questions
+
+## Problem
+When a build passes, nobody can say which text it was built from, because the spec is also the
+progress log and the close-out record. Nor does "passed" mean that the spec was met: the project's
+checks were green, and an LLM reviewed the rest. Each new build also overwrites the last build
+report, so an earlier result is gone. Whoever relies on a build (the developer, a reviewer, a later
+ticket) has to reconstruct what was asked and whether it was delivered.
+
+## Context
+
+### Scope: the first of three tickets
+Split by the user on 2026-12-20. The other two are in `ROADMAP.md`.
+- **WF-14 (this one):** the factory reads, approves and builds specs in the new format.
+- **WF-15:** the factory as a standalone install with a `factory` command on Linux, macOS and Windows,
+  no longer part of the Claude Code plugin.
+- **WF-16:** `/wf-design` writes the new format, `/wf-close` writes a close record, `/wf-build` goes.
+
+Until WF-16, `/wf-design`, `/wf-build` and `/wf-close` keep working together on the old format, and
+the factory takes only the new one. Until WF-15 the command is `python3 <plugin>/factory`; this spec
+writes `factory` for short. Because of WF-15, this ticket adds no new dependency from
+`phiwer/factory/` on the rest of the plugin; the two scripts it already uses
+(`run-guardrails.py`, `record-token-usage.py`) stay where they are for now. Modules reach the first one
+as today: `from .common import guardrails`, then `guardrails.glob_match`, `guardrails._invalid_token`,
+`guardrails.run_check` and so on (`common.py` loads the file by path).
+
+### Words used here
+- **Old format:** the spec this file itself is written in (`## Implementation` table, `### Chunk
+  progress`, `status:`). **New format:** `phiwer/factory/spec-template.md`.
+- **Project checks:** the commands under `checks` in the repo's `.claude/guardrails.json`.
+- **Spec checks:** the commands under `## Checks` in a new-format spec.
+- **Worker:** the LLM that a step calls. **Runner:** the factory's own code.
+
+### How the factory works today
+- `cli.py` has `check`, `build` and `eval`. `spec.py` finds a spec by ticket ID, reads the
+  frontmatter, the Implementation table (through `parse_implementation_table` in
+  `phiwer/scripts/run-guardrails.py`) and the Chunk progress ticks, and returns a dict that fits
+  `schemas/build-input.schema.json`.
+- `engine.py`, `build()` walks the steps in `defaults/build.json`: `preflight`, then per chunk
+  `implement`, `guardrails`, `commit`, then `verify`, `review`, `report`. `decide()` is the whole
+  retry and park policy. A run that parks or fails raises `Halt` and never reaches `report`.
+- `steps.py`, `_commit` ticks the chunk and appends As-built lines in the spec, in the same commit as
+  the chunk. A later build skips ticked chunks. `report.py` writes `docs/builds/<ticket>-build.md`,
+  always the same name, and a `- Build review:` line into the spec.
+- `run-guardrails.py --doc <spec> --chunk <n> --base <sha>` judges the uncommitted tree: the spec is
+  untouched, protected and shrink-only paths, scope (File cells), then the project checks. It reads
+  the config and the table from the base commit. `/wf-build` uses the same script.
+- The implementer and reviewer prompts are `phiwer/agents/implementer.md` and
+  `phiwer/agents/code-reviewer.md`, shared with `/wf-build`. They speak of `status: approved`, the
+  Implementation table, Chunk progress and As-built.
+- `evals.py` runs single steps on the fixture repos in `evals/`, each with an old-format spec.
+
+Earlier specs this builds on:
+- `WF-4` (`docs/specs/wf/wf-4-headless-build-runner.md`): the factory. Changed by this ticket: "the
+  commit is the progress" now means a line in the commit message, not a tick in the spec; the report
+  is one file per run; the prompts are no longer shared with `/wf-build`. The rest still holds.
+- `WF-3` (`docs/specs/wf/wf-3-build-guardrails.md`): `run-guardrails.py` and its policy. Still holds.
+  This ticket adds a second way to tell the script what a chunk may change.
+
+## Assumptions
+- Plans were not edited after approval in WF-1 to WF-3; every later change was a tick, an As-built
+  line, the status or the close-out: verified with `git log -p` on the three specs, 2026-12-20. So
+  the gain is traceability and proof, not protection against a known abuse.
+- The same commit gives a different file hash on a checkout with `core.autocrlf=true`: verified in a
+  scratch repo, 2026-12-20. Hence the normalised hash.
+- After `git merge --squash`, git's trailer parser finds none of the trailers of the squashed
+  commits, but every line is still in the message, indented by four spaces: verified in a scratch
+  repo, 2026-12-20. Hence the line search.
+- Some hosts may wrap long lines in a squash message: accepted risk, not checked. The progress line
+  stays under 72 characters, so wrapping would not touch it.
+- The patterns under "Reading a spec" match every item of the fixture spec, its Impact section covers
+  every file that a search finds, and its checks fail and pass before the build as the criteria say:
+  verified with a throwaway script on a scratch copy of the fixture, 2026-12-20.
+- A copy of today's factory, made with `git archive`, accepts this spec and passes the two checks under
+  "Before the build": verified in a scratch clone, 2026-12-20. No LLM step was run.
+- Nobody but the maintainer has an own `.factory/build.json` yet, so removing the `report` step from
+  the workflow format needs no migration: accepted risk.
+- Running the checks once more before the first chunk costs minutes, not hours: accepted risk.
+- Anyone with a shell, an LLM session included, can approve with `--yes` or write the file by hand:
+  accepted. The approval records a decision and how it was confirmed; it is not a security control.
+
+## Plan
+
+### Overview
+```
+ spec .v1.md ──> factory approve ──> .v1.approval.json (SHA-256)
+                  reads, searches,            │
+                  runs checks, asks           v
+                                    factory build
+   preflight: approved? unchanged? progress from commits; files, Impact and checks as expected?
+       per chunk: implement* -> guardrails (scope, checks that are due, leftovers) -> commit
+   verify (all checks, leftovers) -> review* -> one build report, however the run ended   * = LLM
+```
+
+New modules in `phiwer/factory/`: `contract.py` reads a spec (text in, data and problems out, no git),
+`against_repo.py` compares it with the repo (files, Impact, checks), `progress.py` reads the finished
+chunks from commits, `approval.py` writes and verifies the approval. `spec.py` goes away.
+
+### Reading a spec: `contract.py`
+`parse(text, name) -> (data, problems)`. `data` fits the new `schemas/spec.schema.json`. `problems`
+is a list of `(line, message)`, with line 1 when no single line applies. All problems are reported at once, as `<path>:<line>: <message>`.
+For a line that does not fit, the message is
+`<section>: cannot read "<first 60 characters>"; expected <form>`, with the form from the table below.
+
+Steps, in order:
+1. Decode as UTF-8 and turn CRLF into LF. Control characters other than tab and newline, and the
+   characters that reverse text direction (U+202A to U+202E, U+2066 to U+2069), are problems: they could
+   make a command look like another one when `approve` shows it.
+2. Read the frontmatter with today's `frontmatter()`, moved here. Required: `type: Spec`,
+   `spec_format: 1`, `id` (`^[A-Z][A-Z0-9]*-[0-9]+$`), `version` (integer from 1). Other keys are
+   allowed and ignored. No `spec_format` at all gives one problem and stops: `this spec has the old
+   format; the factory builds spec_format 1 only. Build it with /wf-build.`
+3. Blank out HTML comments that start a line (leading spaces allowed), through `-->`, keeping the line
+   numbers. One that is never closed is a problem.
+4. Split on headings outside fenced blocks. Exactly one `# ` heading: the title. A `## ` heading that
+   appears twice is a problem. Text before the first `## ` is the introduction; from version 2 on it
+   must start with `Changed from version <version - 1>:`.
+5. Read each section by its kind. Section names are exact. The order is free.
+
+| Section | Required | Kind |
+|---------|----------|------|
+| Problem, Plan, Out of scope | yes | free text, not empty |
+| Interfaces, Stop if | no | free text |
+| Edge cases | no | free text, with one line that starts with `- default:` |
+| Assumptions, Decisions, Impact, Acceptance criteria, Chunks | yes | strict |
+| Checks, Open questions | no | strict |
+| anything else | no | not read; `check` and `approve` list its heading |
+
+**Strict sections** hold items and blank lines, nothing else. An item is a line that starts with `- `
+in the first column, plus the lines after it that are indented by two or more spaces, joined with one
+space. In Impact, an indented line that starts with `- ` is a sub-item. Instead of items, Assumptions,
+Decisions, Impact and Open questions can hold one paragraph that starts with `None`, followed by
+nothing, `.` or `:` and a reason. Anything else beside that paragraph is a problem.
+In Chunks, every item is under a `### Chunk` heading, and other headings are problems. In free text,
+`###` headings are fine.
+
+The text after `- ` must match completely (Python `re.fullmatch`):
+
+| Section | Pattern | Form shown in an error |
+|---------|---------|------------------------|
+| Assumptions | `A(\d+) \[verified: (.+?)\]: (.+)` | ``- A1 [verified: `path`]: claim`` |
+| Assumptions | `A(\d+) \[accepted\]: (.+ If wrong: .+)` | `- A1 [accepted]: claim. If wrong: what then` |
+| Decisions | `D(\d+): (.+)` | `- D1: choice over alternative, because reason` |
+| Impact | ``(removed\|changed) `([^`]+)`(?: in `([^`]+)`)?`` | ``- removed `name` `` or ``- changed `name` in `glob` `` |
+| Impact, sub-item | ``keep `([^`]+)`: (.+)`` | ``  - keep `glob`: reason`` |
+| Checks | ``([A-Za-z0-9][\w.-]*): `([^`]+)`(?:, timeout (\d+))?`` | ``- name: `command` `` or ``- name: `command`, timeout 900`` |
+| Acceptance criteria | `AC(\d+) \[(new\|unchanged): ([A-Za-z0-9][\w.-]*)\]: (.+)` | `- AC1 [new: check]: behaviour` |
+| Acceptance criteria | `AC(\d+) \[manual\]: (.+)` | `- AC1 [manual]: what a person looks at` |
+| Chunks, heading | `### Chunk (\d+): (.+)` | `### Chunk 1: title` |
+| Chunks | `covers: (None\|AC\d+(?:, AC\d+)*)` | `- covers: AC1, AC2` |
+| Chunks | ``(create\|change\|delete) `([^`]+)`: (.+)`` | ``- change `path`: what changes`` |
+| Chunks | `note: (.+)` | `- note: text for the builder` |
+
+(`\|` in this table is a plain `|`.) A command cannot contain a backtick; use `$(...)`. The timeout is
+in seconds, default 600.
+
+6. Rules across lines, each a problem when broken:
+   - `A`, `D` and `AC` numbers are unique in their section. Chunk numbers run 1, 2, 3, ...
+   - A chunk has exactly one `covers` line and at least one file line, and names a literal path only once. A glob may
+     appear once per operation.
+   - `<id> <chunk title>` is at most 72 characters, because it is the commit subject.
+   - A path is relative to the repo root with forward slashes, on Windows too. It passes
+     `_invalid_token` in `run-guardrails.py`, and is not the spec or its approval file.
+   - `covers` names only existing criteria. `covers: None` is for a chunk that only prepares something. Every `new` and `manual` criterion is covered by at least
+     one chunk. `unchanged` criteria need not be covered: they hold all the time.
+   - All criteria that name the same check have the same kind.
+   - If a chunk deletes a file, Impact is not `None`.
+   - Open questions is missing or `None`.
+
+**`data`** for the fixture below, shortened. `parse` fills everything except `doc` (the path) and
+`sha256`, which the caller adds: the hash of the same bytes that were parsed. Every key is always there; an optional value is `null`, a missing or
+`None` section `[]`.
+```json
+{"id": "DEMO-2", "version": 1, "title": "Rename shorten and add slugs",
+ "doc": "docs/specs/demo/demo-2-slugs.v1.md", "sha256": "<64 hex digits>",
+ "assumptions": [{"id": "A1", "kind": "verified", "source": "`report.py`, `legacy.py`", "text": "These are ..."}],
+ "decisions": [{"id": "D1", "text": "Raise ..."}],
+ "impact": [{"kind": "removed", "name": "shorten", "in": null,
+             "keep": [{"glob": "CHANGELOG.md", "reason": "describes an earlier release"}]}],
+ "checks": [{"name": "rename-tests", "run": "python3 -m unittest tests.test_shortened", "timeoutSec": 60}],
+ "criteria": [{"id": "AC3", "kind": "new", "check": "rename-tests", "text": "..."},
+              {"id": "AC5", "kind": "manual", "check": null, "text": "..."}],
+ "chunks": [{"number": 1, "title": "Rename shorten to shortened", "covers": ["AC3"],
+             "files": [{"op": "change", "path": "textkit.py", "text": "rename the function"}], "notes": []}],
+ "notRead": ["Rollout"]}
+```
+
+### Finding and identifying a spec
+- The file is `<specDir>/<prefix>/<id in lower case>-<short-name>.v<version>.md`, where the prefix is the
+  part of the ID before the `-`, in lower case. `id` and `version` must match the file name. The short
+  name may differ between versions.
+- Nothing marks version 1 as replaced: the highest version counts. `approve` and `build` refuse a path to
+  a lower one.
+- `find(root, spec_dir, target)` takes a path or an ID. An ID means its highest version, approved or
+  not: if version 2 exists and is not approved, `build` refuses instead of building version 1. Two
+  files with the same ID and version are an error. If only an old-format `<id>-*.md` exists, the
+  error is the old-format message above.
+- The hash is the SHA-256 of the file's bytes after CRLF becomes LF.
+
+### Comparing it with the repo: `against_repo.py`
+Each function returns a list of problems. `check` and `approve` work in stages and stop after the first
+stage that finds problems, reporting all of that stage:
+1. `contract.py`.
+2. `progress.read`, so that only open chunks are compared, and its refusals (see "Building").
+3. `sources` (only while no chunk is finished), `check_names`, `files` and `impact`.
+4. `baseline`, where it applies.
+
+Stage 2 matters for a version 2 written on version 1's branch: its files and checks would be compared
+with what version 1 built. It is refused there, with the commands to move it to a branch of its own,
+and approved after that.
+
+`.claude/guardrails.json` is always read from `HEAD`, with `guardrails.load_config(root, "HEAD")`, as
+the script does. If it is not there, that is a problem of `check_names`: commit it first.
+
+**`sources`**: every backticked text in an assumption's `verified:` source is an existing file or
+folder. Other text (a URL, a version number) is accepted as it is. It runs only before the first chunk,
+because a chunk may delete what an assumption was checked against. **`check_names`**: each criterion's
+check is a project check or a spec check, and no spec check has a project check's name.
+
+**What is compared.** `approve` and `check` look at the working tree. Preflight looks at `HEAD`
+(`git ls-tree`, `git grep <pattern> HEAD`), so that half a chunk in the tree does not matter and
+`--resume` gets the same comparison as any other build.
+
+**`files`**: walks the open chunks in order over the files that git tracks, in the working tree also over
+untracked files that are not ignored. `create` needs a path that does not exist at that point, `change` and `delete` one
+that does. Only literal paths are tested, not globs. A `create` path that git ignores
+(`git check-ignore`) is a problem: it would never be committed.
+
+**`impact`**: finds the mentions of each name.
+- Searched: file contents and file paths of tracked files. Not searched: `specDir` and `reportDir`
+  (they are history and mention everything), ignored, untracked and binary files.
+- Matching is exact and case-sensitive, on whole words: if the name starts (ends) with a letter,
+  digit or `_`, the character before (after) it must not be one. So `status` does not match
+  `status_code`, and `shorten` does not match `shortened`. Other spellings (`wf_build`) need an item
+  of their own.
+- `git grep -lIF -e <name>` finds candidate files, a Python regular expression decides.
+- `in <glob>` limits the search. Globs use `glob_match` from `run-guardrails.py`.
+- Before the build, for both kinds: every file found matches a path or glob on a file line of any chunk,
+  or a `keep` of the same item. If nothing at all is found, that is a problem too: the name is
+  probably mistyped. That last rule is skipped once a chunk is finished. The whole search is skipped
+  when no chunk is open, so that a fix after a failed `verify` may mention a changed name.
+- After the build nothing more is checked for `changed` names.
+- **Common names** are handled by the writer, with `in`, with a longer text (`status: approved`) or
+  with a `keep` glob. The message lists at most 20 files and the total, and says so.
+
+**`leftovers`**: for `removed` names only, files that still mention the name and match no `keep`. It reads
+the working tree, new files included; a file that no longer exists has no mentions. After
+chunk n it looks at the existing files that match a file line of chunk n and none of a later chunk, so the builder gets the report
+while it can still act. In `verify` it looks at everything; a finding there makes the step `fail`, which
+ends the run as `failed`, as a failing check in `verify` does today. A person commits a fix and runs the
+build again: no chunk is open, so it goes straight to `verify`.
+
+**`baseline`**: runs all project checks, then all spec checks, on the tree as it is, without stopping
+at the first failure. A check that a `new` criterion names must fail; every other check must pass. So
+a broken starting point costs no LLM call. For a `new` check, "could not be started" (exit 126 or 127)
+counts as failing, since the script may be what the build creates, and is shown as such. A timeout is
+a problem for every kind. The tree must be the same before and after, compared with
+`guardrails.tree_snapshot` as `run_checks` does; if not, that is a problem and names the files.
+
+Ctrl-C has to stop the running command too. Today `run_check` starts it in its own process group and only
+`main()` of the script kills that group, so from inside the factory it would go on running. `run_check`
+therefore kills the group on any exception that ends it.
+
+It runs in `approve`, in `check --run-checks`, and in preflight when no chunk is finished and `--resume`
+is not given. With `--resume` on the first chunk, the approval is the proof: it is only written after a
+baseline without problems, and it holds the results.
+
+### Which checks run when
+- A check that a `new` criterion names is **due** from the last chunk that covers any criterion naming
+  it. Before that it is expected to fail and does not run. This also holds for a project check, for a
+  ticket that repairs a red test suite.
+- All other project checks and spec checks run after every chunk, also after one that covers nothing or
+  only `manual` criteria.
+- `verify` runs everything.
+
+### `factory check` and `factory approve`
+`check` prints the problems on stderr (exit 2), or a summary and the steps as today (exit 0). It also says
+whether the spec is approved, which is not a problem either way. `--json` prints `data` instead of the
+summary; with problems it prints nothing on stdout. `--run-checks` adds the baseline: it prints the
+commands and runs them without asking, since the option asks for exactly that.
+
+`approve` goes through the same stages. Before the baseline it shows the spec's own commands and asks,
+because they are new with every spec, often written by an LLM, and run with the user's rights:
+```
+This spec runs these commands on your computer, now and during the build:
+  slug-tests     python3 -m unittest tests.test_slugify
+  rename-tests   python3 -m unittest tests.test_shortened
+Run them now? [y/N]
+```
+Anything but `y` or `yes` runs nothing and approves nothing (exit 1). A spec without `## Checks` skips this
+question; the project checks come from a committed config and need none. The build does not ask: the
+approval covers it. After the baseline comes the summary, with the second question:
+
+```
+DEMO-2 version 1: Rename shorten and add slugs
+docs/specs/demo/demo-2-slugs.v1.md
+
+Chunk 1: Rename shorten to shortened   (AC3)
+  change textkit.py
+  delete legacy.py
+...
+AC1  new        slug-tests    fails now, as it should   python3 -m unittest tests.test_slugify
+AC4  unchanged  tests         passes now
+AC5  manual     for you to look at after the build
+Removed `shorten`: 5 files, 4 in chunks, 1 kept
+Allows changes to protected files: none
+Not read by the factory: ## Rollout
+
+Approve this spec? Nothing can change it afterwards. [y/N]
+```
+
+- The Impact line counts the files that `impact` found. For `changed` it starts with `Changed`. The
+  protected files are the literal chunk paths that match `protectedPaths`. The last line is left out
+  when every section was read.
+- `y` or `yes` writes `<spec file without .md>.approval.json` (exit 0). Anything else writes nothing
+  (exit 1).
+- `--yes` prints the same commands and summary, and skips both questions. Problems still stop it (exit 2).
+- Without `--yes` and without a terminal on stdin it stops before the first question, having run no
+  command (exit 2): `approve asks questions; run it in a terminal, or add --yes`.
+- Already approved and unchanged: says so, exit 0. Already approved but changed: exit 2 with
+  `version 1 was approved with another text. Restore it, or save your text as version 2.`
+
+The approval file, with `schemas/approval.schema.json`:
+```json
+{
+  "version": 1,
+  "spec": {"id": "DEMO-2", "version": 1, "file": "demo-2-slugs.v1.md", "sha256": "<64 hex digits>"},
+  "approvedBy": "<git user.name>",
+  "approvedAt": "2026-12-20T16:00:00+00:00",
+  "confirmedBy": "<prompt, or --yes>",
+  "commit": "<HEAD at approval>",
+  "baseline": {"tests": "pass", "slug-tests": "fail", "rename-tests": "fail"}
+}
+```
+The hash is the one of the text that was checked. If the file differs when the approval is written,
+`approve` writes nothing and says that the spec changed meanwhile (exit 2).
+`approvedBy` is `git config user.name`; without one, `approve` stops (exit 2) and says how to set it.
+`approve` does not commit. As today, preflight commits the design output when it is the only
+uncommitted change and no chunk is finished. **Design output** is: the specs and approval files of every
+version of this ID, its assets folder, its ledger file, and its build reports.
+
+### Building
+**Preflight** stops with a message, before any LLM call, unless all of this holds, in this order:
+1. The branch rules of today.
+2. An approval exists and its ID, version and hash match the file.
+3. Progress can be read (below).
+4. The tree is clean, or `--resume` is given, or only design output is uncommitted and no chunk is
+   finished (then it is committed). With `--resume`, the spec and its approval must be the same as in
+   `HEAD`.
+5. `check_names`, `files` (open chunks only) and `impact` find no problem, nor does `sources` if no chunk
+   is finished. This also holds with `--resume`.
+6. `baseline` finds no problem, if no chunk is finished and `--resume` is not given.
+
+A problem in 5 or 6 means that the repo has moved on since the approval. The message ends with
+the advice for a new version (below). There is no way to build anyway. If no chunk is finished, the message for
+`files` and `baseline` also says what to do when the work is in fact on this branch and its progress lines
+were lost: the `git commit --allow-empty` command, with the right message, that records a chunk as done.
+
+**Progress.** A chunk commit's message is the subject `<id> <chunk title>`, a list of the worker's
+deviations and spec gaps if any, and the progress lines, with an empty line between the three:
+```
+WF-20 Add slugify
+
+- Deviation: named the helper `_clean`
+- Spec gap: nothing said about tabs; treated as a separator
+
+Factory-Chunk: WF-20 v1 chunk 2 sha256:0123456789abcdef
+Factory-Run: 20261220T160000000000Z
+Factory-Worker: opus (claude-opus-5-5)
+```
+with the first 16 digits of the spec's hash. `Factory-Run` is the run ID that is also in the report's file
+name. `Factory-Worker` is written as today: the worker's name in the config and its `model`.
+
+`progress.read(root, spec)` goes through all commits of `HEAD`, merges included, whose message contains `Factory-Chunk: <id> v` and reads every line that matches
+`^\s*Factory-Chunk: (\S+) v(\d+) chunk (\d+) sha256:([0-9a-f]{16})\s*$`. One commit can hold several.
+It returns `{chunk: commit}`, or refuses:
+
+| Found | Message says |
+|-------|--------------|
+| this version with another hash | the spec was changed after chunks were built from it |
+| another version | the advice for a new version |
+| chunk 3 but not chunk 2 | which chunk is missing |
+| a commit in `HEAD` that says `This reverts commit <a chunk commit>`, even if that was reverted again | chunk n was reverted, and the advice for a new version |
+
+So a rebase changes nothing, and a squash keeps the progress as long as the message keeps the lines.
+If the lines are lost, preflight stops, since the files and checks no longer look like a fresh start, and
+says how to record the chunks (see above).
+
+**Known limit:** a reverted chunk still counts as finished when the revert names a commit that is not in
+`HEAD` any more (a revert, then a rebase) or names a merge commit (`git revert -m 1`). `verify` fails then
+if a `new` check covers the chunk; a chunk with only `manual` criteria or none goes unnoticed.
+
+**The advice for a new version** comes from one function, so that no message sends anyone to a version
+that `approve` would refuse. If a chunk of this ID is on the default branch: `version <n> is merged; use a
+new ticket ID`. If no chunk is finished: `write version <n + 1>`. Otherwise it prints these commands, with real names, shell-quoted, one file per
+argument and no globs. The first only if such files exist, the last only if it has files to name:
+```bash
+# unfinished work of version 1, everything uncommitted that is not design output
+git stash push -u -m "WF-20 v1, unfinished" -- <files> &&
+git switch -c wf-20-v2 <merge base> &&
+# design output that is committed on the old branch and missing or different at the merge base
+git checkout <old branch> -- <files>
+```
+While a tracked file of the design output has uncommitted changes, it prints none of them but names the
+files and says to commit or restore them first: `git switch` could refuse, or the last command could
+overwrite them.
+
+So version 1's spec, approval and build reports come along and are committed with version 2's. An
+uncommitted version 2 comes along by itself. The default branch is found as
+today; `Run.default_branch()` becomes `default_branch(root)` in `common.py`, and the merge base is the one with it. Without a default branch, the message names the first
+chunk commit and says to start before it. On the default branch itself, the chunks count as merged.
+
+**Per chunk.** The runner writes a scope file into the step's folder and calls
+`run-guardrails.py --scope <file> --base <sha> --attempt <k> --report <path>`:
+```json
+{"version": 1, "doc": "<spec path>", "chunk": 2,
+ "files": [{"op": "create", "path": "tests/test_slugify.py"}],
+ "locked": ["docs/specs/**/*.approval.json", "docs/specs/demo/demo-1-other.v1.md"],
+ "skipChecks": ["tests"],
+ "extraChecks": [{"id": "slug-tests", "run": "python3 -m unittest tests.test_slugify", "timeoutSec": 600}]}
+```
+`--scope` replaces `--doc` and `--chunk`; those keep working for `/wf-build`. Differences with
+`--scope`:
+- Read from the base commit: the project's config, as today. Not read from a commit: the scope file,
+  which the runner writes just before each call from the spec it verified in preflight.
+- `doc` is the spec. Changing it is `doc-edited`, as with `--doc`. Order and kind of the other rules stay:
+  shrink-only files are exempt from scope, and a literal path in `files`, whatever its `op`, allows a
+  change to a protected file. `.claude/guardrails.json` can never be allowed.
+- A changed file that matches `locked` is a `protected` failure that nothing can allow. The runner lists
+  every approval file under `specDir`, as a glob, and every spec that has one, as a path. So a broad
+  entry like `docs/**` cannot change an approved spec.
+- A changed file must match an entry whose `op` fits what happened to it: `create` was not in the base
+  and exists now, `change` was and is, `delete` was and is gone. Otherwise the failure is `scope`.
+- A literal `create` or `delete` that did not happen is a new failure kind, `missing`, after `scope`.
+  A `change` that was not needed is not a failure; the build report lists the literal `change` paths that
+  the chunk's commit does not touch.
+- A scope file that is missing, is not JSON or lacks a key is exit 2. It has no schema file, since only the
+  runner writes it. `doc` and all paths are relative to the repo root.
+- The project checks run without `skipChecks`, then `extraChecks`. An extra check that cannot start
+  (exit 126 or 127) is an ordinary `check` failure, so the builder gets it as feedback. For a project
+  check it stays exit 2, as today.
+- `--all --scope <file>` runs all project checks, then `extraChecks`, and ignores the rest of the file. It
+  does not stop at the first failure, so that every criterion gets a result.
+
+If the script passes, the runner adds the `leftovers` as failures of kind `impact` to the same report.
+The script's report has `result: fail` for `missing` too, and the runner sets `fail` when it adds
+`impact`; so `decide()` does not change, and both are retried, then parked, like `scope`. The commit holds only the chunk's files.
+
+**The builder's brief** gets a line `Progress: {progress}`, a new placeholder: the path of `progress.md`,
+which the runner writes into the step's folder. It replaces Chunk progress and As-built:
+```markdown
+# Finished chunks
+## Chunk 1, commit 1a2b3c4d5e
+<output of git show --stat --format=%B>
+# Checks that chunk 2 has to pass
+- tests: `python3 -m unittest discover -s tests -t .`
+- slug-tests: `python3 -m unittest tests.test_slugify`
+```
+With no finished chunk, the first part says `None`. The review step gets the same file and the same line in
+its brief, without the second part, because the reviewer has no shell to read commit messages with.
+
+**Prompts.** `phiwer/factory/prompts/implementer.md` and `reviewer.md` are copies of the two agent
+prompts, rewritten for the new format. The agents stay as they are for `/wf-build`. The answer schemas
+(`implement-output`, `review-output`) do not change. What differs:
+- *Implementer:* no check of `status:`; the runner has done that. It reads its `### Chunk n` section, the
+  criteria that chunk covers, Interfaces, Edge cases, Out of scope and Stop if, then the `Progress:`
+  file. It never edits the spec or the approval. Deviations go in `deviations`, guesses in `docGaps`.
+  `STOPPED` also when something under Stop if happens, when an assumption is wrong (for an accepted one:
+  unless "If wrong" covers it), and when a rejected option under Decisions looks necessary. The
+  guardrail section also explains `missing` (a listed file was not created or deleted) and `impact` (a
+  file still mentions a removed name).
+- *Reviewer:* judges against the acceptance criteria, Decisions, Interfaces, Edge cases and Out of scope.
+  For each `new` criterion: does the test behind its check really show that behaviour? `manual` criteria
+  are left to a person. Deviations named in the `Progress:` file are known, not findings.
+
+**Workers.** The builder comes from `--worker`, else from `roles` in the config. The spec has no say.
+
+### One build report per run
+- `docs/builds/<id>-v<version>-<run id>.md`, never overwritten. `build()` writes and commits it, so it
+  is no longer a workflow step: `uses: report` is removed from `workflow.schema.json`.
+- Every run that gets past preflight writes one, also when it parks, fails or is interrupted. Only the
+  report and the ledger are committed, so a parked chunk stays uncommitted in the tree.
+- Frontmatter: `type: Build Report`, `title`, `id`, `version`, `sha256` (full), `result` (`passed`,
+  `parked`, `failed`, `error`, `interrupted`), and with the values of today `review`, `checks`, `base`,
+  `head`, `run`, `cost_usd`, `generated`. `head` is the tip before the report's own commit.
+- How a run ends as `parked`, `failed`, `error` or `interrupted` is decided in `build()` as today.
+- If the report cannot be committed (a hook that runs the tests will refuse while a broken chunk is in the
+  tree), the report moves to the run's folder in `.factory/runs/` and the ledger gets its old content
+  back, so that neither looks like part of the chunk on `--resume`. The run keeps its result and exit
+  code, and prints a warning with the reason and the path.
+- Body: why it stopped, if it did. Chunks, with attempts, or the commit when an earlier run built it.
+  **Acceptance criteria**, each with its kind, check, result before the build (from the approval) and
+  result now. The result now comes from `verify` in this run and nowhere else; without one it says
+  `not verified`. `manual` ones say `to be checked by a person`, and ones whose chunk was not built say
+  `not built`. Deviations and spec gaps. Files listed under `change` that did
+  not change. Then review findings, spec and code differences, and LLM calls as today.
+
+### What this ticket does not do
+- No `factory` on the `PATH` (WF-15). No change to what `/wf-design`, `/wf-build` and `/wf-close` do,
+  except the hand-off text in `/wf-design` (WF-16).
+- No conversion of old-format specs.
+- No approval for evals: a case tests one step, so `evals.py` reads its spec with `contract.py` only. The
+  step itself runs through `execute()` as in a build, so it gets the same brief, with a `progress.md`
+  that says `None`. The `guardrails` grader calls the script with a scope file, like the runner.
+- `.claude/guardrails.json` stays required for a build.
+- No signature or access control on approvals.
+
+## Alternatives
+
+### One ticket for everything
+Lost: the format, a command on three systems and three skills fail in different ways, and each of the
+three parts leaves a working system on its own.
+
+### A new version keeps the chunks that did not change
+Cheaper: a one-line correction would not rebuild everything. WF-2 would have needed it (a file added
+and a renumbering after its chunks were built). Lost: those chunks were built and reviewed against
+another text, which is the uncertainty this ticket removes. Building a chunk costs cents.
+
+### Criteria that only name a check, or a warning when it already passes
+Lost: most criteria would name the whole test suite, which is green whether or not the new test exists.
+A check that fails before and passes after is the cheapest proof that code can give.
+
+### One kind of Impact search
+Lost: a removed name should have no mentions left, a changed one should have many. With one kind the
+script could not check the result at all.
+
+### Allow prose in the strict sections and read only the lines that fit
+Friendlier to write. Lost: a mistyped criterion would silently be a comment.
+
+### YAML or JSON for the strict sections
+Easier to parse exactly. Lost: the decision of 2026-12-20 is one Markdown file, and the standard
+library has no YAML parser.
+
+### Progress as a state file, a git note or a tag
+Lost: a state file drifts from the branch. Notes and tags are not pushed by default and point at
+commits that a rebase replaces.
+
+### Approve only in a terminal, without `--yes`
+It would stop a script or an LLM session from approving by accident. Lost (user, 2026-12-20): scripts
+and CI need it. `confirmedBy` shows which approvals were made that way.
+
+### Show the spec's commands without asking before they run
+One question less. Lost (user, 2026-12-20): a harmful command would have run before anyone could say no.
+
+### Ask and record when the repo has moved on
+The build would show the new mentions and go on if a person agrees. Lost (user, 2026-12-20): the
+approved text would no longer cover everything, and a build could wait for a person.
+
+### Compare finished chunks with the tree, to catch every revert
+Lost (user, 2026-12-20): more code, and it would also stop a build after a deliberate later change.
+
+### One prompt for both formats
+Keeps WF-4's single prompt. Lost: until WF-16 it would have to explain two formats to a worker that
+only ever sees one. The duplication ends when `/wf-build` goes.
+
+### Hash the git blob instead of the file
+Git normalises line endings by itself, depending on the user's settings. Lost: it does not work for an
+uncommitted spec on every setup, and nobody can check it with a common tool.
+
+## Implementation
+
+### Before the build (the maintainer, not a chunk)
+1. Commit `.claude/guardrails.json` (created during design, committed with this spec). The factory
+   needs it and no chunk may touch it:
+   ```json
+   {
+     "version": 1,
+     "checks": [
+       {"id": "script-tests", "run": "python3 -m unittest discover -s phiwer/scripts/tests", "timeoutSec": 300},
+       {"id": "factory-tests", "run": "python3 -m unittest discover -s phiwer/factory/tests", "timeoutSec": 600}
+     ]
+   }
+   ```
+2. Commit `ROADMAP.md` with this spec. Commit, move or ignore the untracked `delta-report` (a link to another project), `docs/prompts/`
+   and `.obsidian/`: a build needs a clean tree.
+3. **Build with a copy of today's factory**, not with the files that the chunks change. The runner
+   starts `run-guardrails.py` and reads prompts and schemas from its own folder during the build:
+   ```bash
+   D=$(mktemp -d) && git archive HEAD phiwer | tar -x -C "$D"
+   # for this build only: 10 USD and 2 hours per Opus call, 40 USD per run
+   sed -i 's/"maxCostUsdPerRun": 25/"maxCostUsdPerRun": 40/; s/"maxCostUsd": 5, "timeoutSec": 3600/"maxCostUsd": 10, "timeoutSec": 7200/' \
+     "$D/phiwer/factory/defaults/config.json"
+   python3 "$D/phiwer/factory" build WF-14 --branch wf-14
+   ```
+   Keep the folder until the build is done, and use the same copy for `--resume`.
+
+| Chunk | File | Change | Why |
+|-------|------|--------|-----|
+| 1 | `phiwer/factory/contract.py` | New: `parse`, `find`, `spec_hash`, as in "Reading a spec" and "Finding and identifying a spec". Nothing uses it yet | The reader |
+| 1 | `phiwer/factory/schemas/spec.schema.json` | New: the shape of the `data` example, with every key required, no other keys, and `in`, `source` and `check` allowed to be `null`. Beside the old `build-input.schema.json`, which goes in chunk 5 | Documents the input |
+| 1 | `phiwer/factory/tests/fixtures/complete/**` | New: a small repo with the spec from "The fixture" below | The complete example |
+| 1 | `phiwer/factory/tests/test_contract.py` | New tests | |
+| 1 | `phiwer/factory/spec-template.md` | Keep its structure, questions and comments, and change the form to what is decided here: title only in the heading, `new`/`unchanged`/`manual`, `removed`/`changed`, `in`, `note`, `timeout`, strict sections. The notice that the factory does not read it yet stays until chunk 6 | The template is the writer's guide |
+| 2 | `phiwer/scripts/run-guardrails.py` | `--scope` in chunk and `--all` mode, failure kind `missing`; `run_check` kills its process group on any exception. No change in behaviour with `--doc` | The factory's chunks are not in a table |
+| 2 | `phiwer/scripts/tests/test_run_guardrails.py` | Tests for `--scope` | |
+| 2 | `phiwer/references/guardrails.md` | Describe `--scope` and `missing` | |
+| 3 | `phiwer/factory/against_repo.py` | New: `sources`, `check_names`, `files`, `impact`, `leftovers`, `baseline`, and which checks are due after a chunk | |
+| 3 | `phiwer/factory/progress.py` | New: `read`, and the message of a chunk commit | |
+| 3 | `phiwer/factory/approval.py`, `phiwer/factory/schemas/approval.schema.json` | New: the summary, the question, writing and verifying the approval. The schema is the example's shape, every key required | |
+| 3 | `phiwer/factory/engine.py`, `phiwer/factory/common.py` | Move `default_branch` from `Run` to `common.py` | `progress.py` needs it and cannot import the engine |
+| 3 | `phiwer/factory/cli.py` | Add `approve`. `check` still reads the old format; chunk 5 switches it and adds `--run-checks` | |
+| 3 | `phiwer/factory/tests/test_approval.py` | New tests, on a copy of the fixture repo | |
+| 4 | `phiwer/factory/engine.py`, `phiwer/factory/steps.py`, `phiwer/factory/report.py`, `phiwer/factory/cli.py` | `build()` writes and commits the report at the end of every run that got past preflight, one file per run: `report.write` is called from `build()` instead of as a step, and gets the run's status and message. In the old format the name is `<ticket>-<run id>.md`, and the `- Build review:` line is written into the spec only when the run passed, because `/wf-close` reads it. Ticks and As-built lines stay until chunk 5. The frontmatter fields `id`, `version`, `sha256` and the criteria come in chunk 5 | Works with the old format too, so it is a step of its own |
+| 4 | `phiwer/factory/workflow.py`, `phiwer/factory/schemas/workflow.schema.json`, `phiwer/factory/defaults/build.json` | Remove the `report` step | |
+| 4 | `phiwer/factory/tests/test_factory.py` | Adapt, and add parked, failed and second-run reports | |
+| 4 | `phiwer/factory/prompts/implementer.md`, `phiwer/factory/prompts/reviewer.md` | New, for the new format. Nothing uses them before chunk 5 | Keeps chunk 5 smaller |
+| 5 | `phiwer/factory/cli.py`, `phiwer/factory/engine.py`, `phiwer/factory/steps.py`, `phiwer/factory/report.py`, `phiwer/factory/workflow.py`, `phiwer/factory/workers.py`, `phiwer/factory/common.py`, `phiwer/factory/evals.py` | Read the new format only: preflight, scope file, progress, brief, criteria in the report, builder from the config only | The switch |
+| 5 | `phiwer/factory/spec.py`, `phiwer/factory/schemas/build-input.schema.json` | Delete | Replaced by `contract.py` and `spec.schema.json` |
+| 5 | `phiwer/factory/defaults/build.json`, `phiwer/factory/schemas/workflow.schema.json` | Prompts from `prompts/`, the `Progress:` line in both briefs | |
+| 5 | `phiwer/factory/evals/**` | The specs of all five cases in the new format, named `demo-1-<name>.v1.md`, with the same promises: Verification items become criteria (`unchanged: tests` or `manual`, since the fixture repos have no test files per criterion), and the table becomes a chunk. `doc` in each `case.json` follows. Both review cases lose the ticked spec under `change/`; the one in `repo/` is enough. Repos, hidden tests and graders stay | |
+| 5 | `phiwer/factory/tests/**` | Tests for the new build; the old-format spec in `test_factory.py` is replaced | |
+| 6 | `phiwer/factory/README.md`, `README.md`, `phiwer/factory/spec-template.md` | Describe approve, the new input, progress, reports and "build the factory with itself" (the copy above). In the template only the notice at the top changes | |
+| 6 | `phiwer/skills/wf-design/SKILL.md` | The hand-off names only `/wf-build` again | The factory no longer reads what `/wf-design` writes |
+| 6 | `phiwer/references/guardrails.md` | The factory uses `--scope`, `/wf-build` uses `--doc` | |
+| 6 | `phiwer/.claude-plugin/plugin.json` | Version 2.14.0 (today 2.13.0) | |
+
+Chunk notes: built in this order. 1, 2 and 4 need no earlier chunk, 3 needs 1, 5 needs 1 to 4, 6 needs 5.
+
+### Chunk progress
+Ticked by the factory with each chunk's commit.
+- [ ] Chunk 1: Read specs in the new format
+- [ ] Chunk 2: Let the guardrails take a scope file
+- [ ] Chunk 3: Approve a spec and read progress from commits
+- [ ] Chunk 4: Write one build report per run and the new prompts
+- [ ] Chunk 5: Build from approved specs
+- [ ] Chunk 6: Document the new build and release 2.14.0
+
+### The fixture
+`phiwer/factory/tests/fixtures/complete/` is a small repo. `fixtures/` gets no `__init__.py`, so that
+`unittest discover` does not run the tests in it. `tests/test_slugify.py` and `tests/test_shortened.py`
+are missing on purpose: the build would create them. Tests copy the folder and make it a git repo.
+```python
+# textkit.py
+def shorten(text, limit):
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+# report.py
+from textkit import shorten
+
+def report_line(title):
+    return "* " + shorten(title, 10)
+
+# legacy.py
+from textkit import shorten
+
+def cut(text):
+    return shorten(text, 10)
+
+# tests/__init__.py is empty
+
+# tests/test_textkit.py
+import unittest
+from textkit import shorten
+
+class ShortenTest(unittest.TestCase):
+    def test_cuts(self):
+        self.assertEqual(shorten("abcdef", 4), "abc…")
+
+# tests/test_report.py
+import unittest
+from report import report_line
+
+class ReportTest(unittest.TestCase):
+    def test_line(self):
+        self.assertEqual(report_line("a"), "* a")
+```
+`.gitignore` is `__pycache__/`; without it the checks would dirty the tree. `CHANGELOG.md` is ``# Changelog`` and ``- 1.0: `shorten` cuts a text``. `.claude/guardrails.json` has one
+check, `tests`: `python3 -m unittest discover -s tests -t .`. The spec is
+`docs/specs/demo/demo-2-slugs.v1.md`:
+
+````markdown
+---
+type: Spec
+spec_format: 1
+id: DEMO-2
+version: 1
+---
+
+# Rename shorten and add slugs
+
+## Problem
+Article addresses are typed by hand and contain typos. Authors need one derived from the title.
+Callers also read `shorten` as a command that changes its argument, and ignore the result.
+
+## Plan
+`slugify` in `textkit.py` builds an address from a title. `shorten` becomes `shortened` and behaves
+as before. `legacy.py` only forwards to it and goes away.
+
+## Assumptions
+- A1 [verified: `report.py`, `legacy.py`]: These are the only callers of `shorten`.
+- A2 [accepted]: Titles are in English. If wrong: other letters count as separators; do not add
+  transliteration.
+
+## Decisions
+- D1: Raise `ValueError` for a title without usable characters over returning an empty text,
+  because an empty address leads to the index page.
+
+## Interfaces
+- `textkit.slugify(text: str, limit: int = 40) -> str`
+- `textkit.shortened(text: str, limit: int) -> str`
+
+## Edge cases
+- default: raise `ValueError`
+- the cut falls on a separator: the result does not end in `-`
+
+## Impact
+- removed `shorten`
+  - keep `CHANGELOG.md`: describes an earlier release
+- removed `legacy`
+- changed `report_line`
+  - keep `tests/test_report.py`: proves that the output stays the same
+
+## Out of scope
+Transliteration, and redirects from old addresses.
+
+## Stop if
+- `report_line` gives another output than before.
+
+## Checks
+- slug-tests: `python3 -m unittest tests.test_slugify`
+- rename-tests: `python3 -m unittest tests.test_shortened`, timeout 60
+
+## Acceptance criteria
+- AC1 [new: slug-tests]: When the title is `Hello, World!`, `slugify` shall return `hello-world`.
+- AC2 [new: slug-tests]: When the title has no letter or digit, `slugify` shall raise `ValueError`.
+- AC3 [new: rename-tests]: `shortened("abcdef", 4)` shall return `abc…`.
+- AC4 [unchanged: tests]: `report_line` shall return the same text as before.
+- AC5 [manual]: The new line in `CHANGELOG.md` tells an author what they can do now.
+
+## Chunks
+
+### Chunk 1: Rename shorten to shortened
+- covers: AC3
+- change `textkit.py`: rename the function
+- change `report.py`: call `shortened`
+- delete `legacy.py`: nothing calls it
+- delete `tests/test_textkit.py`: its cases move to the new test file
+- create `tests/test_shortened.py`: the cases for `shortened`
+
+### Chunk 2: Add slugify
+- covers: AC1, AC2, AC5
+- change `textkit.py`: add `slugify`
+- create `tests/test_slugify.py`: AC1, AC2 and the cut on a separator
+- change `CHANGELOG.md`: one line about `slugify`
+- note: keep `slugify` free of regular expressions that depend on the locale
+
+## Open questions
+None
+````
+
+## Verification
+All with `python3 -m unittest discover` on the two test folders, no LLM calls.
+
+**Chunk 1.** The fixture spec gives no problem, and `data` has 2 chunks, 5 criteria, 2 spec checks and
+3 Impact entries with 2 `keep`s. For every pattern in the table, one line that breaks it gives the right line number,
+section and expected form. One test per rule in step 6. Two broken lines give two problems. A
+misspelt optional heading is listed as not read. The hash is the same with LF and CRLF and differs
+after any other change. An old-format spec gives the old-format message. The highest version is found.
+
+**Chunk 2.** Each `op` with a file that fits and one that does not; `missing` for `create` and
+`delete`; `skipChecks` and `extraChecks` in both modes; a protected file named literally is allowed, a
+`locked` one is not, not even through a glob; an extra check that exits 127 is a `check` failure. `--all --scope` with two failing checks reports both. An
+interrupted `run_check` leaves no process behind.
+The existing test cases pass without being edited.
+
+**Chunk 3.** On the fixture repo: `approve` with `y`, with `n` to each question (after
+`n` to the first, no command has run), with `--yes`, without a terminal, twice,
+and after an edit, also an edit made while the question is open. Files: an ignored `create` path. Advice: no chunk finished, chunks on
+this branch, chunks on the default branch, and a ledger with uncommitted rows (no commands printed, rows
+still there). Impact: a file outside chunks and keeps is reported; `shortened` is no mention of `shorten`; a
+path counts; `in` limits; a name that is nowhere is reported; more than 20 files are cut. Baseline: a `new` check that passes, an
+`unchanged` check that fails, a `new` check that cannot start, and a check that writes into the tree. Progress: after a rebase, after
+`git merge --squash` with the default message, and each row of the refusal table.
+
+**Chunk 4.** A passed, a parked and a failed run each leave one committed report, two runs leave two,
+and a parked chunk is still uncommitted afterwards. With a commit hook that fails, a parked run stays
+`parked` with exit 1, the tree holds only the chunk's work, and `--resume` then works.
+
+**Chunk 5.** The fixture spec builds with the fake worker, and the spec and approval files have the
+same bytes before and after. Refused: not approved, changed after approval, version 2 on version 1's
+branch (by `approve` too), a path to version 1 when version 2 exists, and `--resume` after a commit that
+adds a new mention of a removed name. A fix after a failed `verify` that mentions a `changed` name in a new
+file is accepted. A chunk that leaves `shorten` in `report.py` is retried with an `impact` failure. `slug-tests`
+does not run in chunk 1. A build parked in chunk 2 resumes without redoing chunk 1, although chunk 1 deleted `legacy.py`,
+which A1 cites. From a version 1 parked with uncommitted work, the printed commands lead to an approved
+and built version 2, with version 1's spec and report in the new branch. The reviewer's brief names a
+progress file with chunk 1's deviation. The report shows
+AC1 as failing before and passing now, and AC5 as to be checked by a person. All non-LLM eval cases
+pass.
+
+**By hand, after chunk 5:** `factory eval all` with a real LLM passes as before, and one real build of
+the fixture repo.
+
+**Must not change:** `/wf-build` with guardrails (same `--doc` calls, same output), the token ledger's
+format, the exit codes of `build`, the rule that only checked work is committed.
+
+## Decisions log
+- 2026-12-20, user: before this session, see "Decided" under WF-14 in `ROADMAP.md`.
+- 2026-12-20, user: tier large; three tickets.
+- 2026-12-20, user: version 2 starts over, on a branch without version 1's chunks.
+- 2026-12-20, user: a check for new behaviour must fail before the build and pass afterwards.
+- 2026-12-20, user: Impact has `removed` and `changed`, whole words, optionally limited to a path.
+- 2026-12-20, user: if the repo has moved on since the approval, the build refuses; write a new version.
+- 2026-12-20, user: `approve` has `--yes`.
+- 2026-12-20, user: this repo gets a `.claude/guardrails.json` for now. Later the factory is not a
+  Claude marketplace plugin but an install outside any repo (WF-15).
+- 2026-12-20, user: first critic round (1 blocker, 4 major, 8 minor, 1 nit): all accepted, except that
+  missed reverts are documented as a known limit instead of fixed.
+- 2026-12-20, user: `approve` shows the spec's commands and asks before it runs them.
+- 2026-12-20: second critic round (0 blocker, 4 major, 7 minor, 1 nit): fixes for all written into the
+  draft. The critic cap (two rounds) is reached; no critic has seen these fixes.
+- 2026-12-20, user: this build gets 10 USD per builder call and 40 USD per run.
+- 2026-12-20, user: design approved, with the accepted risks under Assumptions, the known limit for
+  reverted chunks and the residue under Open questions. Builder: Opus, medium effort.
+
+## Open questions
+- The fixes for the second critic round have not been seen by a critic. Accepted by the user, 2026-12-20.
+- The goldfish cap (three rounds) was reached with the verdict GAPS. The last list was answered in the
+  text afterwards, and no goldfish has tested those answers. Accepted by the user, 2026-12-20.
+
+## As-built
