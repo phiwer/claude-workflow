@@ -96,7 +96,7 @@ catches it; today's unit test uses a wrapper with `newline="\n"` and cannot.
 
 **Status:** fixed 2026-12-20, small tier (no spec). `cmd_template` writes the file's bytes to
 `sys.stdout.buffer`; `test_template_through_a_real_pipe_is_the_file_bytes` runs `factory template` as a
-process and compares bytes. Confirmed once the Windows CI job passes.
+process and compares bytes. Confirmed by CI on Linux, macOS and Windows, 2026-12-20 (commit 0992b9f).
 
 ## WF-18 The way back from a parked build
 
