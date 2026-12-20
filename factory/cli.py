@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import against_repo, approval, contract, evals, progress, workflow
-from .common import (HERE, FactoryError, git, identity, read_json, read_text, refuse_own_repo, repo_root,
+from .common import (HERE, FactoryError, git, identity, read_json, refuse_own_repo, repo_root,
                      write_text)
 from .engine import EXIT, Run, build
 
@@ -95,7 +95,16 @@ def cmd_approve(args):
 
 
 def cmd_template(args):
-    sys.stdout.write(read_text(os.path.join(HERE, "spec-template.md")))
+    # The file's bytes as they are: a text stream would turn \n into \r\n on Windows.
+    path = os.path.join(HERE, "spec-template.md")
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read()
+    except OSError as exc:
+        raise FactoryError(f"cannot read {path}: {exc}")
+    sys.stdout.flush()
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
     return 0
 
 

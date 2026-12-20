@@ -687,6 +687,17 @@ class VersionAndTemplateTest(unittest.TestCase):
             self.assertEqual(text, handle.read())
         self.assertIn("spec_format: " + contract.SPEC_FORMAT, text)
 
+    def test_template_through_a_real_pipe_is_the_file_bytes(self):
+        # A real process and pipe, so the Windows CI job sees any \n -> \r\n translation.
+        folder = tempfile.mkdtemp(prefix="factory-outside-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        result = subprocess.run([sys.executable, os.path.join(ROOT, "factory"), "template"], cwd=folder,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(os.path.join(ROOT, "factory", "spec-template.md"), "rb") as handle:
+            self.assertEqual(result.stdout, handle.read())
+        self.assertNotIn(b"\r\n", result.stdout)
+
 
 class OwnRepoTest(RepoCase):
     def test_a_build_refuses_when_git_tracks_the_running_code(self):

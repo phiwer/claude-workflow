@@ -91,3 +91,7 @@ by the build review of WF-15.
 catches it; today's unit test uses a wrapper with `newline="\n"` and cannot.
 
 **Depends on:** WF-15. Before WF-16, which takes the format from this command. Tier: small.
+
+**Status:** fixed 2026-12-20, small tier (no spec). `cmd_template` writes the file's bytes to
+`sys.stdout.buffer`; `test_template_through_a_real_pipe_is_the_file_bytes` runs `factory template` as a
+process and compares bytes. Confirmed once the Windows CI job passes.
