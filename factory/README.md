@@ -2,17 +2,34 @@
 
 Builds an approved spec from the command line. Python code decides what runs next, whether it
 passed, and what is committed. An LLM is called only inside single steps, and it can be any
-vendor's. Needs Python 3.10+ and git, nothing else.
+vendor's.
+
+| To do | Command |
+|---|---|
+| Install | `uv tool install git+https://github.com/phiwer/claude-workflow` |
+| Put uv's tools on the `PATH`, once, if uv warns about it | `uv tool update-shell` |
+| Update | `uv tool upgrade phiwer-factory` |
+| Remove | `uv tool uninstall phiwer-factory` |
+
+Needs git, and uv or pipx. Python 3.10 or newer, which uv can fetch itself. On Windows also Git for
+Windows and the native install of Claude Code (the npm version starts through a `.cmd` file, which the
+factory does not support).
+
+Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM has only been run on Linux.
 
 ```bash
-F=<path to the plugin>/factory
-python3 $F check DEMO-1                    # validate the spec, show the steps and workers
-python3 $F approve DEMO-1                  # run its checks, show a summary, ask, record the approval
-python3 $F build DEMO-1 --branch demo-1    # build it
-python3 $F eval all                        # test the single steps (calls the LLM)
+factory check DEMO-1                    # validate the spec, show the steps and workers
+factory approve DEMO-1                  # run its checks, show a summary, ask, record the approval
+factory build DEMO-1 --branch demo-1    # build it
+factory eval all                        # test the single steps (calls the LLM)
+factory template                        # print the spec template
+factory --version                       # e.g. factory 0.1.0 (a1b2c3d4e5), spec format 1
 ```
 
-Messages write `factory` for short, as in `factory approve DEMO-1`.
+`--version` shows the version, the commit that is installed, and the spec format that this factory
+reads. `template` prints [`spec-template.md`](spec-template.md) and works outside a repo. The build
+report names the factory that made it, in its `factory` key; so do `run.json` and the `results.json`
+of an eval.
 
 | Exit code of `build` | Meaning |
 |---|---|
@@ -257,8 +274,8 @@ Graders are code, never an LLM: `verdict`, `output` (a value or list item in the
 `guardrails`, and `command`.
 
 ```bash
-python3 $F eval review --trials 5                              # one step
-python3 $F eval review --trials 5 --worker reviewer=sonnet \
+factory eval review --trials 5                              # one step
+factory eval review --trials 5 --worker reviewer=sonnet \
     --baseline .factory/runs/evals/<earlier>/results.json       # compare with an earlier run
 ```
 
@@ -276,17 +293,15 @@ the cases need no approval.
 `progress.py` reads the finished chunks from the commits.
 
 ```bash
-python3 -m unittest discover -s phiwer/factory/tests    # no LLM calls
+python3 -m unittest discover -s factory/tests    # no LLM calls
 ```
 
-### Build the factory with itself
+### Build this repo with the factory
 
-The runner reads its prompts and schemas, and starts `run-guardrails.py`, from its own folder during
-the build. So for a spec that changes these files, build with a copy, from the root of this repo:
+Use the installed factory. It is a copy, so a build does not change it, and the checkout's own code
+refuses to build the repo it runs from. After the merge, update the install with
+`uv tool upgrade phiwer-factory`.
 
 ```bash
-D=$(mktemp -d) && git archive HEAD phiwer | tar -x -C "$D"
-python3 "$D/phiwer/factory" build WF-20 --branch wf-20
+factory build WF-20 --branch wf-20
 ```
-
-Keep the folder until the build is done, and use the same copy for `--resume`.

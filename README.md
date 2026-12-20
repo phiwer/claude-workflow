@@ -98,10 +98,12 @@ specialists that `/wf-design` can use for research or as a lens critic.
 
 A second way to build, from the command line and without a Claude Code session:
 
+The factory is not part of the plugin. It is a separate install, with [uv](https://docs.astral.sh/uv/):
+
 ```bash
-F=<path to the plugin>/factory
-python3 $F approve TRA-1                 # compares the spec with the repo, then asks you
-python3 $F build TRA-1 --branch tra-1
+uv tool install git+https://github.com/phiwer/claude-workflow
+factory approve TRA-1                 # compares the spec with the repo, then asks you
+factory build TRA-1 --branch tra-1
 ```
 
 Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
@@ -109,10 +111,10 @@ chunk and to review the result. An approved spec never changes: progress is in t
 and every run that gets as far as the first chunk leaves a build report, with the state of each
 acceptance criterion. The steps are defined in a file you can change, the LLM can be any vendor's, and
 every step can be tested on its own with evals. It needs a committed `.claude/guardrails.json`, and
-does not post to Jira. See [phiwer/factory/README.md](phiwer/factory/README.md).
+does not post to Jira. See [factory/README.md](factory/README.md).
 
 **The factory has its own spec format**, described in
-[phiwer/factory/spec-template.md](phiwer/factory/spec-template.md). The skills do not use it yet: build a
+[factory/spec-template.md](factory/spec-template.md). The skills do not use it yet: build a
 doc from `/phiwer:wf-design` with `/phiwer:wf-build`, and write a spec for the factory by hand.
 
 ### Tiers

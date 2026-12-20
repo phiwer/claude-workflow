@@ -6,7 +6,7 @@ for the six planning gates.) The same working tree, config and check output alwa
 verdict.
 
 The script has two callers. `/wf-build` uses `--doc`: what a chunk may change is in the design doc's
-Implementation table. The factory (`phiwer/factory/`) uses `--scope`: it has its own spec format and
+Implementation table. The factory (a separate install) uses `--scope`: it has its own spec format and
 writes a scope file before each run. The sections about the session, who edits the doc and the build
 policy are about `/wf-build` only.
 
@@ -20,7 +20,7 @@ guardrails are active.
 
 **Stated limit.** The verdict is deterministic; the invocation is not. The orchestrating
 session, a language model, is instructed to run the script before every commit and could skip
-it. The factory (`phiwer/factory/`) closes that gap: a script that owns the commit. With `/wf-build`,
+it. The factory (a separate install) closes that gap: a script that owns the commit. With `/wf-build`,
 the project's CI, running the same check commands and protecting the same paths (for example
 with CODEOWNERS), is the authority for merged code. The script also sees only what `git status`
 shows: an implementer can hide a file from it (`git update-index --skip-worktree`, a new

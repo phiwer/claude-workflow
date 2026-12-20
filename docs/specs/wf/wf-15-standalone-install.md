@@ -381,7 +381,7 @@ stay as they are.
 ### Chunk progress
 - [x] Chunk 1: Make the factory work on Windows and macOS (attempts: 1)
 - [x] Chunk 2: Install it as a package that knows its commit, and test that in CI (attempts: 1)
-- [ ] Chunk 3: Document the install and release 2.15.0
+- [x] Chunk 3: Document the install and release 2.15.0 (attempts: 1)
 
 ## Verification
 Both test suites after every chunk, no LLM calls.
@@ -437,3 +437,7 @@ ledger's format.
 - Chunk 1: as planned; the patch applied cleanly. With its tests and the three it lacked there are 136
   factory tests and 67 script tests.
 - Chunk 2: as planned. 12 new factory tests, 148 in all.
+- After chunk 2: the trial install from `git+file://` showed the commit in `factory --version`, and
+  `factory eval guardrails` passed. CI run 50678400275 on `wf-15` was green on all three jobs.
+- Chunk 3: the self-build recipe in `factory/README.md` became a short section "Build this repo with the
+  factory": use the installed copy, upgrade it after the merge.
