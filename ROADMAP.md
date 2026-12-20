@@ -78,6 +78,8 @@ the check after the merge to `main`, and `factory template` writes CRLF on Windo
   factory's install. `run-guardrails.py` can move into `factory/` when `/wf-build` goes.
 - Which parts of the agents, templates and `guardrails.md` go when `/wf-build` goes.
 
+**Not in scope:** what the skills do when a build parks. That is WF-18 (decided 2026-12-20).
+
 **Depends on:** WF-14, WF-15. Suggested tier: medium or large.
 
 ## WF-17 `factory template` writes LF on every system
@@ -95,3 +97,29 @@ catches it; today's unit test uses a wrapper with `newline="\n"` and cannot.
 **Status:** fixed 2026-12-20, small tier (no spec). `cmd_template` writes the file's bytes to
 `sys.stdout.buffer`; `test_template_through_a_real_pipe_is_the_file_bytes` runs `factory template` as a
 process and compares bytes. Confirmed once the Windows CI job passes.
+
+## WF-18 The way back from a parked build
+
+**Goal:** when `factory build` parks a chunk (exit 1), the skills help the person choose and take one of
+the two ways on: fix the code and build again with `--resume`, or correct the plan in a new spec version.
+Today the factory's message is the only guide, and `/wf-design` cannot start a new version of an approved
+spec.
+
+**What exists:** a parked chunk stays uncommitted in the tree. A correction is a new file ending in
+`.v2.md`, approved again, built on a branch without version 1's chunks; the factory prints the git
+commands. The builder's `Spec gap:` and `Deviation:` lines are in the chunk commits and the build report.
+In the discovery snapshot
+[docs/discovery/software-factory/2026-12-14-discovery.md](docs/discovery/software-factory/2026-12-14-discovery.md)
+this is steps 10 to 12: write a change request, park the chunk, fix the code or amend the plan.
+
+**To settle:**
+- How `/wf-design` starts a new version: what it reads (the approved version, the build report, the spec
+  gaps) and what it carries over unchanged.
+- Whether a skill helps decide between a fix and a new version, or the person decides from the build
+  report alone.
+- Who moves the work to the new branch: the person with the printed commands, or a skill.
+- A failed `verify`, when all chunks are committed: whether the skills have a part in the fix.
+- What `/wf-close` records for a ticket that needed more than one version, and how it adds up the tokens
+  of every version and build run.
+
+**Depends on:** WF-16. Suggested tier: medium.
