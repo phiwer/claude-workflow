@@ -645,6 +645,7 @@ Ticked by the factory with each chunk's commit.
 - [x] Chunk 4: Write one build report per run and the new prompts (attempts: 1)
 - [x] Chunk 5: Build from approved specs (attempts: 1)
 - [x] Chunk 6: Document the new build and release 2.14.0 (attempts: 1)
+- Build review: VIOLATIONS: 1 blocker/major after 1 pass(es) on 818dc095fce887a1b67deafc1e2fd8f862a773e9..5bb8b589ebfaaafdb9cd415ab2ec9f291956be4e; checks green; guardrails: PASS; attempts: 1=1, 2=1, 3=1, 4=1, 5=1, 6=1; report: `docs/builds/wf-14-build.md`
 
 ### The fixture
 `phiwer/factory/tests/fixtures/complete/` is a small repo. `fixtures/` gets no `__init__.py`, so that
