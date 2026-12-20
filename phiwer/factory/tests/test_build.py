@@ -16,7 +16,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
-from factory import cli  # noqa: E402
+from factory import cli, steps  # noqa: E402
 from factory.common import (changed_files, commit_paths, git, read_json, run_guardrails,  # noqa: E402
                             run_process)  # noqa: E402
 from test_approval import APPROVAL, DOC, DOC2, FixtureCase  # noqa: E402
@@ -249,6 +249,24 @@ class FixtureBuildTest(FixtureCase):
         self.assertIn("Factory-Worker: fake (unknown)", text)
         self.assertNotIn("old", text)
         self.assertIn("- Deviation: first", self.brief(self.prompts[0], "Progress"))
+
+    def test_notes_of_discarded_work_stay_out_after_an_interrupted_worker(self):
+        self.commit("design")
+        self.assertEqual(self.build(chunk_1(files={"textkit.py": "broken(\n"}, deviations=["old"],
+                                            status="STOPPED")), 1)
+        git(self.root, "reset", "-q", "--hard")
+        git(self.root, "clean", "-q", "-f", "-d", "-e", ".factory")
+        real = steps.call
+
+        def interrupted(*args, **kwargs):
+            real(*args, **kwargs)
+            raise KeyboardInterrupt
+        with mock.patch.object(steps, "call", side_effect=interrupted):
+            self.build(chunk_1())
+        self.assertEqual(self.build(chunk_2(), REVIEW, args=RESUME), 0, self.output)
+        text = git(self.root, "log", "--format=%B", "--grep=chunk 1 sha256").stdout
+        self.assertIn("Factory-Chunk", text)
+        self.assertNotIn("old", text)
 
     def test_resume_after_a_new_mention(self):
         self.assertEqual(self.build(chunk_1(), chunk_2(**STOP)), 1)

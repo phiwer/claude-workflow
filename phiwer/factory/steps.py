@@ -280,7 +280,7 @@ def _earlier_answers(run, chunk):
             break
         paths = sorted(glob.glob(os.path.join(glob.escape(folder), "steps", "*", "result.json")))
         results = [read_json(path) for path in paths]
-        if all(r["step"] == "preflight" for r in results):
+        if not any(r["step"] == "preflight" and r["verdict"] == "pass" for r in results):
             continue     # refused, so it did nothing to the tree
         found = [r for r in results if r["chunk"] == chunk and r["kind"] == "prompt" and r["output"]] + found
         if not record["resume"]:
