@@ -12,7 +12,7 @@ approved nothing edits it, so every result can be traced to the exact spec it ca
 
 **Decided (2026-12-20):**
 - One Markdown file in a strict form, with a proposed template in
-  [phiwer/factory/spec-template.md](phiwer/factory/spec-template.md). Every acceptance criterion
+  [factory/spec-template.md](factory/spec-template.md). Every acceptance criterion
   names a check or is marked manual.
 - A spec is identified by its ID, version and SHA-256 hash. A correction is a new version file.
 - Approval goes in a small file beside the spec, progress in the chunk commits, results in one build
@@ -53,8 +53,10 @@ That spec uses the old format, because nothing could build the new one yet.
 
 **Depends on:** nothing. Tier: medium.
 
-**Status:** in design since 2026-12-20:
-[docs/specs/wf/wf-15-standalone-install.md](docs/specs/wf/wf-15-standalone-install.md).
+**Status:** done, built and closed 2026-12-20:
+[docs/specs/wf/wf-15-standalone-install.md](docs/specs/wf/wf-15-standalone-install.md). Installed with
+`uv tool install git+https://github.com/phiwer/claude-workflow`; CI on Linux, macOS and Windows. Still open:
+the check after the merge to `main`, and `factory template` writes CRLF on Windows (for WF-16).
 
 ## WF-16 Move the skills to the new spec
 

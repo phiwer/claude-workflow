@@ -250,3 +250,5 @@ discovery and the earlier decisions here expected:
   the new format and never edits them. Progress is a line in each chunk's commit message instead of a
   tick, every run leaves its own build report, `report` is no longer a step, and the prompts are in
   `phiwer/factory/prompts/` instead of shared with `/wf-build`.
+- Changed by WF-15 (`docs/specs/wf/wf-15-standalone-install.md`): the code moved from `phiwer/factory/` to `factory/` and is installed as a
+  package; `python3 <plugin>/factory` works only in a checkout and `build` refuses there.

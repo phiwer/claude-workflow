@@ -2,7 +2,7 @@
 type: Spec
 title: The factory as a standalone install
 ticket: WF-15
-status: approved      # draft | approved | built | superseded. Only the user sets approved.
+status: built         # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
 tier: medium         # medium | large. Confirmed by the user 2026-12-20.
 implementer: sonnet  # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
@@ -442,3 +442,31 @@ ledger's format.
   `factory eval guardrails` passed. CI run 50678400275 on `wf-15` was green on all three jobs.
 - Chunk 3: the self-build recipe in `factory/README.md` became a short section "Build this repo with the
   factory": use the installed copy, upgrade it after the merge.
+
+## Retrospective
+- **Doc gaps found at build:** none stopped a chunk. The implementers logged two: the exact wording that
+  replaces the self-build recipe in `factory/README.md`, and how `cmd_template` reads the file. Both were small.
+- **Found by the build review:** CLEAN on the first pass, with one minor and a few nits. The minor one:
+  `factory template > file` writes CRLF on Windows, since stdout turns `\n` into `\r\n`. Cause: the
+  plan said "unchanged" and the test used a wrapper with `newline="\n"`, so neither CI nor the unit test saw it.
+  Not fixed here; WF-16 takes the format from this command and should settle it.
+- **Went well:** three chunks, each done on the first attempt (Sonnet, medium effort). Cause: the
+  Windows and macOS work was prototyped in CI beforehand and shipped as a tested patch, so chunk 1 was
+  `git apply` plus three tests. The one real check on three systems, CI on the pushed branch, was green on the
+  first run.
+- **To change:** a doc that says "unchanged" about output needs a test that compares bytes on the system that
+  differs. The roadmap link to `phiwer/factory/spec-template.md` went stale because the chunk 3 grep excluded
+  `ROADMAP.md`; fixed at close.
+- **Not run:** a build with an LLM on Windows or macOS, and the check after the merge (install from `main`).
+- **CLAUDE.md candidates:** none; this repo has no `CLAUDE.md` or `.claude/rules`.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 2 | 69,614 | 8,311,601 |
+| wf-build | 4 | 36,635 | 4,459,744 |
+| wf-close | 4 | 39,126 | 5,092,618 |
+| **grand total** |  | **145,375** | **17,863,963** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._

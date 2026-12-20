@@ -938,6 +938,9 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - The `- Build review:` line above covers the build only. The commits after it, `88a0963` and `484349d`,
   were reviewed at close: CLEAN, 1 minor (fixed in `24fda95`) and 1 nit (left, see above). `24fda95` itself
   was tested but not reviewed.
+- Changed by WF-15 (`docs/specs/wf/wf-15-standalone-install.md`): the factory is no longer started from the plugin's folder. It is installed with
+  `uv tool install` and run as `factory <command>`, from `factory/` in this repo, and the plugin no longer
+  contains it. "Build with a copy of today's factory" is replaced by the installed copy.
 
 ## Retrospective
 - **Spec gaps found at build:** the chunks logged about 40, all settled by the builder without a STOPPED. Most

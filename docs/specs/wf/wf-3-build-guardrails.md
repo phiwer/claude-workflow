@@ -1071,6 +1071,9 @@ reader would otherwise be misled by.
   the test names to cases 1-26 and the chunk 2 list; the Windows kill path is excluded by the
   doc); the chunk 2-4 greps, the frontmatter check, version 2.13.0 and "existing scripts
   unchanged" were re-run at close and pass.
+- Changed by WF-15 (`docs/specs/wf/wf-15-standalone-install.md`): on Windows the shell is `CLAUDE_CODE_GIT_BASH_PATH`, else the bash of Git for
+  Windows, else `cmd`, and never a `bash` found on the `PATH`. Output is always UTF-8. Nothing changes on
+  Linux and macOS.
 
 ## Retrospective
 - **Doc gaps found at build:** the plan placed the `/wf-build` Step 0 guardrail work "after the
