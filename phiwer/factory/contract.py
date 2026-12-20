@@ -3,6 +3,7 @@ what the spec says about the repo is checked elsewhere. The form is described in
 the data in schemas/spec.schema.json."""
 import hashlib
 import os
+import posixpath
 import re
 import unicodedata
 
@@ -521,6 +522,9 @@ class _Reader:
         reason = guardrails._invalid_token(path)
         if reason:
             self.problem(line, f"Chunks: the path `{path}` is not allowed: {reason}")
+        elif path != posixpath.normpath(path):     # paths are compared as text, with what git reports
+            self.problem(line, f"Chunks: the path `{path}` is not allowed: write it as "
+                               f"`{posixpath.normpath(path)}`")
         elif path in (self.name, approval_path(self.name)):
             self.problem(line, f"Chunks: `{path}` is the spec or its approval; no chunk may change it")
         literal = guardrails._is_literal(path)

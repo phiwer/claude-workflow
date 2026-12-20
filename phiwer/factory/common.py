@@ -193,8 +193,12 @@ def commit_paths(root, paths, message):
 
 # --- processes -----------------------------------------------------------------------------
 
+GRACE_SEC = 5
+
+
 def run_process(argv, cwd, stdin="", timeout=None, env=None):
-    """Run a child in its own process group, so that a timeout or Ctrl-C ends its children too.
+    """Run a child in its own process group, so that a timeout or Ctrl-C ends its children too. It is
+    asked to stop first: run-guardrails.py runs each check in a group of its own, which only it can end.
     Returns (exit code or None on timeout, stdout, stderr)."""
     posix = os.name == "posix"
     try:
@@ -210,16 +214,30 @@ def run_process(argv, cwd, stdin="", timeout=None, env=None):
         except OSError:
             pass
 
+    def stop():
+        """Ends the group; returns what the child wrote."""
+        try:
+            if posix:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.communicate(timeout=GRACE_SEC)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        finally:
+            kill()     # also after a second Ctrl-C, and for children that outlive the first one
+        try:
+            return proc.communicate(timeout=GRACE_SEC)
+        except subprocess.TimeoutExpired as exc:     # a detached child still holds the output open
+            return tuple(part.decode("utf-8", "replace") if isinstance(part, bytes) else part or ""
+                         for part in (exc.output, exc.stderr))
+
     try:
         out, err = proc.communicate(stdin, timeout=timeout)
         return proc.returncode, out, err
     except subprocess.TimeoutExpired:
-        kill()
-        out, err = proc.communicate()
+        out, err = stop()
         return None, out, err
     except BaseException:
-        kill()
-        proc.wait()
+        stop()
         raise
 
 

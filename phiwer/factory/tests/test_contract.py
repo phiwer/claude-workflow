@@ -220,6 +220,12 @@ class RuleTest(ContractCase):
             with self.subTest(path):
                 self.one(path, (new, f"- change `{path}`: x\n" + new), at=f"- change `{path}`")
 
+    def test_a_path_in_another_form_is_refused(self):
+        for path in ("./new.py", "src//new.py", "src/./new.py", "src/"):
+            found = self.problems(("create `tests/test_slugify.py`", f"create `{path}`"))
+            self.assertEqual(len(found), 1, path)
+            self.assertIn(f"the path `{path}` is not allowed: write it as", found[0][1])
+
     def test_commit_subject(self):
         for length, good in ((65, True), (66, False)):     # "DEMO-2 " is 7 characters
             change = ("Chunk 2: Add slugify", "Chunk 2: " + "x" * length)

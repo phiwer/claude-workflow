@@ -75,7 +75,8 @@ class Run:
     def save(self, status, message=""):
         write_json(os.path.join(self.folder, "run.json"), {
             "version": 1, "runId": self.run_id, "ticket": self.spec["id"],
-            "doc": self.spec["doc"], "workflow": self.flow["name"], "status": status,
+            "doc": self.spec["doc"], "sha256": self.spec["sha256"], "resume": self.resume,
+            "workflow": self.flow["name"], "status": status,
             "message": message, "startedAt": self.started, "updatedAt": utc_now(),
             "costUsd": round(self.cost(), 4), "ledgered": self.ledgered})
 

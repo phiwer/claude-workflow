@@ -5,8 +5,11 @@ import contextlib
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -14,7 +17,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
 from factory import cli  # noqa: E402
-from factory.common import changed_files, commit_paths, git, read_json  # noqa: E402
+from factory.common import (changed_files, commit_paths, git, read_json, run_guardrails,  # noqa: E402
+                            run_process)  # noqa: E402
 from test_approval import APPROVAL, DOC, DOC2, FixtureCase  # noqa: E402
 
 TEXTKIT = '''def shortened(text, limit):
@@ -226,6 +230,26 @@ class FixtureBuildTest(FixtureCase):
         self.assertIn("| 2 | Add slugify | 1 resumed |", text)
         self.assertIn("- Chunk 1: Deviation: early", text)
 
+    def test_a_hand_fixed_chunk_keeps_the_workers_notes(self):
+        bad = {"textkit.py": "broken(\n"}
+        self.commit("design")
+        # Thrown away before the next build, so these notes must not come back.
+        self.assertEqual(self.build(chunk_1(files=bad, deviations=["old"], **{"status": "STOPPED"})), 1)
+        git(self.root, "reset", "-q", "--hard")
+        git(self.root, "clean", "-q", "-f", "-d", "-e", ".factory")
+        self.assertEqual(self.build(chunk_1(files=bad, deviations=["first"], docGaps=["tabs"],
+                                            status="STOPPED")), 1)
+        # A resumed run that a worker continues and that parks again.
+        self.assertEqual(self.build(chunk_1(files=bad, deviations=["second"], status="STOPPED"),
+                                    args=RESUME), 1, self.output)
+        self.write("textkit.py", TEXTKIT)
+        self.assertEqual(self.build(chunk_2(), REVIEW, args=RESUME), 0, self.output)
+        text = git(self.root, "log", "--format=%B", "--grep=chunk 1 sha256").stdout
+        self.assertIn("\n\n- Deviation: first\n- Deviation: second\n- Spec gap: tabs\n\nFactory-Chunk", text)
+        self.assertIn("Factory-Worker: fake (unknown)", text)
+        self.assertNotIn("old", text)
+        self.assertIn("- Deviation: first", self.brief(self.prompts[0], "Progress"))
+
     def test_resume_after_a_new_mention(self):
         self.assertEqual(self.build(chunk_1(), chunk_2(**STOP)), 1)
         self.write("other.py", "from textkit import shorten\n")
@@ -289,6 +313,46 @@ class FixtureBuildTest(FixtureCase):
             self.assertEqual(self.build(), 2)
         self.assertNotIn("The chunk's work", self.output)
         self.assertFalse(self.exists("docs/builds"))
+
+    @unittest.skipUnless(os.name == "posix", "process groups")
+    def test_ctrl_c_during_a_chunks_checks_stops_the_check(self):
+        started, ended = (os.path.join(self.tmp, name) for name in ("started", "ended"))
+        self.write(".claude/guardrails.json", json.dumps({"version": 1, "checks": [
+            {"id": "slow", "run": f"touch {started}; sleep 2; touch {ended}"}]}))
+        self.commit("slow check")
+
+        def interrupt():
+            for _ in range(200):
+                if os.path.exists(started):
+                    break
+                time.sleep(0.05)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        thread = threading.Thread(target=interrupt)
+        thread.start()
+        with self.assertRaises(KeyboardInterrupt):
+            run_guardrails(self.root, ".factory/runs/report.json", "--all")
+        thread.join()
+        time.sleep(2.5)
+        self.assertFalse(os.path.exists(ended))
+
+    @unittest.skipUnless(os.name == "posix", "process groups")
+    def test_a_program_that_ignores_the_signal_is_killed(self):
+        with mock.patch("factory.common.GRACE_SEC", 0.5):
+            began = time.monotonic()
+            code, out, _ = run_process(["sh", "-c", "trap '' TERM; echo here; while :; do sleep 0.1; done"],
+                                       self.root, timeout=0.5)
+        self.assertEqual((code, out), (None, "here\n"))
+        self.assertLess(time.monotonic() - began, 5)
+
+    @unittest.skipUnless(os.name == "posix", "process groups")
+    def test_a_detached_child_that_holds_the_output_does_not_block(self):
+        child = "import subprocess; subprocess.Popen(['sleep', '8'], start_new_session=True); print('here')"
+        with mock.patch("factory.common.GRACE_SEC", 0.5):
+            began = time.monotonic()
+            code, out, _ = run_process([sys.executable, "-c", child], self.root, timeout=1)
+        self.assertEqual((code, out), (None, "here\n"))
+        self.assertLess(time.monotonic() - began, 5)
 
 
 if __name__ == "__main__":

@@ -53,7 +53,8 @@ that records a chunk as done. After a reverted chunk, it asks for a new version.
 *Known limit:* it does not notice a revert that was rebased afterwards, or the revert of a merge commit.
 
 **A parked chunk** stays uncommitted in the tree. Fix it and add `--resume`: the work is checked
-first, and goes to a worker only if it fails. Or discard it and build again.
+first, and goes to a worker only if it fails. The commit still lists the deviations that the earlier
+run's worker reported, as long as that run's folder exists. Or discard it and build again.
 
 **When `verify` fails,** all chunks are committed already. Commit a fix and build again: it goes
 straight to `verify`.

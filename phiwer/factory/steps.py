@@ -3,13 +3,13 @@
 
 Verdicts: pass, fail (retryable), stopped (a person has to decide), error (no verdict possible).
 """
+import glob
 import os
-import posixpath
 import time
 
 from . import against_repo, approval, contract, progress
 from .common import (FactoryError, changed_files, commit_paths, default_branch, git, guardrails, head,
-                     one_line, run_guardrails, run_process, tree_state,
+                     one_line, read_json, run_guardrails, run_process, tree_state,
                      utc_now, validate, write_json, write_text)
 from .workers import WorkerError, build_prompt, call
 from .workflow import kind, pick_worker
@@ -210,18 +210,15 @@ def _settle_tree(run):
 def write_scope(run, path, chunk=None):
     """The file that tells run-guardrails.py what the chunk may change and which checks are due;
     without a chunk: every check. Returns the path, relative to the repo root."""
-    spec, specs = run.spec, posixpath.normpath(run.config["specDir"])
+    spec = run.spec
     later = against_repo.not_due(spec, chunk) if chunk else set()
     own = [{"id": c["name"], "run": c["run"], "timeoutSec": c["timeoutSec"]} for c in spec["checks"]
            if c["name"] not in later]
-    known = set(git(run.root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD").stdout.split("\0"))
-    approved = sorted(p for p in known if p.startswith(specs + "/") and p.endswith(".md")
-                      and contract.approval_path(p) in known)
     write_json(os.path.join(run.root, path), {
         "version": 1, "doc": spec["doc"], "chunk": chunk,
         "files": [{"op": f["op"], "path": f["path"]} for c in spec["chunks"] if c["number"] == chunk
                   for f in c["files"]],
-        "locked": [f"{specs}/**/*.approval.json"] + approved,
+        "locked": against_repo.locked(run.root, run.config, "HEAD"),
         "skipChecks": sorted(later - {c["name"] for c in spec["checks"]}),
         "extraChecks": own})
     return path
@@ -270,12 +267,34 @@ def _checks(run, chunk, attempt, base, folder):
     return Outcome(found["result"], _reasons(found), found)
 
 
+def _earlier_answers(run, chunk):
+    """The workers' results for a chunk whose uncommitted work this run resumed, oldest first. They are
+    in the run that parked and, if that one was resumed itself, in the ones before it."""
+    runs, found = os.path.dirname(run.folder), []
+    for name in sorted((n for n in os.listdir(runs) if n < run.run_id), reverse=True):
+        folder = os.path.join(runs, name)
+        if not os.path.exists(os.path.join(folder, "run.json")):
+            continue
+        record = read_json(os.path.join(folder, "run.json"))
+        if record.get("sha256") != run.spec["sha256"]:
+            break
+        paths = sorted(glob.glob(os.path.join(glob.escape(folder), "steps", "*", "result.json")))
+        results = [read_json(path) for path in paths]
+        if all(r["step"] == "preflight" for r in results):
+            continue     # refused, so it did nothing to the tree
+        found = [r for r in results if r["chunk"] == chunk and r["kind"] == "prompt" and r["output"]] + found
+        if not record["resume"]:
+            break
+    return found
+
+
 def _commit(run, chunk, attempt, base, folder):
     """The commit's message says which chunk of which text it finished, so the commit is the progress."""
     root, files = run.root, sorted(changed_files(run.root))
     if not files:
         return Outcome("stopped", "the worker reported success but changed no file")
-    answers = [r for r in run.results if r["chunk"] == chunk and r["kind"] == "prompt" and r["output"]]
+    answers = _earlier_answers(run, chunk) if run.resumed_chunk == chunk else []
+    answers += [r for r in run.results if r["chunk"] == chunk and r["kind"] == "prompt" and r["output"]]
     workers = sorted({f"{r['worker']['name']} ({r['worker'].get('model', 'unknown')})" for r in answers})
     message = progress.message(
         run.spec, chunk, run.run_id, workers,

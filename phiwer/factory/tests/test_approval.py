@@ -351,6 +351,34 @@ class CompareTest(FixtureCase):
         self.assertEqual(len(left()), 4)
         self.assertIn(("impact", "legacy", "new.py"), left())
 
+    def test_leftovers_skip_untracked_workflow_files(self):
+        """changed_files ignores them too, so they are not part of any change."""
+        def found():
+            return {f["path"] for f in against_repo.leftovers(self.root, self.spec(), self.config)}
+
+        self.write(".claude/workflow/X-context.json", '{"note": "shorten"}')
+        self.write(".claude/workflow/shorten.json", "{}")
+        self.write("new.py", "# shorten\n")
+        self.assertIn("new.py", found())
+        self.assertFalse([p for p in found() if p.startswith(".claude/")])
+        git(self.root, "add", ".claude/workflow/X-context.json")
+        self.assertIn(".claude/workflow/X-context.json", found())
+
+    def test_an_approved_spec_in_a_chunk(self):
+        other = "docs/specs/demo/demo-1-other.v1.md"
+        self.write(other, "text\n")
+        self.edit(("change `CHANGELOG.md`", f"change `{other}`"))
+        self.assertEqual(self.compare(), [])     # not approved yet, so it may change
+        self.write(other.replace(".md", ".approval.json"), "{}")
+        for rev in (None, "HEAD"):
+            self.commit("other")
+            self.assertEqual(against_repo.locked_files(self.root, self.spec(), self.config, {}, rev), [
+                f"Chunks: chunk 2 says change `{other}`, but nothing can change an approved spec or "
+                f"its approval"])
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 2)
+        self.assertIn("nothing can change an approved spec", self.err)
+        self.assertEqual(against_repo.locked_files(self.root, self.spec(), self.config, {2: "x"}), [])
+
     def test_checks_that_are_due(self):
         self.assertEqual(against_repo.not_due(self.spec(), 1), {"slug-tests"})
         self.assertEqual(against_repo.not_due(self.spec(), 2), set())

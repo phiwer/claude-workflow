@@ -7,6 +7,7 @@ import os
 import posixpath
 import re
 
+from . import contract
 from .common import FactoryError, git, guardrails
 
 CONFIG = guardrails.CONFIG_PATH
@@ -17,7 +18,8 @@ OUTPUT_LINES = 20     # of a check, in a message
 def compare(root, spec, config, finished, rev=None):
     """Everything that can be compared without running a command."""
     return ([] if finished else sources(root, spec, rev)) + check_names(root, spec) + \
-        files(root, spec, finished, rev) + impact(root, spec, config, finished, rev)
+        files(root, spec, finished, rev) + locked_files(root, spec, config, finished, rev) + \
+        impact(root, spec, config, finished, rev)
 
 
 # --- files ---------------------------------------------------------------------------------
@@ -28,13 +30,15 @@ def _paths(output):
 
 def _existing(root, rev, untracked):
     """Repo-relative paths of the files that git tracks; in the working tree without deleted ones,
-    and on request with the new ones that are not ignored."""
+    and on request with the new ones that are not ignored. New files that changed_files leaves out are
+    no part of any change, so they are left out here too."""
     if rev:
         return _paths(git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev).stdout)
     found = {path for path in _paths(git(root, "ls-files", "-z").stdout)
              if os.path.lexists(os.path.join(root, path))}
     if untracked:
-        found |= _paths(git(root, "ls-files", "-z", "--others", "--exclude-standard").stdout)
+        new = _paths(git(root, "ls-files", "-z", "--others", "--exclude-standard").stdout)
+        found |= {path for path in new if not path.startswith(guardrails.DROPPED_PREFIXES)}
     return found
 
 
@@ -86,6 +90,24 @@ def files(root, spec, finished, rev=None):
     return problems
 
 
+def locked(root, config, rev=None):
+    """What no chunk may change: a glob for every approval, and the path of each approved spec."""
+    folder, existing = posixpath.normpath(config["specDir"]), _existing(root, rev, untracked=True)
+    return [f"{folder}/**/*.approval.json"] + sorted(
+        path for path in existing if path.startswith(folder + "/") and path.endswith(".md")
+        and contract.approval_path(path) in existing)
+
+
+def locked_files(root, spec, config, finished, rev=None):
+    """The guardrails would refuse these in every attempt, so they are problems from the start."""
+    patterns = locked(root, config, rev)
+    return [f"Chunks: chunk {chunk['number']} says {f['op']} `{f['path']}`, but nothing can change an "
+            f"approved spec or its approval"
+            for chunk in spec["chunks"] if chunk["number"] not in finished for f in chunk["files"]
+            if guardrails._is_literal(f["path"])
+            and any(guardrails.glob_match(pattern, f["path"]) for pattern in patterns)]
+
+
 # --- names under Impact --------------------------------------------------------------------
 
 def _word(name):
@@ -120,8 +142,9 @@ def mentions(root, entry, config, rev=None, untracked=False):
     if found.returncode > 1:
         raise FactoryError(f"git grep failed: {found.stderr.strip()}")
     candidates = {path[len(rev) + 1:] if rev else path for path in _paths(found.stdout)}
-    hits = {path for path in _existing(root, rev, untracked) if searched(path) and word.search(path)}
-    hits |= {path for path in candidates - hits
+    existing = _existing(root, rev, untracked)
+    hits = {path for path in existing if searched(path) and word.search(path)}
+    hits |= {path for path in (candidates & existing) - hits
              if searched(path) and word.search(_content(root, rev, path))}
     return sorted(hits)
 

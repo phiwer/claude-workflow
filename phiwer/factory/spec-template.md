@@ -125,7 +125,8 @@ version: 1
      permission: the builder can change nothing else. Include tests, docs and shared files. Paths
      start at the repo root and may be globs. Every new and manual criterion is covered by a chunk;
      write "covers: None" for a chunk that only prepares something. Number the chunks 1, 2, 3. ID and
-     title together are the commit subject: at most 72 characters. -->
+     title together are the commit subject: at most 72 characters.
+     Write `src/a.py`, not `./src/a.py`. An approved spec or an approval file cannot be listed. -->
 
 ### Chunk 1: <imperative title, short enough for a commit subject>
 - covers: AC1, AC3
