@@ -6,10 +6,10 @@ Verdicts: pass, fail (retryable), stopped (a person has to decide), error (no ve
 import os
 import time
 
-from . import report, spec as specs
-from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head, one_line,
-                     read_json, read_text, run_guardrails, run_process, tree_state, utc_now,
-                     validate, write_json, write_text)
+from . import spec as specs
+from .common import (FactoryError, changed_files, commit_paths, default_branch, git, guardrails, head,
+                     one_line, read_json, read_text, run_guardrails, run_process, tree_state,
+                     utc_now, validate, write_json, write_text)
 from .workers import WorkerError, build_prompt, call
 from .workflow import kind, pick_worker
 
@@ -133,7 +133,7 @@ def _preflight(run, chunk, attempt, base, folder):
     """Settles what the build starts from: the branch, a clean tree and a usable guardrail config."""
     root, ticket, doc = run.root, run.spec["ticket"], run.spec["doc"]
     current = git(root, "branch", "--show-current").stdout.strip()
-    if current == run.default_branch() and not run.allow_default_branch:
+    if current == default_branch(root) and not run.allow_default_branch:
         return Outcome("error", f"on {current}: add --branch <name> to build on a branch, or "
                                 f"--allow-default-branch")
     dirty = sorted(changed_files(root))
@@ -216,12 +216,5 @@ def _commit(run, chunk, attempt, base, folder):
     return Outcome("pass", sha[:10], {"commit": sha, "files": files})
 
 
-def _report(run, chunk, attempt, base, folder):
-    path, paths = report.write(run)
-    sha = commit_paths(run.root, paths, f"{run.spec['ticket']} Record build result\n\n"
-                                        f"Factory-Run: {run.run_id}\n")
-    return Outcome("pass", path, {"report": path, "commit": sha})
-
-
 BUILT_IN = {"preflight": _preflight, "guardrails": _guardrails, "commit": _commit,
-            "checks": _checks, "report": _report}
+            "checks": _checks}

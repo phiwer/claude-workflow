@@ -36,7 +36,6 @@
       "output": "../schemas/review-output.schema.json",
       "verdict": {"failIfAny": {"list": "findings", "field": "severity", "in": ["blocker", "major"]}},
       "onFail": "continue"
-    },
-    {"id": "report", "uses": "report"}
+    }
   ]
 }

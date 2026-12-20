@@ -4,6 +4,7 @@ The build tests run the real engine, git and run-guardrails.py in a temporary re
 is replaced, by fake_worker.py through the `command` adapter.
 """
 import contextlib
+import glob
 import io
 import itertools
 import json
@@ -19,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, PLUGIN)
 
-from factory import cli, evals, spec as specs, workers, workflow  # noqa: E402
+from factory import cli, evals, spec as specs, steps, workers, workflow  # noqa: E402
 from factory.common import FactoryError, git, read_json, schema_errors  # noqa: E402
 from factory.engine import decide  # noqa: E402
 from factory.steps import derive_verdict  # noqa: E402
@@ -131,6 +132,7 @@ class WorkflowRulesTest(unittest.TestCase):
         self.rejected(lambda s: s.pop(0), "first step")
         self.rejected(lambda s: s[2].update(onFail="retry"), "needs a forEach")
         self.rejected(lambda s: s[2].update(typo=1), "unknown key")
+        self.rejected(lambda s: s.append({"id": "report", "uses": "report"}), "must be one of")
 
 
 class RepoCase(unittest.TestCase):
@@ -188,6 +190,15 @@ class RepoCase(unittest.TestCase):
         self.prompts, self.left = state.get("prompts", []), state["calls"]
         return code
 
+    def reports(self, *results):
+        """The committed build reports, oldest first, after checking how each run ended."""
+        names = git(self.root, "ls-files", "docs/builds").stdout.split()
+        texts = [self.read(name) for name in names]
+        self.assertEqual([t.split("\nresult: ")[1].split("\n")[0] for t in texts], list(results))
+        for name, text in zip(names, texts):
+            self.assertIn("\nrun: " + name[len("docs/builds/demo-1-"):-len(".md")] + "\n", text)
+        return texts
+
     def build(self, *calls, args=("--branch", "work")):
         return self.factory("build", "DEMO-1", *args, calls=calls)
 
@@ -231,7 +242,8 @@ class BuildTest(RepoCase):
         self.assertIn("- [x] Chunk 2: Add b (attempts: 1)", doc)
         self.assertIn("- Build review: CLEAN after 1 pass(es) on ", doc)
         self.assertIn("- Chunk 1: Named it differently", doc)
-        report = self.read("docs/builds/demo-1-build.md")
+        report, = self.reports("passed")
+        self.assertIn("; report: `docs/builds/demo-1-2", doc)
         self.assertTrue(report.startswith("---\ntype: Build Report\n"))
         self.assertIn("**minor** `a.txt:1`", report)
         files = git(self.root, "show", "--name-only", "--format=", "HEAD~2").stdout.split()
@@ -251,7 +263,8 @@ class BuildTest(RepoCase):
     def test_the_cap_parks_and_resume_finishes(self):
         self.assertEqual(self.build(done(a="BAD"), done(a="BAD"), done(b="never")), 1)
         self.assertEqual(len(self.left), 1)
-        self.assertEqual(self.subjects(), [])
+        self.assertEqual(self.subjects(), ["DEMO-1 Record build result"])
+        self.assertEqual(self.status(), "?? a.txt\n")
         self.assertIn("PARKED", self.output)
         self.assertEqual(self.build(done(a="x")), 2)
         self.assertIn("uncommitted changes", self.output)
@@ -277,7 +290,7 @@ class BuildTest(RepoCase):
         bad["files"]["CLAUDE.md"] = "new rules"
         self.assertEqual(self.build(bad, bad), 1)
         self.assertIn("protected CLAUDE.md, scope CLAUDE.md, scope z.txt", self.output)
-        self.assertEqual(self.subjects(), [])
+        self.assertEqual(self.subjects(), ["DEMO-1 Record build result"])
 
     def test_a_worker_that_commits_is_parked(self):
         sneaky = done(a="1")
@@ -335,13 +348,103 @@ class BuildTest(RepoCase):
         self.assertEqual(self.build(done(a="1"), {"raw": "x"}), 2)
         git(self.root, "switch", "-q", "main")
         self.assertEqual(self.build(done(b="2"), review()), 0, self.output)
-        self.assertEqual(self.subjects(), ["DEMO-1 Add a", "DEMO-1 Add b", "DEMO-1 Record build result"])
+        self.assertEqual(self.subjects(), ["DEMO-1 Add a", "DEMO-1 Record build result", "DEMO-1 Add b",
+                                           "DEMO-1 Record build result"])
 
     def test_one_build_at_a_time(self):
         self.write(".factory/runs/.gitignore", "*\n")
         self.write(".factory/runs/lock", "1")
         self.assertEqual(self.build(), 2)
         self.assertIn("another build is running", self.output)
+
+
+class ReportTest(RepoCase):
+    RESUME = ("--branch", "work", "--resume")
+
+    def hook(self, script):
+        path = os.path.join(self.root, ".git", "hooks", "pre-commit")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(path, 0o755)
+
+    def test_a_parked_run_and_its_resume_leave_two(self):
+        stop = done(a="half")
+        stop["answer"].update(status="STOPPED", escalation="the plan\nis wrong")
+        stop["files"][DOC] = SPEC.replace("- [ ] Chunk 1: Add a", "- [x] Chunk 1: Add a (attempts: 9)")
+        self.assertEqual(self.build(stop), 1)
+        text, = self.reports("parked")
+        self.assertIn("## Why it stopped\n\n> implement chunk 1 attempt 1/2: the plan\n> is wrong\n", text)
+        self.assertIn("| 1 | Add a | not finished |", text)
+        self.assertIn("\nreview: none\nchecks: not-run\n", text)
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
+                         git(self.root, "ls-files", "docs/builds").stdout.split())
+        self.assertEqual(self.status(), f" M {DOC}\n?? a.txt\n")
+        git(self.root, "checkout", "-q", "--", DOC)
+        self.assertNotIn("Build review", self.read(DOC))
+        self.assertEqual(self.build(done(b="2"), review(), args=self.RESUME), 0, self.output)
+        _, text = self.reports("parked", "passed")
+        self.assertNotIn("Why it stopped", text)
+        self.assertIn("| 1 | Add a | 1 resumed |", text)
+        self.assertEqual(self.status(), "")
+
+    def test_a_failed_run(self):
+        # Passes per chunk and fails once both files are committed.
+        self.write(".claude/guardrails.json", json.dumps(dict(GUARDRAILS, checks=[
+            {"id": "late", "run": "! git cat-file -e HEAD:b.txt 2>/dev/null"}])))
+        self.commit("late check")
+        self.assertEqual(self.build(done(a="1"), done(b="2")), 1, self.output)
+        text, = self.reports("failed")
+        self.assertIn("\nchecks: fail\n", text)
+        self.assertIn("> verify: check late", text)
+        self.assertIn(f"\nhead: \"{git(self.root, 'rev-parse', 'HEAD~1').stdout.strip()}\"\n", text)
+        self.assertNotIn("Build review", self.read(DOC))
+        self.assertEqual(self.status(), "")
+
+    def test_an_error_and_an_interrupted_run(self):
+        self.assertEqual(self.build({"raw": "sorry"}), 2)
+        with mock.patch.object(steps, "call", side_effect=KeyboardInterrupt):
+            self.assertEqual(self.build(), 2)
+        self.reports("error", "interrupted")
+
+    def test_none_before_preflight_has_passed(self):
+        self.write("stray.txt", "x")
+        self.assertEqual(self.build(), 2)
+        self.reports()
+        self.assertNotIn("Build report", self.output)
+
+    @unittest.skipIf(os.name == "nt", "needs an executable script")
+    def test_a_report_that_cannot_be_committed(self):
+        ledger = "docs/specs/token-ledger/DEMO-1.csv"
+        real = steps.call
+
+        def with_usage(*args):
+            return real(*args)[0], {"input": 1, "output": 2, "cacheRead": 3, "cacheWrite": 4}, 0.25
+
+        self.hook("if grep -q BAD a.txt; then echo tests are red >&2; exit 1; fi")
+        with mock.patch.object(steps, "call", with_usage):
+            self.assertEqual(self.build(done(a="BAD"), done(a="BAD")), 1)
+            self.assertIn("PARKED", self.output)
+            self.assertIn("tests are red", self.output)
+            self.reports()
+            self.assertEqual(self.status(), "?? a.txt\n")
+            self.assertFalse(os.path.exists(ledger))
+            kept, = glob.glob(".factory/runs/DEMO-1/*/demo-1-*.md")
+            self.assertIn(f"Build report: {kept}", self.output)
+            self.assertIn("\nresult: parked\n", self.read(kept))
+            self.write("a.txt", "ok")
+            self.assertEqual(self.build(done(b="2"), review(), args=self.RESUME), 0, self.output)
+        self.reports("passed")
+        # The first run's calls were in no committed ledger yet, so they are now.
+        self.assertEqual(self.read(ledger).splitlines()[1].split(",")[5:10], ["0", "40", "4", "40", "phase"])
+
+    @unittest.skipIf(os.name == "nt", "needs an executable script")
+    def test_a_passed_run_stays_passed_without_its_report(self):
+        self.hook("if git diff --cached --name-only | grep -q docs/builds; then exit 1; fi")
+        self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
+        self.assertIn("could not be committed", self.output)
+        self.assertEqual(self.status(), "")
+        self.assertNotIn("Build review", self.read(DOC))
 
 
 class ClaudeAdapterTest(RepoCase):
@@ -382,8 +485,6 @@ class ClaudeAdapterTest(RepoCase):
 
 class LedgerTest(RepoCase):
     def test_usage_of_every_run_is_recorded_once(self):
-        from factory import steps
-
         def with_usage(*args):
             answer, _, _ = real(*args)
             return answer, {"input": 1, "output": 2, "cacheRead": 3, "cacheWrite": 4}, 0.25
@@ -394,9 +495,11 @@ class LedgerTest(RepoCase):
             self.write("a.txt", "ok")
             self.assertEqual(self.build(done(b="1"), review(), args=("--resume",)), 0, self.output)
         rows = [l.split(",") for l in self.read("docs/specs/token-ledger/DEMO-1.csv").splitlines()]
-        self.assertEqual(rows[1][5:10], ["0", "40", "4", "40", "phase"])
-        self.assertEqual(rows[2][10:14], ["factory:implement", "", "3", "pass:3"])
-        self.assertIn("cost_usd: 1.00", self.read("docs/builds/demo-1-build.md"))
+        self.assertEqual([r[5:10] for r in rows if r[9] == "phase"], [["0", "20", "2", "20", "phase"]] * 2)
+        self.assertEqual([r[10:14] for r in rows if r[10] == "factory:implement"],
+                         [["factory:implement", "", "2", "pass:2"], ["factory:implement", "", "1", "pass:1"]])
+        for text in self.reports("parked", "passed"):
+            self.assertIn("cost_usd: 0.50", text)
 
 
 class EvalTest(RepoCase):

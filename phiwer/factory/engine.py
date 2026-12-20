@@ -1,7 +1,7 @@
 """The build loop. Plain code decides what happens next; an LLM only answers inside a step."""
 import os
 
-from . import workflow
+from . import report, workflow
 from .common import (FactoryError, default_branch, git, guardrails, head, stamp, utc_now, write_json,
                      write_text)
 from .steps import execute, feedback_path
@@ -38,6 +38,7 @@ class Run:
         self.allow_default_branch, self.resume = allow_default_branch, resume
         self.log = log
         self.results, self.resumed_chunk, self.ledgered = [], None, False
+        self.report, self.warning = "", ""     # set by report.write
         self.check_steps = [s["id"] for s in flow["steps"] if s.get("uses") == "checks"]
         runs = os.path.join(root, ".factory", "runs")
         write_text(os.path.join(runs, ".gitignore"), "*\n")
@@ -59,9 +60,6 @@ class Run:
 
     def cost(self):
         return sum(r["costUsd"] or 0 for r in self.results)
-
-    def default_branch(self):
-        return default_branch(self.root)
 
     def review_range(self):
         """Everything on this branch that the default branch lacks; on the default branch itself,
@@ -135,17 +133,9 @@ def _chunk(run, group, number, resumed):
             return
 
 
-def build(run):
-    """Run the whole workflow. Returns the status; see EXIT for the exit codes."""
+def _walk(run):
+    """Run the steps. Returns how the run ended and why."""
     try:
-        handle = os.open(run.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise FactoryError(f"another build is running here. If it is not, delete {run.lock}")
-    os.write(handle, str(os.getpid()).encode())
-    os.close(handle)
-    status, message = "passed", ""
-    try:
-        run.save("running")
         resumed = run.resume
         for step in run.flow["steps"]:
             if workflow.kind(step) != "forEach":
@@ -156,12 +146,30 @@ def build(run):
                     _chunk(run, step, chunk["number"], resumed)
                     chunk["done"], resumed = True, False
     except Halt as exc:
-        status, message = exc.status, str(exc)
+        return exc.status, str(exc)
     except FactoryError as exc:
-        status, message = "error", str(exc)
+        return "error", str(exc)
     except KeyboardInterrupt:
-        status, message = "interrupted", "interrupted; the work so far is in the tree"
+        return "interrupted", "interrupted; the work so far is in the tree"
+    return "passed", ""
+
+
+def build(run):
+    """Run the whole workflow and report on it. Returns (status, message); see EXIT for the exit
+    codes."""
+    try:
+        handle = os.open(run.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise FactoryError(f"another build is running here. If it is not, delete {run.lock}")
+    os.write(handle, str(os.getpid()).encode())
+    os.close(handle)
+    try:
+        run.save("running")
+        status, message = _walk(run)
+        run.save(status, message)
+        if run.results and run.results[0]["verdict"] == "pass":   # the first step is preflight
+            report.write(run, status, message)
+            run.save(status, message)
     finally:
         os.remove(run.lock)
-    run.save(status, message)
     return status, message

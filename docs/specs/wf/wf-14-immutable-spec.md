@@ -642,7 +642,7 @@ Ticked by the factory with each chunk's commit.
 - [x] Chunk 1: Read specs in the new format (attempts: 1)
 - [x] Chunk 2: Let the guardrails take a scope file (attempts: 1)
 - [x] Chunk 3: Approve a spec and read progress from commits (attempts: 1)
-- [ ] Chunk 4: Write one build report per run and the new prompts
+- [x] Chunk 4: Write one build report per run and the new prompts (attempts: 1)
 - [ ] Chunk 5: Build from approved specs
 - [ ] Chunk 6: Document the new build and release 2.14.0
 
@@ -878,3 +878,15 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - Chunk 3, spec gap: The summary has no wording for a new check that cannot start or a chunk that covers nothing; it says `cannot start now, counts as failing` and `covers no criterion`. The approval file stores the former as `fail`.
 - Chunk 3, spec gap: When version 2 already exists on version 1's branch, the advice names version 2 itself; otherwise it names the version after the last one built.
 - Chunk 3, spec gap: If the default branch exists both locally and at origin, chunks on either count as merged, and the closest merge base is used.
+- Chunk 4: workflow.py is listed for this chunk but did not change: the `report` step was only named in the schema, defaults/build.json and steps.py.
+- Chunk 4: The report's `checks` field can now also be `fail`, because a run whose verify step failed now gets a report and `not-run` would be wrong.
+- Chunk 4: The report takes chunk attempts from the committed spec instead of the working tree, because a stopped worker may have left an edit of the spec there; unbuilt chunks say `not finished`.
+- Chunk 4: When the report of a passed run cannot be committed, the spec's `- Build review:` line is undone too, not only the ledger, so /wf-close finds no line for that run.
+- Chunk 4: `build` prints the path of the build report after the summary line, and the warning about a failed report commit on stderr.
+- Chunk 4: Removed the wrapper Run.default_branch(), as chunk 3 announced; steps.py calls common.default_branch directly.
+- Chunk 4: The new prompts have no agent frontmatter, since only the factory reads them; the implementer prompt also explains the failure kind `step`, which the runner already writes for other failed steps.
+- Chunk 4, spec gap: The spec does not say whether cost_usd and the LLM calls table cover one run or more: as today they include earlier runs whose ledger rows were never committed, which now only happens after a failed report commit or a killed run.
+- Chunk 4, spec gap: Chunk 4 does not say which parts of the new report body it includes: `Why it stopped` is in, while deviations and spec gaps, unchanged `change` files and the commit of chunks built by an earlier run are left for chunk 5, together with the criteria.
+- Chunk 4, spec gap: Ctrl-C while the report is being written is not described: it is treated like a failed commit, and the run keeps its result.
+- Chunk 4, spec gap: After a parked run the branch contains a committed report and ledger rows, so they are part of the reviewer's diff in a later run; the new reviewer prompt says to skip them, the old one does not.
+- Chunk 4, spec gap: `workers.py` tells the worker to answer with JSON `instead of the report format above`, so both new prompts keep a section called `Report format` that describes the JSON fields.

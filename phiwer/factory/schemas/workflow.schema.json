@@ -18,7 +18,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
-        "uses": {"enum": ["preflight", "guardrails", "commit", "checks", "report"]},
+        "uses": {"enum": ["preflight", "guardrails", "commit", "checks"]},
         "run": {"type": "string", "minLength": 1, "description": "Shell command. Exit 0 is pass, anything else is fail."},
         "timeoutSec": {"type": "number", "exclusiveMinimum": 0},
         "prompt": {"type": "string", "description": "Markdown prompt file, relative to this workflow file. Frontmatter is dropped."},

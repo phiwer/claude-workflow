@@ -84,6 +84,10 @@ def cmd_build(args):
     print(f"Building {spec['ticket']}: {spec['title']}", flush=True)
     status, message = build(run)
     print(f"\n{status.upper()}: {spec['ticket']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
+    if run.report:
+        print(f"Build report: {run.report}")
+    if run.warning:
+        print(f"factory: warning: {run.warning}", file=sys.stderr)
     if message:
         print(message)
     if status in ("parked", "interrupted"):
