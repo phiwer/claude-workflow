@@ -2,6 +2,6 @@
   "version": 1,
   "checks": [
     {"id": "script-tests", "run": "python3 -m unittest discover -s phiwer/scripts/tests", "timeoutSec": 300},
-    {"id": "factory-tests", "run": "python3 -m unittest discover -s phiwer/factory/tests", "timeoutSec": 600}
+    {"id": "factory-tests", "run": "python3 -m unittest discover -s factory/tests", "timeoutSec": 600}
   ]
 }
