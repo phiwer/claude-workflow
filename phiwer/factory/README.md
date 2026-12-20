@@ -59,6 +59,66 @@ run's worker reported, as long as that run's folder exists. Or discard it and bu
 **When `verify` fails,** all chunks are committed already. Commit a fix and build again: it goes
 straight to `verify`.
 
+## What the steps pass on
+
+Blue steps are code and orange ones call an LLM. The grey shapes are what one step leaves for the next.
+
+```mermaid
+flowchart TB
+    spec(["spec"]) --> approve["approve"]
+    approve --> approval(["approval"])
+    approval --> preflight["preflight"]
+    preflight -- "open chunks, one at a time" --> implement
+
+    subgraph chunk [" "]
+        implement["implement"]
+        implement --> changes(["uncommitted<br/>changes"])
+        implement --> answer(["builder's<br/>answer"])
+        changes --> guardrails["guardrails"]
+        guardrails -. fail .-> failure(["failure<br/>report"])
+        failure -. "next attempt" .-> implement
+        guardrails -- pass --> commit["commit"]
+        answer --> commit
+        commit --> commits(["chunk<br/>commit"])
+        commits -- "progress.md,<br/>next chunk" --> implement
+    end
+
+    commits -- "after the last chunk" --> verify["verify"]
+    verify --> results(["check<br/>results"])
+    verify -- "pass: change.diff,<br/>progress.md" --> review["review"]
+    review --> findings(["findings"])
+    results --> report["report"]
+    findings --> report
+    report --> output(["build report,<br/>token ledger"])
+
+    classDef llm fill:#fde7c8,stroke:#b45309,color:#1f2937
+    classDef code fill:#dbeafe,stroke:#1d4ed8,color:#1f2937
+    classDef artifact fill:#f3f4f6,stroke:#6b7280,color:#1f2937
+    class implement,review llm
+    class approve,preflight,guardrails,commit,verify,report code
+    class spec,approval,changes,answer,failure,commits,results,findings,output artifact
+    style chunk fill:none,stroke:#6b7280,stroke-dasharray:4
+```
+
+The dashed box repeats for each chunk. If the last attempt fails, or the builder stops, the run goes
+straight to `report`, and so does a failed `verify`.
+
+| Artifact | What is in it | Used by | Kept in |
+|---|---|---|---|
+| Spec | the files each chunk may change, checks, criteria | every step | git |
+| Approval | SHA-256 of the spec, check results before the build | `preflight`, `report` | git |
+| Uncommitted changes | the builder's work on one chunk | `guardrails`, `commit` | working tree |
+| Builder's answer | status, deviations, spec gaps | the runner, `commit` | run folder |
+| Failure report | what failed and the end of its output | the next attempt | run folder |
+| Chunk commit | the changes; in its message the deviations and the `Factory-Chunk` line | `preflight` of a later build, `verify`, `report` | git |
+| `progress.md` | message and file list of each chunk commit; for a builder also the checks it has to pass | `implement`, `review` | run folder |
+| `change.diff` | everything on the branch | `review` | run folder |
+| Check results | pass or fail for every check | `report` | run folder |
+| Findings | severity, place, problem, suggestion | `report` | run folder |
+| Build report, token ledger | the result for people, and the token counts | you | git |
+
+The run folder is `.factory/runs/<id>/<run>/`, which git ignores.
+
 ## The four formats
 
 Every format has a JSON Schema in [`schemas/`](schemas).
