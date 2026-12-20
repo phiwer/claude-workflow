@@ -25,6 +25,7 @@ restating them here.
 
 ````markdown
 ---
+type: Spec
 title: <Feature name, as a verb in domain language>
 ticket: <TICKET-ID>
 status: draft        # draft | approved | built | superseded. Only the user sets approved.

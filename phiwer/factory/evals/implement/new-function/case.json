@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "step": "implement",
+  "description": "Adds a small, fully specified function. Hidden tests check the edge cases the spec names.",
+  "input": {"doc": "docs/specs/demo/demo-1-slugify.md", "chunk": 1},
+  "graders": [
+    {"type": "verdict", "equals": "pass"},
+    {"type": "guardrails"},
+    {"type": "command", "run": "python3 hidden_test.py"}
+  ]
+}

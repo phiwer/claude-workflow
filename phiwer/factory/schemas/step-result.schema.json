@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Step result",
+  "description": "Written as result.json for every executed step, whatever its kind.",
+  "type": "object",
+  "required": ["version", "ticket", "step", "kind", "chunk", "attempt", "verdict", "reason", "base", "startedAt", "seconds", "worker", "usage", "costUsd", "output"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"enum": [1]},
+    "ticket": {"type": "string"},
+    "step": {"type": "string"},
+    "kind": {"enum": ["uses", "run", "prompt"]},
+    "chunk": {"type": ["integer", "null"]},
+    "attempt": {"type": "integer"},
+    "verdict": {"enum": ["pass", "fail", "stopped", "error"]},
+    "reason": {"type": "string"},
+    "base": {"type": "string", "description": "HEAD when the step started."},
+    "startedAt": {"type": "string"},
+    "seconds": {"type": "number"},
+    "worker": {"type": ["object", "null"], "description": "name, adapter, model, effort; null for a step without an LLM."},
+    "usage": {"type": ["object", "null"]},
+    "costUsd": {"type": ["number", "null"], "description": "null when the worker does not report cost."},
+    "output": {}
+  }
+}

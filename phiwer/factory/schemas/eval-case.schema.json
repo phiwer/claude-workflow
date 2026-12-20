@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Eval case",
+  "description": "One step, run alone on a fixture repo and graded by code. Next to case.json: repo/ (the committed starting point), change/ (optional files laid over it), hidden/ (optional files added only for grading).",
+  "type": "object",
+  "required": ["version", "step", "description", "input", "graders"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "version": {"enum": [1]},
+    "step": {"type": "string"},
+    "description": {"type": "string"},
+    "input": {
+      "type": "object",
+      "required": ["doc"],
+      "additionalProperties": false,
+      "properties": {
+        "doc": {"type": "string"},
+        "chunk": {"type": "integer", "minimum": 1},
+        "change": {"enum": ["committed", "uncommitted"], "description": "How change/ is applied. Default uncommitted."}
+      }
+    },
+    "minPassRate": {"type": "number", "minimum": 0, "maximum": 1, "description": "Default 1."},
+    "graders": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {"enum": ["verdict", "output", "guardrails", "command"]},
+          "equals": {},
+          "path": {"type": "string", "description": "output: dotted path into the step's output."},
+          "anyMatch": {"type": "object", "description": "output: some item of the list has these values. A string matches as a substring, a list means one of."},
+          "noneMatch": {"type": "object", "description": "output: no item matches."},
+          "run": {"type": "string", "description": "command: passes on exit 0. hidden/ is in place."}
+        }
+      }
+    }
+  }
+}

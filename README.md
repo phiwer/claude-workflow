@@ -94,6 +94,19 @@ The seven agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `
 `phiwer:implementer`, `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
 specialists that `/wf-design` can use for research or as a lens critic.
 
+### Factory
+
+Instead of `/phiwer:wf-build`, an approved spec can be built from the command line:
+
+```bash
+python3 <path to the plugin>/factory build TRA-1 --branch tra-1
+```
+
+Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
+chunk and to review the result. The steps are defined in a file you can change, the LLM can be any
+vendor's, and every step can be tested on its own with evals. It needs a committed
+`.claude/guardrails.json`, and does not post to Jira. See [phiwer/factory/README.md](phiwer/factory/README.md).
+
 ### Tiers
 
 | Tier | Typical | Ceremony |
@@ -276,9 +289,9 @@ is superseded, deprecated or rejected, or an id is defined twice), `2` on an unr
 else `0`.
 
 **Limits.**
-- The verdict is deterministic; asking for it is not. The build session, a language model, is
-  instructed to run the script before every commit and could skip it, until a later headless
-  runner owns the commit.
+- The verdict is deterministic; asking for it is not. With `/wf-build` a language model is
+  instructed to run the script before every commit and could skip it. The [factory](#factory)
+  cannot: there a script owns the commit.
 - The script sees only what `git status` shows. A file hidden from it (`git update-index
   --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
 - Growing a shrink-only baseline is a human edit.

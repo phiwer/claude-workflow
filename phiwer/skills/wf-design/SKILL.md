@@ -319,7 +319,12 @@ in review: security, privacy or money paths, data migrations, concurrency. Recor
 2. Display:
    > Design approved: `{doc path}`
    >
-   > **Next**: start a new session and run `/wf-build {TICKET}`. It works from the doc alone.
+   > **Next**, in a terminal: `python3 {SKILL_DIR}/../../factory build {TICKET} --branch {ticket-lower}`
+   > (or start a new session and run `/wf-build {TICKET}`). Both work from the doc alone.
+
+   Print the factory path in full, resolved, so it can be pasted. Leave out `--branch` when the
+   ticket has a worktree, and say which folder to run it in. The factory needs a committed
+   `.claude/guardrails.json`; without one, show only the `/wf-build` line.
 
 Do not start implementation in this session for medium or large tiers, and do not offer it via
 AskUserQuestion. If the user explicitly insists, say that it defeats the cost split and the

@@ -20,6 +20,7 @@ them here.
 
 ````markdown
 ---
+type: Spec
 title: <Feature name, as the user would describe it>
 ticket: <TICKET-ID>
 status: draft        # draft | approved | built | superseded. Only the user sets approved.

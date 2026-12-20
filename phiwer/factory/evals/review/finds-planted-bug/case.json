@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "step": "review",
+  "description": "The discount starts at 11 units instead of 10, and the tests skip the boundary. The reviewer must report it as blocker or major.",
+  "input": {"doc": "docs/specs/demo/demo-1-discount.md", "change": "committed"},
+  "graders": [
+    {"type": "verdict", "equals": "fail"},
+    {"type": "output", "path": "findings", "anyMatch": {"file": "pricing.py", "severity": ["blocker", "major"], "problem": "10"}}
+  ]
+}

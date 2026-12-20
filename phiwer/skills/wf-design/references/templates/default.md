@@ -12,6 +12,7 @@ with no access to the planning conversation.
 
 ````markdown
 ---
+type: Spec
 title: <Feature name>
 ticket: <TICKET-ID>
 status: draft        # draft | approved | built | superseded. Only the user sets approved.

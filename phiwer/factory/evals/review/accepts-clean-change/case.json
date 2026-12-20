@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "step": "review",
+  "description": "The same change without the bug. The reviewer must not invent a blocker or major finding.",
+  "input": {"doc": "docs/specs/demo/demo-1-discount.md", "change": "committed"},
+  "graders": [{"type": "verdict", "equals": "pass"}]
+}

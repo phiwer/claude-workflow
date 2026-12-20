@@ -1,0 +1,42 @@
+{
+  "$schema": "../schemas/workflow.schema.json",
+  "version": 1,
+  "name": "build",
+  "steps": [
+    {"id": "preflight", "uses": "preflight"},
+    {
+      "id": "chunks",
+      "forEach": "chunk",
+      "steps": [
+        {
+          "id": "implement",
+          "prompt": "../../agents/implementer.md",
+          "role": "builder",
+          "access": "write",
+          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Guardrails": "{feedback}"},
+          "output": "../schemas/implement-output.schema.json",
+          "verdict": {"field": "status", "map": {"DONE": "pass", "STOPPED": "stopped", "BLOCKED": "stopped"}}
+        },
+        {"id": "guardrails", "uses": "guardrails"},
+        {"id": "commit", "uses": "commit"}
+      ]
+    },
+    {"id": "verify", "uses": "checks"},
+    {
+      "id": "review",
+      "prompt": "../../agents/code-reviewer.md",
+      "role": "reviewer",
+      "access": "read",
+      "brief": {
+        "Doc": "{doc}",
+        "Change set": "{range}",
+        "Diff": "{diff} (the complete change set; read this file instead of running git)",
+        "Checks": "The compile, test and guardrail commands already passed on this commit. You have no shell: review by reading, and do not report that you could not run something."
+      },
+      "output": "../schemas/review-output.schema.json",
+      "verdict": {"failIfAny": {"list": "findings", "field": "severity", "in": ["blocker", "major"]}},
+      "onFail": "continue"
+    },
+    {"id": "report", "uses": "report"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "required": ["status", "summary", "tests", "deviations", "docGaps", "escalation"],
+  "additionalProperties": false,
+  "properties": {
+    "status": {"enum": ["DONE", "STOPPED", "BLOCKED"]},
+    "summary": {"type": "string", "description": "What changed, one or two sentences."},
+    "tests": {"type": "string", "description": "Commands run and their results, counts only."},
+    "deviations": {"type": "array", "items": {"type": "string"}, "description": "Small deviations from the spec, one sentence each."},
+    "docGaps": {"type": "array", "items": {"type": "string"}, "description": "Anything the spec left you to guess."},
+    "escalation": {"type": "string", "description": "When STOPPED or BLOCKED: what blocks you, where, the options and your pick. Otherwise empty."}
+  }
+}
