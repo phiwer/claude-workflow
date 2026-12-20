@@ -1,5 +1,5 @@
 """Tests for contract.py: reading, finding and identifying a spec. Run with:
-python3 -m unittest discover -s phiwer/factory/tests
+python3 -m unittest discover -s factory/tests
 """
 import os
 import sys
@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, PLUGIN)
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
 
 from factory import contract  # noqa: E402
 from factory.common import FactoryError, read_json, schema_errors  # noqa: E402
@@ -54,7 +54,7 @@ class FixtureTest(ContractCase):
         data, problems = contract.parse(RAW, DOC)
         self.assertEqual(problems, [])
         data.update(doc=DOC, sha256=contract.spec_hash(RAW))
-        schema = read_json(os.path.join(PLUGIN, "factory", "schemas", "spec.schema.json"))
+        schema = read_json(os.path.join(ROOT, "factory", "schemas", "spec.schema.json"))
         self.assertEqual(schema_errors(data, schema), [])
         self.assertEqual((data["id"], data["version"], data["title"], data["notRead"]),
                          ("DEMO-2", 1, "Rename shorten and add slugs", []))

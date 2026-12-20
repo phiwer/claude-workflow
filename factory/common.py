@@ -1,5 +1,6 @@
 """Shared helpers: errors, JSON files, schema validation, git and processes. Stdlib only."""
 import datetime
+import importlib.metadata
 import importlib.util
 import json
 import os
@@ -14,6 +15,21 @@ SCRIPTS = os.path.join(HERE, "scripts")
 if not os.path.isdir(SCRIPTS):
     SCRIPTS = os.path.join(os.path.dirname(HERE), "phiwer", "scripts")
 GUARDRAILS_SCRIPT = os.path.join(SCRIPTS, "run-guardrails.py")
+
+
+def identity():
+    """What is running: "0.1.0 (a1b2c3d4e5)", "0.1.0 (checkout)", or just "0.1.0"."""
+    from . import __version__
+    if not os.path.isdir(os.path.join(HERE, "scripts")):
+        return f"{__version__} (checkout)"
+    try:
+        text = importlib.metadata.distribution("phiwer-factory").read_text("direct_url.json")
+        commit = json.loads(text)["vcs_info"]["commit_id"]
+        if isinstance(commit, str) and commit:
+            return f"{__version__} ({commit[:10]})"
+    except Exception:
+        pass
+    return __version__
 
 
 class FactoryError(Exception):
@@ -169,6 +185,17 @@ def repo_root(start):
     if result.returncode != 0:
         raise FactoryError(f"{start} is not in a git repository")
     return os.path.realpath(result.stdout.strip())
+
+
+def refuse_own_repo(root):
+    """Stop when git tracks the running code in the repo that would be built."""
+    here = os.path.realpath(HERE)
+    found = git(root, "ls-files", "--", here, check=False)
+    if found.returncode == 0 and found.stdout.strip():
+        raise FactoryError(
+            f"this factory runs from {HERE}, inside the repo it would build, so the build could "
+            "change the code that is running. Install it and use that one:\n"
+            "  uv tool install git+https://github.com/phiwer/claude-workflow")
 
 
 def changed_files(root):

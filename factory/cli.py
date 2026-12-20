@@ -5,7 +5,8 @@ import os
 import sys
 
 from . import against_repo, approval, contract, evals, progress, workflow
-from .common import FactoryError, git, read_json, repo_root, write_text
+from .common import (HERE, FactoryError, git, identity, read_json, read_text, refuse_own_repo, repo_root,
+                     write_text)
 from .engine import EXIT, Run, build
 
 
@@ -93,7 +94,14 @@ def cmd_approve(args):
         return 1
 
 
+def cmd_template(args):
+    sys.stdout.write(read_text(os.path.join(HERE, "spec-template.md")))
+    return 0
+
+
 def cmd_build(args):
+    root = repo_root(os.getcwd())
+    refuse_own_repo(root)
     root, config, flow, overrides = _setup(args)
     known = args.branch and git(root, "rev-parse", "-q", "--verify", f"refs/heads/{args.branch}",
                                 check=False).returncode == 0
@@ -153,6 +161,8 @@ def cmd_eval(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="factory", description="Builds an approved spec. Code "
                                      "decides every step; an LLM only works inside single steps.")
+    parser.add_argument("--version", action="version",
+                        version=f"factory {identity()}, spec format {contract.SPEC_FORMAT}")
     commands = parser.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--workflow", help="workflow file (default: .factory/build.json, else built in)")
@@ -178,6 +188,9 @@ def main(argv=None):
     run.add_argument("--resume", action="store_true",
                      help="the uncommitted changes are work on the next chunk: check them first")
     run.set_defaults(run=cmd_build)
+
+    template = commands.add_parser("template", help="print the spec template")
+    template.set_defaults(run=cmd_template)
 
     ev = commands.add_parser("eval", parents=[common], help="test single steps on fixture repos")
     ev.add_argument("case", help="all, a step id, or <step>/<case>")

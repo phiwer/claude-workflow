@@ -1,10 +1,11 @@
-"""Tests for the factory. Run with: python3 -m unittest discover -s phiwer/factory/tests
+"""Tests for the factory. Run with: python3 -m unittest discover -s factory/tests
 
 The build tests run the real engine, git and run-guardrails.py in a temporary repo. Only the LLM
 is replaced, by fake_worker.py through the `command` adapter.
 """
 import contextlib
 import glob
+import importlib.metadata
 import io
 import itertools
 import json
@@ -17,10 +18,10 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, PLUGIN)
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
 
-from factory import cli, contract, evals, steps, workers, workflow  # noqa: E402
+from factory import __version__, cli, common, contract, evals, steps, workers, workflow  # noqa: E402
 from factory.common import FactoryError, git, read_json, schema_errors, shell_argv  # noqa: E402
 from factory.engine import decide  # noqa: E402
 from factory.steps import derive_verdict  # noqa: E402
@@ -116,10 +117,10 @@ class SchemaTest(unittest.TestCase):
 
 class WorkflowRulesTest(unittest.TestCase):
     def load(self, change):
-        flow = read_json(os.path.join(PLUGIN, "factory", "defaults", "build.json"))
+        flow = read_json(os.path.join(ROOT, "factory", "defaults", "build.json"))
         change(flow["steps"])
         # Next to the default file, because prompt and schema paths are relative to it.
-        handle, path = tempfile.mkstemp(suffix=".json", dir=os.path.join(PLUGIN, "factory", "defaults"))
+        handle, path = tempfile.mkstemp(suffix=".json", dir=os.path.join(ROOT, "factory", "defaults"))
         self.addCleanup(os.remove, path)
         with os.fdopen(handle, "w") as out:
             json.dump(flow, out)
@@ -541,7 +542,7 @@ class ClaudeAdapterTest(RepoCase):
         self.addCleanup(patch.stop)
 
     def call(self, access="write"):
-        schema = os.path.join(PLUGIN, "factory", "schemas", "review-output.schema.json")
+        schema = os.path.join(ROOT, "factory", "schemas", "review-output.schema.json")
         worker = {"name": "w", "adapter": "claude", "model": "m", "effort": "low", "maxCostUsd": 1}
         answer = workers.call(worker, self.root, "p", schema, access, os.path.join(self.tmp, "step"))
         return answer, read_json(os.path.join(self.tmp, "argv"))
@@ -611,6 +612,119 @@ class EvalTest(RepoCase):
     def test_the_brief_has_a_progress_file_without_chunks(self):
         self.assertEqual(self.factory("eval", "review/finds-planted-bug", calls=[review()]), 1)
         self.assertIn("\nProgress: .factory", self.prompts[0])
+
+
+class IdentityTest(unittest.TestCase):
+    """identity() and what it names. A real install has a `scripts` folder beside the code."""
+
+    def install_layout(self):
+        folder = tempfile.mkdtemp(prefix="factory-here-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        os.mkdir(os.path.join(folder, "scripts"))
+        patch = mock.patch.object(common, "HERE", folder)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return folder
+
+    def metadata(self, text):
+        dist = mock.Mock()
+        dist.read_text.return_value = text
+        patch = mock.patch("importlib.metadata.distribution", return_value=dist)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_checkout(self):
+        with mock.patch("importlib.metadata.distribution", side_effect=AssertionError("read")):
+            self.assertEqual(common.identity(), f"{__version__} (checkout)")
+
+    def test_an_install_with_a_commit(self):
+        self.install_layout()
+        self.metadata(json.dumps({"url": "x", "vcs_info": {"vcs": "git", "commit_id": "a1b2c3d4e5f6a7"}}))
+        self.assertEqual(common.identity(), f"{__version__} (a1b2c3d4e5)")
+
+    def test_an_install_without_a_commit(self):
+        self.install_layout()
+        self.metadata(None)
+        self.assertEqual(common.identity(), __version__)
+        self.metadata(json.dumps({"url": "file:///x", "dir_info": {}}))
+        self.assertEqual(common.identity(), __version__)
+
+    def test_broken_metadata(self):
+        self.install_layout()
+        self.metadata("{not json")
+        self.assertEqual(common.identity(), __version__)
+
+    def test_without_the_package(self):
+        self.install_layout()
+        with mock.patch("importlib.metadata.distribution", side_effect=importlib.metadata.PackageNotFoundError):
+            self.assertEqual(common.identity(), __version__)
+
+
+class VersionAndTemplateTest(unittest.TestCase):
+    def run_outside_a_repo(self, *args):
+        folder = tempfile.mkdtemp(prefix="factory-outside-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        old = os.getcwd()
+        self.addCleanup(os.chdir, old)
+        os.chdir(folder)
+        out = io.TextIOWrapper(io.BytesIO(), write_through=True, newline="\n")
+        with contextlib.redirect_stdout(out):
+            try:
+                code = cli.main(list(args))
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.buffer.getvalue().decode("utf-8")
+
+    def test_version(self):
+        code, text = self.run_outside_a_repo("--version")
+        self.assertEqual(code, 0)
+        self.assertEqual(text.strip(), f"factory {common.identity()}, spec format {contract.SPEC_FORMAT}")
+
+    def test_template_is_the_file(self):
+        code, text = self.run_outside_a_repo("template")
+        self.assertEqual(code, 0)
+        with open(os.path.join(ROOT, "factory", "spec-template.md"), encoding="utf-8", newline="") as handle:
+            self.assertEqual(text, handle.read())
+        self.assertIn("spec_format: " + contract.SPEC_FORMAT, text)
+
+
+class OwnRepoTest(RepoCase):
+    def test_a_build_refuses_when_git_tracks_the_running_code(self):
+        self.write("code/mod.py", "x = 1\n")
+        self.commit("code")
+        before = (git(self.root, "branch", "--list").stdout, self.status())
+        with mock.patch.object(common, "HERE", os.path.join(self.root, "code")):
+            self.assertEqual(self.build(done(a="1")), 2)
+        self.assertIn("inside the repo it would build", self.output)
+        self.assertIn("uv tool install git+https://github.com/phiwer/claude-workflow", self.output)
+        self.assertEqual((git(self.root, "branch", "--list").stdout, self.status()), before)
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".factory", "runs")))
+
+    def test_not_when_git_ignores_it(self):
+        self.write(".gitignore", "venv/\n")
+        self.write("venv/lib/mod.py", "x = 1\n")
+        self.commit("ignored")
+        with mock.patch.object(common, "HERE", os.path.join(self.root, "venv", "lib")):
+            common.refuse_own_repo(self.root)
+
+    def test_not_when_outside_the_repo(self):
+        common.refuse_own_repo(self.root)
+
+
+class FactoryNamedTest(RepoCase):
+    def test_report_and_run_json(self):
+        self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
+        report, = self.reports("passed")
+        self.assertIn('\nrun: ', report)
+        self.assertIn(f'\nfactory: "{common.identity()}"\n', report)
+        self.assertLess(report.index("\nrun: "), report.index("\nfactory: "))
+        path, = glob.glob(os.path.join(self.root, ".factory", "runs", "*", "*", "run.json"))
+        self.assertEqual(read_json(path)["factory"], common.identity())
+
+    def test_results_json(self):
+        self.assertEqual(self.factory("eval", "guardrails"), 0, self.output)
+        path = self.output.strip().splitlines()[-1].split(": ", 1)[1]
+        self.assertEqual(read_json(path)["factory"], common.identity())
 
 
 if __name__ == "__main__":

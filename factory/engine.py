@@ -2,7 +2,7 @@
 import os
 
 from . import report, workflow
-from .common import (FactoryError, default_branch, git, guardrails, head, stamp, utc_now, write_json,
+from .common import (FactoryError, identity, default_branch, git, guardrails, head, stamp, utc_now, write_json,
                      write_text)
 from .steps import execute, feedback_path
 
@@ -74,7 +74,7 @@ class Run:
 
     def save(self, status, message=""):
         write_json(os.path.join(self.folder, "run.json"), {
-            "version": 1, "runId": self.run_id, "ticket": self.spec["id"],
+            "version": 1, "factory": identity(), "runId": self.run_id, "ticket": self.spec["id"],
             "doc": self.spec["doc"], "sha256": self.spec["sha256"], "resume": self.resume,
             "workflow": self.flow["name"], "status": status,
             "message": message, "startedAt": self.started, "updatedAt": utc_now(),

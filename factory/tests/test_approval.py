@@ -1,5 +1,5 @@
 """Tests for approval.py, against_repo.py and progress.py, on a copy of the fixture repo. Run with:
-python3 -m unittest discover -s phiwer/factory/tests
+python3 -m unittest discover -s factory/tests
 """
 import contextlib
 import io
@@ -14,8 +14,8 @@ import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, PLUGIN)
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
 
 from factory import against_repo, approval, cli, contract, progress, workflow  # noqa: E402
 from factory.common import FactoryError, changed_files, git, head, read_json  # noqa: E402

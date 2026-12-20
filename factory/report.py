@@ -5,7 +5,7 @@ import json
 import os
 import re
 
-from .common import (FactoryError, commit_paths, git, guardrails, head, load_script, one_line, read_json,
+from .common import (FactoryError, identity, commit_paths, git, guardrails, head, load_script, one_line, read_json,
                      utc_now, write_json, write_text)
 
 
@@ -146,7 +146,7 @@ def _render(run, status, message, results):
             f"id: {spec['id']}", f"version: {spec['version']}", f"sha256: \"{spec['sha256']}\"",
             f"result: {status}", f"review: {review}",
             f"checks: {checks}", f"base: \"{run.review_range().split('..')[0]}\"",
-            f"head: \"{tip}\"", f"run: {run.run_id}", f"cost_usd: {sum(costs):.2f}",
+            f"head: \"{tip}\"", f"run: {run.run_id}", f'factory: "{identity()}"', f"cost_usd: {sum(costs):.2f}",
             f"generated: {{ by: \"process:factory\", at: \"{utc_now()}\" }}",
             "---", "", f"# Build of {spec['id']} version {spec['version']}: {spec['title']}", "",
             f"Spec: `{spec['doc']}`", ""]

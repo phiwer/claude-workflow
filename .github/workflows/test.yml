@@ -1,0 +1,53 @@
+name: test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+          - os: macos-latest
+            python: "3.14"
+          - os: windows-latest
+            python: "3.14"
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Factory tests
+        run: python -m unittest discover -s factory/tests
+      - name: Script tests
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s phiwer/scripts/tests
+      - name: Install the factory
+        run: |
+          python -m pip install uv
+          uv tool install "git+https://github.com/${{ github.repository }}@${{ github.sha }}"
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Try the installed factory
+        run: |
+          factory --version | grep -F "${GITHUB_SHA:0:10}"
+          factory template | grep -F "spec_format: 1"
+          factory eval guardrails
+      - name: Eval on a plain Windows PATH
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $bin = uv tool dir --bin
+          $env:PATH = "$bin;C:\Program Files\Git\cmd;C:\Windows\System32;C:\Windows"
+          factory eval guardrails
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from . import approval, workflow
-from .common import (HERE, FactoryError, commit_paths, git, one_line, read_json, run_guardrails,
+from .common import (HERE, FactoryError, identity, commit_paths, git, one_line, read_json, run_guardrails,
                      run_process, shell_argv, stamp, utc_now, validate, write_json)
 from .engine import Run
 from .steps import execute, write_scope
@@ -161,7 +161,7 @@ def run_trial(name, case_dir, flow, config, overrides, keep=None):
 def run_all(cases, flow, config, overrides, trials, out_dir, log=print):
     """Runs every case; returns the result document, also written to <out_dir>/<stamp>/results.json."""
     folder = os.path.join(out_dir, stamp())
-    document = {"version": 1, "at": utc_now(), "cases": {}}
+    document = {"version": 1, "factory": identity(), "at": utc_now(), "cases": {}}
     for name, case_dir in cases:
         case = read_json(os.path.join(case_dir, "case.json"))
         llm = "prompt" in _steps(flow).get(case.get("step"), {})

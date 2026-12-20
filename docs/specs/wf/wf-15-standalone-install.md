@@ -380,7 +380,7 @@ stay as they are.
 
 ### Chunk progress
 - [x] Chunk 1: Make the factory work on Windows and macOS (attempts: 1)
-- [ ] Chunk 2: Install it as a package that knows its commit, and test that in CI
+- [x] Chunk 2: Install it as a package that knows its commit, and test that in CI (attempts: 1)
 - [ ] Chunk 3: Document the install and release 2.15.0
 
 ## Verification
@@ -436,3 +436,4 @@ ledger's format.
 ## As-built
 - Chunk 1: as planned; the patch applied cleanly. With its tests and the three it lacked there are 136
   factory tests and 67 script tests.
+- Chunk 2: as planned. 12 new factory tests, 148 in all.

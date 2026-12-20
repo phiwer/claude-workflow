@@ -1,4 +1,4 @@
-"""Entry point: python3 <path>/phiwer/factory <command>."""
+"""Entry point: python3 <path-to-checkout>/factory <command>."""
 import os
 import sys
 

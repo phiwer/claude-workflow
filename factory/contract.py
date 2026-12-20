@@ -9,7 +9,8 @@ import unicodedata
 
 from .common import FactoryError, guardrails, read_text
 
-OLD_FORMAT = ("this spec has the old format; the factory builds spec_format 1 only. "
+SPEC_FORMAT = "1"
+OLD_FORMAT = (f"this spec has the old format; the factory builds spec_format {SPEC_FORMAT} only. "
               "Build it with /wf-build.")
 SPEC_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]+")
 VERSION = re.compile(r"[1-9][0-9]*")
@@ -243,7 +244,7 @@ class _Reader:
                 return fields[key]
             return None
 
-        if not check("spec_format", "1".__eq__, "1"):
+        if not check("spec_format", SPEC_FORMAT.__eq__, SPEC_FORMAT):
             return False
         check("type", "Spec".__eq__, "Spec")
         self.id = check("id", SPEC_ID.fullmatch, "an ID like WF-14")

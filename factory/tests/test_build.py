@@ -1,5 +1,5 @@
 """Builds the fixture spec from its approval to its report, with fake_worker.py instead of an LLM. Run
-with: python3 -m unittest discover -s phiwer/factory/tests
+with: python3 -m unittest discover -s factory/tests
 """
 import contextlib
 import io
