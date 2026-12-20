@@ -639,7 +639,7 @@ Chunk notes: built in this order. 1, 2 and 4 need no earlier chunk, 3 needs 1, 5
 
 ### Chunk progress
 Ticked by the factory with each chunk's commit.
-- [ ] Chunk 1: Read specs in the new format
+- [x] Chunk 1: Read specs in the new format (attempts: 1)
 - [ ] Chunk 2: Let the guardrails take a scope file
 - [ ] Chunk 3: Approve a spec and read progress from commits
 - [ ] Chunk 4: Write one build report per run and the new prompts
@@ -840,3 +840,16 @@ format, the exit codes of `build`, the rule that only checked work is committed.
   text afterwards, and no goldfish has tested those answers. Accepted by the user, 2026-12-20.
 
 ## As-built
+- Chunk 1: `frontmatter()` is copied into `contract.py` instead of moved, because `spec.py` is not listed for this chunk and is deleted in chunk 5; the copy splits on newline only, so that line numbers agree.
+- Chunk 1: `parse` accepts bytes as well as text, so that a file that is not UTF-8 is an ordinary problem, and it returns `None` as data when there are problems.
+- Chunk 1: Added public helpers beside the planned functions: `versions` (all versions of an ID), `approval_path` and `format_problems`, for later chunks.
+- Chunk 1: Extra problems beyond the listed rules: a check name used twice under Checks, a timeout below 1 second, and a fenced block that is never closed (it could hide sections such as Open questions).
+- Chunk 1: A rule that depends on a line that could not be read is skipped, so one broken line does not cause follow-up problems.
+- Chunk 1, spec gap: Who refuses a path to a lower version: `find` returns that path, and `approve` and `build` have to compare it with `max(versions(...))`.
+- Chunk 1, spec gap: A new-format path outside `<specDir>/<prefix>/` is not covered by the spec; `find` refuses it as being in the wrong folder.
+- Chunk 1, spec gap: Only spec_format missing is described; another value than 1, or a missing or broken frontmatter block, also gives one problem and stops the reading.
+- Chunk 1, spec gap: The spec does not say whether a blank line ends an item; here it does not, so indented lines after it still belong to the item.
+- Chunk 1, spec gap: An empty Checks section is accepted, while an empty Open questions section is a problem, since the spec says `missing or None`.
+- Chunk 1, spec gap: `None. reason` is accepted as well as `None: reason`, because the wording allows both readings.
+- Chunk 1, spec gap: Numbers are normalised, so `A01` and `A1` count as the same ID.
+- Chunk 1, spec gap: HTML comments are removed before fences are looked at, as the steps say, so an unclosed `<!--` at the start of a line inside a fenced example is a problem too.

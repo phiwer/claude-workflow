@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spec",
+  "description": "What contract.py reads from a spec with spec_format 1.",
+  "type": "object",
+  "required": ["id", "version", "title", "doc", "sha256", "assumptions", "decisions", "impact", "checks", "criteria", "chunks", "notRead"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$"},
+    "version": {"type": "integer", "minimum": 1},
+    "title": {"type": "string", "minLength": 1},
+    "doc": {"type": "string", "minLength": 1, "description": "Path from the repo root."},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Of the file's bytes after CRLF becomes LF."},
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "source", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^A[0-9]+$"},
+          "kind": {"enum": ["verified", "accepted"]},
+          "source": {"type": ["string", "null"], "description": "Null when accepted."},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^D[0-9]+$"},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "impact": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "name", "in", "keep"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"enum": ["removed", "changed"]},
+          "name": {"type": "string", "minLength": 1},
+          "in": {"type": ["string", "null"], "description": "Glob that limits the search."},
+          "keep": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["glob", "reason"],
+              "additionalProperties": false,
+              "properties": {
+                "glob": {"type": "string", "minLength": 1},
+                "reason": {"type": "string", "minLength": 1}
+              }
+            }
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "description": "The spec's own checks, not the project's.",
+      "items": {
+        "type": "object",
+        "required": ["name", "run", "timeoutSec"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "run": {"type": "string", "minLength": 1},
+          "timeoutSec": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "check", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^AC[0-9]+$"},
+          "kind": {"enum": ["new", "unchanged", "manual"]},
+          "check": {"type": ["string", "null"], "description": "Null when manual."},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["number", "title", "covers", "files", "notes"],
+        "additionalProperties": false,
+        "properties": {
+          "number": {"type": "integer", "minimum": 1},
+          "title": {"type": "string", "minLength": 1},
+          "covers": {"type": "array", "items": {"type": "string", "pattern": "^AC[0-9]+$"}},
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["op", "path", "text"],
+              "additionalProperties": false,
+              "properties": {
+                "op": {"enum": ["create", "change", "delete"]},
+                "path": {"type": "string", "minLength": 1},
+                "text": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "notes": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "notRead": {"type": "array", "items": {"type": "string"}, "description": "Headings the factory does not know."}
+  }
+}
