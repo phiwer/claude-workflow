@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import approval, evals, spec as specs, workflow
+from . import against_repo, approval, contract, evals, progress, workflow
 from .common import FactoryError, git, read_json, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -27,13 +27,13 @@ def _setup(args):
     return root, config, flow, _overrides(args.worker, config)
 
 
-def _plan(spec, flow, config, overrides):
+def _plan(spec, flow, config, overrides, finished=()):
     """The steps that a build would run, in order. Also proves every role has a worker."""
     lines = []
 
     def describe(step):
         if "prompt" in step:
-            worker = workflow.pick_worker(config, step["role"], spec, overrides)
+            worker = workflow.pick_worker(config, step["role"], overrides)
             return f"{step['id']}: LLM, {step['role']} = {worker['name']} ({worker.get('model', 'command')})"
         return f"{step['id']}: {step.get('uses') or step['run']}"
 
@@ -43,20 +43,45 @@ def _plan(spec, flow, config, overrides):
             continue
         inner = [describe(s) for s in step["steps"]]
         for chunk in spec["chunks"]:
-            state = "done" if chunk["done"] else "to do"
-            lines.append(f"chunk {chunk['number']} ({state}): {chunk['title']}")
-            if not chunk["done"]:
+            done = chunk["number"] in finished
+            lines.append(f"chunk {chunk['number']} ({'done' if done else 'to do'}): {chunk['title']}")
+            if not done:
                 lines += [f"    {text}" for text in inner]
     return lines
 
 
 def cmd_check(args):
     root, config, flow, overrides = _setup(args)
-    spec = specs.load(root, specs.find(root, config["specDir"], args.spec))
-    plan = _plan(spec, flow, config, overrides)
-    print(json.dumps(spec, indent=2, ensure_ascii=False) if args.json else
-          f"{spec['doc']} is a valid build input\n" + "\n".join(plan))
+    spec = approval.load(root, contract.find(root, config["specDir"], args.spec))
+    finished = progress.read(root, spec, config)
+    approval.stop_on(spec["doc"], against_repo.compare(root, spec, config, finished))
+    plan = _plan(spec, flow, config, overrides, finished)
+    if args.run_checks:
+        _run_checks(root, spec, finished, sys.stderr if args.json else sys.stdout)
+    if args.json:
+        print(json.dumps(spec, indent=2, ensure_ascii=False))
+        return 0
+    try:
+        found = approval.verify(root, spec)
+        state = f"approved by {found['approvedBy']} at {found['approvedAt']}"
+    except FactoryError as exc:
+        state = str(exc)
+    print(f"{spec['doc']} is a valid build input\nApproval: {state}\n" + "\n".join(plan))
     return 0
+
+
+def _run_checks(root, spec, finished, out):
+    def say(text):
+        print(text, file=out, flush=True)
+
+    if finished:
+        say("The checks were not run: they show the state before the build, and chunks are finished.")
+        return
+    if spec["checks"]:
+        say(approval.commands(spec))
+    say("Running the checks:")
+    _, problems = against_repo.baseline(root, spec, log=say)
+    approval.stop_on(spec["doc"], problems)
 
 
 def cmd_approve(args):
@@ -72,28 +97,29 @@ def cmd_build(args):
     root, config, flow, overrides = _setup(args)
     known = args.branch and git(root, "rev-parse", "-q", "--verify", f"refs/heads/{args.branch}",
                                 check=False).returncode == 0
-    if known:  # its spec carries the progress, so switch before reading
+    if known:  # its commits are the progress, so switch before reading
         git(root, "switch", "-q", args.branch)
         config = workflow.load_config(root)
         flow = workflow.load(args.workflow or workflow.default_path(root))
-    spec = specs.load(root, specs.find(root, config["specDir"], args.spec))
+    spec = approval.load(root, approval.find(root, config, args.spec))
     _plan(spec, flow, config, overrides)
     if args.branch and not known:
         git(root, "switch", "-q", "-c", args.branch)
     run = Run(root, spec, flow, config, overrides, args.allow_default_branch, args.resume)
-    print(f"Building {spec['ticket']}: {spec['title']}", flush=True)
+    print(f"Building {spec['id']} version {spec['version']}: {spec['title']}", flush=True)
     status, message = build(run)
-    print(f"\n{status.upper()}: {spec['ticket']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
+    print(f"\n{status.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
     if run.report:
         print(f"Build report: {run.report}")
     if run.warning:
         print(f"factory: warning: {run.warning}", file=sys.stderr)
     if message:
         print(message)
-    if status in ("parked", "interrupted"):
+    if status in ("parked", "interrupted") and run.results:    # else preflight was interrupted
         print("\nThe chunk's work is uncommitted in the tree. Then either:\n"
               "  - fix it by hand and run the same command with --resume: it is checked, then committed\n"
-              "  - or discard it (and correct and commit the spec if that was wrong), and run again")
+              "  - or discard it and run again\n"
+              f"If the spec was wrong: {progress.advice(root, spec, config)}")
     return EXIT[status]
 
 
@@ -135,6 +161,8 @@ def main(argv=None):
     check = commands.add_parser("check", parents=[common], help="validate a spec and show the plan")
     check.add_argument("spec", help="ticket ID or path of the spec")
     check.add_argument("--json", action="store_true", help="print the build input as JSON")
+    check.add_argument("--run-checks", action="store_true", help="also run every check, without "
+                       "asking, and compare the results with what the criteria say")
     check.set_defaults(run=cmd_check)
 
     approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")

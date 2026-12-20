@@ -24,7 +24,7 @@
         "prompt": {"type": "string", "description": "Markdown prompt file, relative to this workflow file. Frontmatter is dropped."},
         "role": {"type": "string", "description": "Mapped to a worker in config.json."},
         "access": {"enum": ["read", "write"], "description": "After a read step the runner checks that the repo did not change."},
-        "brief": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Lines added to the prompt. Placeholders: {ticket} {doc} {chunk} {attempt} {base} {head} {range} {diff} {feedback}. A line whose value is empty is left out."},
+        "brief": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Lines added to the prompt. Placeholders: {ticket} {doc} {chunk} {attempt} {base} {head} {range} {diff} {progress} {feedback}. A line whose value is empty is left out."},
         "output": {"type": "string", "description": "JSON Schema file for the worker's answer, relative to this workflow file."},
         "verdict": {
           "type": "object",

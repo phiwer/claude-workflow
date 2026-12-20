@@ -643,7 +643,7 @@ Ticked by the factory with each chunk's commit.
 - [x] Chunk 2: Let the guardrails take a scope file (attempts: 1)
 - [x] Chunk 3: Approve a spec and read progress from commits (attempts: 1)
 - [x] Chunk 4: Write one build report per run and the new prompts (attempts: 1)
-- [ ] Chunk 5: Build from approved specs
+- [x] Chunk 5: Build from approved specs (attempts: 1)
 - [ ] Chunk 6: Document the new build and release 2.14.0
 
 ### The fixture
@@ -890,3 +890,22 @@ format, the exit codes of `build`, the rule that only checked work is committed.
 - Chunk 4, spec gap: Ctrl-C while the report is being written is not described: it is treated like a failed commit, and the run keeps its result.
 - Chunk 4, spec gap: After a parked run the branch contains a committed report and ledger rows, so they are part of the reviewer's diff in a later run; the new reviewer prompt says to skip them, the old one does not.
 - Chunk 4, spec gap: `workers.py` tells the worker to answer with JSON `instead of the report format above`, so both new prompts keep a section called `Report format` that describes the JSON fields.
+- Chunk 5: `common.py` is listed for this chunk but did not need a change.
+- Chunk 5: `--resume` is refused when every chunk is already finished, because `verify` would otherwise pass on uncommitted work.
+- Chunk 5: Preflight also refuses a spec or approval file that is not in HEAD although the tree is clean, which happens when git ignores it.
+- Chunk 5: `workers.py`: the closing text of every prompt no longer says `Instead of the report format above`, because the new prompts describe the JSON fields there.
+- Chunk 5: The hint after a parked or interrupted run now ends with the advice for a new version instead of telling people to correct the spec, and it is left out when preflight itself was interrupted.
+- Chunk 5: Preflight no longer lists the protected files that the spec may change; the summary of `approve` shows them.
+- Chunk 5: `impact` failures also name the removed name in the log and in the stop reason, for example `impact report.py (mentions shorten)`.
+- Chunk 5: `run.json`, `input.json`, `result.json`, the `{ticket}` placeholder and `FACTORY_TICKET` keep their names and now hold the spec's `id`, because `step-result.schema.json` is not listed for this chunk.
+- Chunk 5: The report leaves out the old `ticket` and `spec` frontmatter fields, which are not in the spec's list, and names the spec's path in the body.
+- Chunk 5, spec gap: The report's file name uses the ID in lower case, as before; the spec only says `<id>`.
+- Chunk 5, spec gap: `check` accepts a path to a lower version, since the spec says that only `approve` and `build` refuse one.
+- Chunk 5, spec gap: `check --run-checks` does not run the checks once a chunk is finished and says so, because `new` checks may pass by then.
+- Chunk 5, spec gap: A criterion counts as `not built` when any chunk that covers it is unfinished; this also applies to `manual` and `unchanged` criteria.
+- Chunk 5, spec gap: Deviations and spec gaps in the report come from the commit messages of finished chunks and, for an unfinished chunk, from the worker's answers in this run; after a squash they are listed under all chunks of that commit.
+- Chunk 5, spec gap: The files listed under `change` that did not change are reported for all finished chunks, including those from earlier runs; a chunk recorded with an empty commit therefore lists all its `change` files.
+- Chunk 5, spec gap: When progress lines were lost, preflight prints one `git commit --allow-empty` command per chunk, because it cannot know which chunks are done.
+- Chunk 5, spec gap: A worker's edit of the spec is still undone by the runner before the rest is judged, as before; the spec does not say whether `doc-edited` should now cost an attempt.
+- Chunk 5, spec gap: The eval specs state the new behaviour as `unchanged: tests` instead of `manual`, because the reviewer prompt tells the reviewer not to judge `manual` criteria and the planted bug has to be found.
+- Chunk 5, spec gap: Until chunk 6, `phiwer/factory/README.md` still links to the deleted `build-input.schema.json`.

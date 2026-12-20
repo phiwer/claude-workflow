@@ -4,7 +4,8 @@ import os
 from .common import HERE, FactoryError, read_json, validate
 
 KINDS = ("uses", "run", "prompt", "forEach")
-PLACEHOLDERS = ("ticket", "doc", "chunk", "attempt", "base", "head", "range", "diff", "feedback")
+PLACEHOLDERS = ("ticket", "doc", "chunk", "attempt", "base", "head", "range", "diff", "progress",
+                "feedback")
 IN_GROUP = ("guardrails", "commit")
 
 
@@ -112,14 +113,10 @@ def default_path(root):
     return own if os.path.exists(own) else os.path.join(HERE, "defaults", "build.json")
 
 
-def pick_worker(config, role, spec, overrides):
-    """Command line, then the spec's `implementer` (builder role only), then the config's role."""
-    name = overrides.get(role) or (spec.get("builder") if role == "builder" else None) \
-        or config["roles"].get(role)
+def pick_worker(config, role, overrides):
+    """Command line, then the config's role. The spec has no say."""
+    name = overrides.get(role) or config["roles"].get(role)
     if name not in config["workers"]:
         raise FactoryError(f"role {role}: no worker named {name!r} in the config "
                            f"(known: {', '.join(sorted(config['workers']))})")
-    worker = dict(config["workers"][name], name=name)
-    if role == "builder" and role not in overrides and spec.get("builderEffort"):
-        worker["effort"] = spec["builderEffort"]
-    return worker
+    return dict(config["workers"][name], name=name)

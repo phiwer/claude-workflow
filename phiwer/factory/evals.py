@@ -8,11 +8,11 @@ import re
 import shutil
 import tempfile
 
-from . import spec as specs, workflow
+from . import approval, workflow
 from .common import (HERE, FactoryError, commit_paths, git, guardrails, one_line, read_json,
                      run_guardrails, run_process, stamp, utc_now, validate, write_json)
 from .engine import Run
-from .steps import execute
+from .steps import execute, write_scope
 
 CASES = os.path.join(HERE, "evals")
 
@@ -63,9 +63,9 @@ def _matches(item, wanted):
     return True
 
 
-def _grade(grader, result, root, case, case_dir, temp):
+def _grade(grader, result, run, case, case_dir, temp):
     """(passed, detail)"""
-    kind = grader["type"]
+    kind, root = grader["type"], run.root
     if kind == "verdict":
         return result["verdict"] == grader["equals"], f"verdict is {result['verdict']}"
     if kind == "output":
@@ -80,8 +80,9 @@ def _grade(grader, result, root, case, case_dir, temp):
         hits = [i for i in items if _matches(i, grader["noneMatch"])]
         return not hits, f"{len(hits)} unwanted item(s)"
     if kind == "guardrails":
-        report = run_guardrails(root, ".factory/runs/grade.json", "--doc", case["input"]["doc"], "--chunk",
-                                str(case["input"]["chunk"]), "--base", result["base"], "--attempt", "1")
+        scope = write_scope(run, ".factory/runs/grade-scope.json", case["input"]["chunk"])
+        report = run_guardrails(root, ".factory/runs/grade.json", "--scope", scope,
+                                "--base", result["base"], "--attempt", "1")
         kinds = [f"{f['kind']} {f.get('path') or f.get('id') or ''}" for f in report.get("failures", [])]
         return report["result"] == "pass", ", ".join(kinds) or report["result"]
     # Graded on a copy, so that hidden files never reach the worker or the other graders.
@@ -119,13 +120,14 @@ def run_trial(name, case_dir, flow, config, overrides, keep=None):
     try:
         root = os.path.realpath(os.path.join(temp, "repo"))
         _prepare(case_dir, case, root)
-        run = Run(root, specs.load(root, case["input"]["doc"]), flow, config, overrides,
+        # No approval and no preflight: a case tests one step.
+        run = Run(root, approval.load(root, case["input"]["doc"]), flow, config, overrides,
                   log=lambda _: None)
         chunk = case["input"].get("chunk")
         result = execute(run, step, chunk=chunk)
         grades = []
         for grader in case["graders"]:
-            passed, detail = _grade(grader, result, root, case, case_dir, temp)
+            passed, detail = _grade(grader, result, run, case, case_dir, temp)
             grades.append({"grader": grader, "passed": passed, "detail": detail})
         if keep:
             shutil.copytree(run.folder, keep)

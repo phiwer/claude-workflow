@@ -10,10 +10,10 @@
       "steps": [
         {
           "id": "implement",
-          "prompt": "../../agents/implementer.md",
+          "prompt": "../prompts/implementer.md",
           "role": "builder",
           "access": "write",
-          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Guardrails": "{feedback}"},
+          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Progress": "{progress}", "Guardrails": "{feedback}"},
           "output": "../schemas/implement-output.schema.json",
           "verdict": {"field": "status", "map": {"DONE": "pass", "STOPPED": "stopped", "BLOCKED": "stopped"}}
         },
@@ -24,13 +24,14 @@
     {"id": "verify", "uses": "checks"},
     {
       "id": "review",
-      "prompt": "../../agents/code-reviewer.md",
+      "prompt": "../prompts/reviewer.md",
       "role": "reviewer",
       "access": "read",
       "brief": {
         "Doc": "{doc}",
         "Change set": "{range}",
         "Diff": "{diff} (the complete change set; read this file instead of running git)",
+        "Progress": "{progress}",
         "Checks": "The compile, test and guardrail commands already passed on this commit. You have no shell: review by reading, and do not report that you could not run something."
       },
       "output": "../schemas/review-output.schema.json",

@@ -98,9 +98,8 @@ def build_prompt(prompt_file, brief, schema_file):
     text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.DOTALL).strip()
     lines = "\n".join(f"{key}: {value}" for key, value in brief.items() if value)
     return (f"{text}\n\n---\n\n# Your brief\n\n{lines}\n\n# Your answer\n\n"
-            f"You were started by a script and nobody can answer questions. Instead of the report "
-            f"format above, answer with one JSON object that fits this JSON Schema, and nothing "
-            f"else:\n\n```json\n{json.dumps(read_json(schema_file), indent=2)}\n```\n")
+            f"You were started by a script and nobody can answer questions. Answer with one JSON "
+            f"object that fits this JSON Schema, and nothing else:\n\n```json\n{json.dumps(read_json(schema_file), indent=2)}\n```\n")
 
 
 def call(worker, root, prompt, schema_file, access, folder):

@@ -4,11 +4,12 @@
 Verdicts: pass, fail (retryable), stopped (a person has to decide), error (no verdict possible).
 """
 import os
+import posixpath
 import time
 
-from . import spec as specs
+from . import against_repo, approval, contract, progress
 from .common import (FactoryError, changed_files, commit_paths, default_branch, git, guardrails, head,
-                     one_line, read_json, read_text, run_guardrails, run_process, tree_state,
+                     one_line, run_guardrails, run_process, tree_state,
                      utc_now, validate, write_json, write_text)
 from .workers import WorkerError, build_prompt, call
 from .workflow import kind, pick_worker
@@ -29,7 +30,7 @@ def execute(run, step, chunk=None, attempt=1, base=None, feedback=""):
     base = base or head(run.root)
     folder = run.new_step_folder(step["id"], chunk, attempt)
     write_json(os.path.join(folder, "input.json"), {
-        "version": 1, "ticket": run.spec["ticket"], "doc": run.spec["doc"], "step": step["id"],
+        "version": 1, "ticket": run.spec["id"], "doc": run.spec["doc"], "step": step["id"],
         "chunk": chunk, "attempt": attempt, "base": base, "feedback": feedback})
     started, clock = utc_now(), time.monotonic()
     what = kind(step)
@@ -39,7 +40,7 @@ def execute(run, step, chunk=None, attempt=1, base=None, feedback=""):
     except FactoryError as exc:
         outcome = Outcome("error", str(exc))
     result = {
-        "version": 1, "ticket": run.spec["ticket"], "step": step["id"], "kind": what,
+        "version": 1, "ticket": run.spec["id"], "step": step["id"], "kind": what,
         "chunk": chunk, "attempt": attempt, "verdict": outcome.verdict, "reason": outcome.reason,
         "base": base, "startedAt": started, "seconds": round(time.monotonic() - clock, 1),
         "worker": outcome.worker, "usage": outcome.usage, "costUsd": outcome.cost,
@@ -74,20 +75,42 @@ def derive_verdict(rule, answer):
     return "pass", ""
 
 
+def _progress_text(run, chunk):
+    """What the finished chunks did and, for a builder, which checks its chunk has to pass."""
+    lines = ["# Finished chunks"]
+    for number, commit in sorted(run.finished.items()):
+        shown = git(run.root, "show", "--no-color", "--no-show-signature", "--no-ext-diff", "--stat=200",
+                    "--format=%B", commit).stdout.strip()
+        lines += [f"## Chunk {number}, commit {commit[:10]}", shown, ""]
+    if not run.finished:
+        lines.append("None")
+    if chunk:
+        later = against_repo.not_due(run.spec, chunk)
+        lines += [f"# Checks that chunk {chunk} has to pass"] + \
+            [f"- {c['id']}: `{c['run']}`" for c in against_repo.all_checks(run.root, run.spec)
+             if c["id"] not in later]
+    return "\n".join(lines) + "\n"
+
+
 def _prompt(run, step, chunk, attempt, base, feedback, folder):
-    worker = pick_worker(run.config, step["role"], run.spec, run.overrides)
+    worker = pick_worker(run.config, step["role"], run.overrides)
     used = {k: worker[k] for k in ("name", "adapter", "model", "effort") if k in worker}
     limit = run.config.get("maxCostUsdPerRun")
     if limit and run.cost() >= limit:
         return Outcome("stopped", f"cost limit reached: ${run.cost():.2f} of ${limit}", worker=used)
-    values = {"ticket": run.spec["ticket"], "doc": run.spec["doc"], "chunk": chunk or "",
+    values = {"ticket": run.spec["id"], "doc": run.spec["doc"], "chunk": chunk or "",
               "attempt": attempt, "base": base, "head": head(run.root), "range": run.review_range(),
-              "feedback": feedback, "diff": ""}
-    if any("{diff}" in text for text in step.get("brief", {}).values()):
+              "feedback": feedback, "diff": "", "progress": ""}
+    wanted = "".join(step.get("brief", {}).values())
+    if "{diff}" in wanted:
         # The runner supplies the change, so that a worker needs no shell to see all of it.
         path = os.path.join(folder, "change.diff")
         write_text(path, git(run.root, "diff", "--no-color", "--no-ext-diff", values["range"]).stdout)
         values["diff"] = run.rel(path)
+    if "{progress}" in wanted:
+        path = os.path.join(folder, "progress.md")
+        write_text(path, _progress_text(run, chunk))
+        values["progress"] = run.rel(path)
     brief = {key: text.format(**values) for key, text in step.get("brief", {}).items()}
     prompt = build_prompt(step["prompt"], brief, step["output"])
     before = tree_state(run.root) if step["access"] == "read" else None
@@ -106,7 +129,7 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
 # --- shell steps ---------------------------------------------------------------------------
 
 def _shell(run, step, chunk, attempt, base, feedback, folder):
-    env = dict(os.environ, FACTORY_TICKET=run.spec["ticket"], FACTORY_DOC=run.spec["doc"],
+    env = dict(os.environ, FACTORY_TICKET=run.spec["id"], FACTORY_DOC=run.spec["doc"],
                FACTORY_CHUNK=str(chunk or ""), FACTORY_BASE=base)
     shell = guardrails.select_shell()
     argv = [shell, "-c", step["run"]] if shell != "platform" else \
@@ -130,89 +153,140 @@ def _uses(run, step, chunk, attempt, base, feedback, folder):
 
 
 def _preflight(run, chunk, attempt, base, folder):
-    """Settles what the build starts from: the branch, a clean tree and a usable guardrail config."""
-    root, ticket, doc = run.root, run.spec["ticket"], run.spec["doc"]
+    """Settles that the build starts from an approved, unchanged spec and a repo that fits it."""
+    root, spec, config = run.root, run.spec, run.config
     current = git(root, "branch", "--show-current").stdout.strip()
     if current == default_branch(root) and not run.allow_default_branch:
         return Outcome("error", f"on {current}: add --branch <name> to build on a branch, or "
                                 f"--allow-default-branch")
-    dirty = sorted(changed_files(root))
+    run.approval = approval.verify(root, spec)
+    run.finished = progress.read(root, spec, config)
+    problem = _settle_tree(run)
+    if problem:
+        return problem
+
+    problems, results = against_repo.compare(root, spec, config, run.finished, "HEAD"), {}
+    lost = bool(against_repo.files(root, spec, run.finished, "HEAD"))
+    if not problems and not run.finished and not run.resume:
+        results, problems = against_repo.baseline(root, spec, log=run.log)
+        lost = bool(problems)
+    if problems:
+        text = f"the repo no longer fits {spec['doc']} as it was approved:\n" + \
+            "\n".join(f"  - {p}" for p in problems)
+        if lost and not run.finished:
+            text += "\nIf chunks are in fact on this branch and only the progress lines of their " \
+                    "commits were lost, record each of those chunks as done:\n" + \
+                    "\n".join(f"  {progress.record_command(spec, c['number'])}" for c in spec["chunks"])
+        return Outcome("error", f"{text}\nOtherwise: {progress.advice(root, spec, config)}")
+    return Outcome("pass", "", {"finished": {str(n): c for n, c in run.finished.items()},
+                                "baseline": results})
+
+
+def _settle_tree(run):
+    """Commits the design output when it is all there is. Returns an Outcome when the build cannot
+    start from this tree."""
+    root, spec, dirty = run.root, run.spec, sorted(changed_files(run.root))
     if run.resume:
-        if doc in dirty:
-            return Outcome("error", f"{doc} has uncommitted changes: commit or restore it first")
         if not dirty:
             return Outcome("error", "--resume checks uncommitted work, but the tree is clean: "
                                     "run without --resume")
+        if len(run.finished) == len(spec["chunks"]):
+            return Outcome("error", "--resume checks work on the next chunk, but every chunk is "
+                                    "finished: commit the changes and run without --resume")
     elif dirty:
-        design = {doc, f"{run.config['specDir']}/token-ledger/{ticket}.csv"}
-        assets = f"{os.path.dirname(doc)}/{ticket.lower()}-assets/"
-        fresh = not any(c["done"] for c in run.spec["chunks"])
-        if fresh and all(p in design or p.startswith(assets) for p in dirty):
-            commit_paths(root, dirty, f"{ticket} Add design doc")
-        else:
+        if run.finished or not all(progress.is_design_output(p, spec["id"], run.config) for p in dirty):
             return Outcome("error", "uncommitted changes:\n" + "\n".join(f"  - {p}" for p in dirty) +
                            "\nCommit or remove them, or add --resume if they are work on the next "
                            "chunk", {"dirtyFiles": dirty})
-    found = run_guardrails(root, run.rel(os.path.join(folder, "report.json")), "--preflight",
-                           "--doc", doc)
-    if found["result"] != "pass":
-        return Outcome("error", found["error"], found)
-    allowed = [f"chunk {e['chunk']}: {e['path']}" for e in found["authorizedProtected"]]
-    return Outcome("pass", "the spec allows changes to protected files: " + ", ".join(allowed)
-                   if allowed else "", found)
+        commit_paths(root, dirty, f"{spec['id']} Add design doc")
+        dirty = []
+    for path in (spec["doc"], contract.approval_path(spec["doc"])):
+        # Not in HEAD and not dirty either: git ignores it.
+        if path in dirty or git(root, "cat-file", "-e", f"HEAD:{path}", check=False).returncode:
+            return Outcome("error", f"{path} is not the same as in HEAD: commit or restore it first")
+    return None
+
+
+def write_scope(run, path, chunk=None):
+    """The file that tells run-guardrails.py what the chunk may change and which checks are due;
+    without a chunk: every check. Returns the path, relative to the repo root."""
+    spec, specs = run.spec, posixpath.normpath(run.config["specDir"])
+    later = against_repo.not_due(spec, chunk) if chunk else set()
+    own = [{"id": c["name"], "run": c["run"], "timeoutSec": c["timeoutSec"]} for c in spec["checks"]
+           if c["name"] not in later]
+    known = set(git(run.root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD").stdout.split("\0"))
+    approved = sorted(p for p in known if p.startswith(specs + "/") and p.endswith(".md")
+                      and contract.approval_path(p) in known)
+    write_json(os.path.join(run.root, path), {
+        "version": 1, "doc": spec["doc"], "chunk": chunk,
+        "files": [{"op": f["op"], "path": f["path"]} for c in spec["chunks"] if c["number"] == chunk
+                  for f in c["files"]],
+        "locked": [f"{specs}/**/*.approval.json"] + approved,
+        "skipChecks": sorted(later - {c["name"] for c in spec["checks"]}),
+        "extraChecks": own})
+    return path
+
+
+def _reasons(found):
+    return ", ".join(f"{f['kind']} {f.get('path') or f.get('id') or ''}".strip() +
+                     (f" (mentions {f['name']})" if f["kind"] == "impact" else "")
+                     for f in found["failures"])
+
+
+def _add_leftovers(run, report, found, chunk=None):
+    """Mentions of removed names are failures like the script's own, in the same report."""
+    left = against_repo.leftovers(run.root, run.spec, run.config, chunk)
+    if left:
+        found["failures"] += left
+        found["result"] = "fail"
+        write_json(os.path.join(run.root, report), found)
 
 
 def _guardrails(run, chunk, attempt, base, folder):
-    doc = run.spec["doc"]
-    path = run.rel(os.path.join(folder, "report.json"))
-    args = ("--doc", doc, "--chunk", str(chunk), "--base", base, "--attempt", str(attempt))
+    doc, path = run.spec["doc"], run.rel(os.path.join(folder, "report.json"))
+    scope = write_scope(run, run.rel(os.path.join(folder, "scope.json")), chunk)
+    args = ("--scope", scope, "--base", base, "--attempt", str(attempt))
     found = run_guardrails(run.root, path, *args)
     if any(f["kind"] == "doc-edited" for f in found.get("failures", [])):
-        # Only the runner edits the spec: drop the worker's edit and judge the rest.
+        # Nobody edits the spec: drop the worker's edit and judge the rest.
         git(run.root, "checkout", "-q", "HEAD", "--", doc)
         found = run_guardrails(run.root, path, *args)
     if found["result"] == "error":
         return Outcome("error", found["error"], found)
-    reasons = [f"{f['kind']} {f.get('path') or f.get('id') or ''}".strip()
-               for f in found["failures"]]
     if any(f["kind"] == "unexpected-commit" for f in found["failures"]):
         return Outcome("stopped", "something was committed during the chunk", found)
-    return Outcome(found["result"], ", ".join(reasons), found)
+    if found["result"] == "pass":
+        _add_leftovers(run, path, found, chunk)
+    return Outcome(found["result"], _reasons(found), found)
 
 
 def _checks(run, chunk, attempt, base, folder):
-    found = run_guardrails(run.root, run.rel(os.path.join(folder, "report.json")), "--all")
+    path = run.rel(os.path.join(folder, "report.json"))
+    scope = write_scope(run, run.rel(os.path.join(folder, "scope.json")))
+    found = run_guardrails(run.root, path, "--all", "--scope", scope)
     if found["result"] == "error":
         return Outcome("error", found["error"], found)
-    return Outcome(found["result"], ", ".join(f"{f['kind']} {f.get('id') or f.get('path')}"
-                                              for f in found["failures"]), found)
+    _add_leftovers(run, path, found)
+    return Outcome(found["result"], _reasons(found), found)
 
 
 def _commit(run, chunk, attempt, base, folder):
-    """The chunk, its tick and its As-built lines are one commit, so the commit is the progress."""
-    root, doc = run.root, run.spec["doc"]
-    files = sorted(changed_files(root))
+    """The commit's message says which chunk of which text it finished, so the commit is the progress."""
+    root, files = run.root, sorted(changed_files(run.root))
     if not files:
         return Outcome("stopped", "the worker reported success but changed no file")
-    title = next(c["title"] for c in run.spec["chunks"] if c["number"] == chunk)
-    path = os.path.join(root, doc)
-    text = specs.tick(read_text(path), chunk, f"{attempt} resumed" if run.resumed_chunk == chunk
-                      else str(attempt))
     answers = [r for r in run.results if r["chunk"] == chunk and r["kind"] == "prompt" and r["output"]]
-    notes = []
-    for answer in answers:
-        notes += [f"- Chunk {chunk}: {one_line(d)}" for d in answer["output"].get("deviations", [])]
-        notes += [f"- Chunk {chunk}, spec gap: {one_line(g)}" for g in answer["output"].get("docGaps", [])]
-    write_text(path, specs.add_lines(text, "## As-built", list(dict.fromkeys(notes))))
     workers = sorted({f"{r['worker']['name']} ({r['worker'].get('model', 'unknown')})" for r in answers})
-    message = f"{run.spec['ticket']} {title}\n\nFactory-Run: {run.run_id}\n" + \
-        "".join(f"Factory-Worker: {w}\n" for w in workers)
+    message = progress.message(
+        run.spec, chunk, run.run_id, workers,
+        [d for r in answers for d in r["output"].get("deviations", [])],
+        [g for r in answers for g in r["output"].get("docGaps", [])])
     try:
-        sha = commit_paths(root, files + [doc], message)
+        sha = commit_paths(root, files, message)
     except FactoryError:
         git(root, "reset", "-q")
-        git(root, "checkout", "-q", "HEAD", "--", doc)
         raise
+    run.finished[chunk] = sha
     return Outcome("pass", sha[:10], {"commit": sha, "files": files})
 
 

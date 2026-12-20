@@ -37,6 +37,7 @@ class Run:
         self.overrides = overrides or {}
         self.allow_default_branch, self.resume = allow_default_branch, resume
         self.log = log
+        self.finished, self.approval = {}, None     # {chunk: commit}; both set by preflight
         self.results, self.resumed_chunk, self.ledgered = [], None, False
         self.report, self.warning = "", ""     # set by report.write
         self.check_steps = [s["id"] for s in flow["steps"] if s.get("uses") == "checks"]
@@ -44,7 +45,7 @@ class Run:
         write_text(os.path.join(runs, ".gitignore"), "*\n")
         self.lock = os.path.join(runs, "lock")
         self.run_id = stamp()
-        self.folder = os.path.join(runs, spec["ticket"], self.run_id)
+        self.folder = os.path.join(runs, spec["id"], self.run_id)
         self.start = head(root)
         self.last_folder = None
         self.started = utc_now()
@@ -73,7 +74,7 @@ class Run:
 
     def save(self, status, message=""):
         write_json(os.path.join(self.folder, "run.json"), {
-            "version": 1, "runId": self.run_id, "ticket": self.spec["ticket"],
+            "version": 1, "runId": self.run_id, "ticket": self.spec["id"],
             "doc": self.spec["doc"], "workflow": self.flow["name"], "status": status,
             "message": message, "startedAt": self.started, "updatedAt": utc_now(),
             "costUsd": round(self.cost(), 4), "ledgered": self.ledgered})
@@ -142,9 +143,9 @@ def _walk(run):
                 _step(run, step)
                 continue
             for chunk in run.spec["chunks"]:
-                if not chunk["done"]:
+                if chunk["number"] not in run.finished:
                     _chunk(run, step, chunk["number"], resumed)
-                    chunk["done"], resumed = True, False
+                    resumed = False
     except Halt as exc:
         return exc.status, str(exc)
     except FactoryError as exc:

@@ -1,12 +1,12 @@
 """The build's output: one build report per run in the Open Knowledge Format (Markdown with
-frontmatter), the `Build review:` line that /wf-close reads, and the token ledger rows."""
+frontmatter), and the token ledger rows."""
 import glob
 import json
 import os
+import re
 
-from . import spec as specs
-from .common import (FactoryError, commit_paths, git, head, load_script, one_line, read_json, utc_now,
-                     write_json, write_text)
+from .common import (FactoryError, commit_paths, git, guardrails, head, load_script, one_line, read_json,
+                     utc_now, write_json, write_text)
 
 
 def _unledgered_runs(run):
@@ -28,7 +28,7 @@ def _results(folders):
 
 def _ledger_path(run):
     ledger = load_script("record-token-usage.py")
-    return ledger._ledger_file(f"{run.config['specDir']}/token-ledger", run.spec["ticket"])
+    return ledger._ledger_file(f"{run.config['specDir']}/token-ledger", run.spec["id"])
 
 
 def _ledger(run, results):
@@ -42,7 +42,7 @@ def _ledger(run, results):
     if not groups:
         return None
     ledger = load_script("record-token-usage.py")
-    user, ticket = ledger._current_user(), run.spec["ticket"]
+    user, ticket = ledger._current_user(), run.spec["id"]
     total = sum(sum(r["usage"].values()) for rs in groups.values() for r in rs)
     calls = sum(len(rs) for rs in groups.values())
     start = (utc_now(), ticket, "wf-build", user)
@@ -65,42 +65,107 @@ def _finding(f):
             f"Suggestion: {one_line(f['suggestion'])}")
 
 
-def _render(run, status, message, results, text, path):
-    """(the report, the review line for the spec). `text` is the spec as committed."""
+def _cell(text):
+    return one_line(text).replace("|", "\\|")
+
+
+def _chunk_states(run):
+    """{chunk: how it was built}: attempts in this run, or the commit of an earlier one."""
+    tries = {r["chunk"]: r["attempt"] for r in run.results
+             if r["verdict"] == "pass" and r["chunk"] in run.finished and
+             isinstance(r["output"], dict) and r["output"].get("commit") == run.finished[r["chunk"]]}
+    return {c["number"]: "not finished" if c["number"] not in run.finished else
+            f"commit {run.finished[c['number']][:10]}, earlier run" if c["number"] not in tries else
+            f"{tries[c['number']]}{' resumed' if run.resumed_chunk == c['number'] else ''}"
+            for c in run.spec["chunks"]}
+
+
+def _criteria(run):
+    """A table row per criterion. What holds now comes from this run's verify and nowhere else."""
+    now = {}
+    for r in run.results:
+        if r["step"] in run.check_steps:
+            now = {c["id"]: "pass" if c["exit"] == 0 else "timed out" if c["exit"] is None else "fail"
+                   for c in r["output"]["checksRun"]} if r["verdict"] in ("pass", "fail") else {}
+    open_keys = {key for chunk in run.spec["chunks"] if chunk["number"] not in run.finished
+                 for key in chunk["covers"]}
+    rows = []
+    for c in run.spec["criteria"]:
+        result = "not built" if c["id"] in open_keys else "to be checked by a person" \
+            if c["kind"] == "manual" else now.get(c["check"], "not verified")
+        before = run.approval["baseline"].get(c["check"], "unknown") if c["check"] else ""
+        rows.append(f"| {c['id']} | {c['kind']} | {c['check'] or ''} | {before} | {result} | "
+                    f"{_cell(c['text'])} |")
+    return rows
+
+
+def _notes(run):
+    """Deviations and spec gaps: of finished chunks from their commits, else from the answers."""
+    by_commit, lines = {}, []
+    for number, commit in sorted(run.finished.items()):     # a squash holds several chunks
+        by_commit.setdefault(commit, []).append(number)
+    for commit, numbers in by_commit.items():
+        text = git(run.root, "show", "-s", "--no-show-signature", "--format=%B", commit).stdout
+        lines += [f"- Chunk {', '.join(map(str, numbers))}: {note}"
+                  for note in re.findall(r"^\s*- ((?:Deviation|Spec gap): .*)$", text, re.MULTILINE)]
+    for r in run.results:
+        if r["kind"] == "prompt" and r["chunk"] and r["chunk"] not in run.finished and r["output"]:
+            for label, key in (("Deviation", "deviations"), ("Spec gap", "docGaps")):
+                lines += [f"- Chunk {r['chunk']}: {label}: {one_line(n)}" for n in r["output"].get(key, [])]
+    return list(dict.fromkeys(lines))
+
+
+def _not_changed(run):
+    """The literal `change` paths that a finished chunk's commit does not touch."""
+    lines = []
+    for chunk in run.spec["chunks"]:
+        commit = run.finished.get(chunk["number"])
+        if commit:
+            touched = git(run.root, "log", "-1", "-m", "--first-parent", "--no-show-signature", "-z",
+                          "--format=", "--name-only", "--no-renames", commit).stdout.split("\0")
+            lines += [f"- Chunk {chunk['number']}: `{f['path']}`" for f in chunk["files"]
+                      if f["op"] == "change" and guardrails._is_literal(f["path"])
+                      and f["path"] not in touched]
+    return lines
+
+
+def _render(run, status, message, results):
     spec, tip = run.spec, head(run.root)
     prompts = [r for r in results if r["kind"] == "prompt"]
     reviews = [r for r in run.results if r["kind"] == "prompt" and r["chunk"] is None
                and isinstance(r["output"], dict) and "findings" in r["output"]]
     findings = [f for r in reviews for f in r["output"]["findings"]]
-    serious = sum(f["severity"] in ("blocker", "major") for f in findings)
     failed = [r for r in run.results if r["chunk"] is None and r["verdict"] == "error"]
-    if failed or not reviews:
-        review, line = "none", "NOT REVIEWED" + (f" ({one_line(failed[0]['reason'])[:120]})" if failed else "")
-    elif serious:
-        review, line = "violations", f"VIOLATIONS: {serious} blocker/major"
-    else:
-        review, line = "clean", "CLEAN"
+    review = "none" if failed or not reviews else \
+        "violations" if any(f["severity"] in ("blocker", "major") for f in findings) else "clean"
     verdicts = {r["verdict"] for r in run.results if r["step"] in run.check_steps}
     checks = "fail" if "fail" in verdicts else "pass" if "pass" in verdicts else "not-run"
-    tries = specs.attempts(text)
-    commits = run.review_range()
     costs = [r["costUsd"] for r in prompts if r["costUsd"] is not None]
 
     body = ["---", "type: Build Report", f"title: {json.dumps(spec['title'] + ': build', ensure_ascii=False)}",
-            f"ticket: {spec['ticket']}", f"spec: {spec['doc']}", f"result: {status}", f"review: {review}",
-            f"checks: {checks}", f"base: \"{commits.split('..')[0]}\"",
+            f"id: {spec['id']}", f"version: {spec['version']}", f"sha256: \"{spec['sha256']}\"",
+            f"result: {status}", f"review: {review}",
+            f"checks: {checks}", f"base: \"{run.review_range().split('..')[0]}\"",
             f"head: \"{tip}\"", f"run: {run.run_id}", f"cost_usd: {sum(costs):.2f}",
             f"generated: {{ by: \"process:factory\", at: \"{utc_now()}\" }}",
-            "---", "", f"# Build of {spec['ticket']}: {spec['title']}", ""]
+            "---", "", f"# Build of {spec['id']} version {spec['version']}: {spec['title']}", "",
+            f"Spec: `{spec['doc']}`", ""]
     if message:
         body += ["## Why it stopped", ""] + [f"> {line}".rstrip() for line in message.splitlines()] + [""]
+    states = _chunk_states(run)
     body += ["## Chunks", "",
              "| Chunk | Title | Attempts |", "|-------|-------|----------|"]
-    body += [f"| {c['number']} | {c['title'].replace('|', chr(92) + '|')} | {tries.get(c['number'], 'not finished')} |"
-             for c in spec["chunks"]]
+    body += [f"| {c['number']} | {_cell(c['title'])} | {states[c['number']]} |" for c in spec["chunks"]]
+    body += ["", "## Acceptance criteria", "",
+             "| Criterion | Kind | Check | Before the build | Now | Behaviour |",
+             "|-----------|------|-------|------------------|-----|-----------|"] + _criteria(run)
+    for heading, lines in (("Deviations and spec gaps", _notes(run)),
+                           ("Listed under change, but not changed", _not_changed(run))):
+        if lines:
+            body += ["", f"## {heading}", ""] + lines
     body += ["", "## Review", ""]
     if review == "none":
-        body.append(f"{line}.")
+        body.append("NOT REVIEWED" + (f" ({one_line(failed[0]['reason'])[:120]})" if failed else "") + ".")
     elif not findings:
         body.append("No findings.")
     else:
@@ -114,11 +179,7 @@ def _render(run, status, message, results, text, path):
     body += [f"| {r['step']} | {r['chunk'] or ''} | {r['worker']['name']} | {r['worker'].get('model', '')} "
              f"| {r['verdict']} | {r['seconds']} | {'' if r['costUsd'] is None else format(r['costUsd'], '.2f')} |"
              for r in prompts]
-    summary = (f"- Build review: {line} after 1 pass(es) on {commits}; "
-               f"checks {'green' if checks == 'pass' else 'not run'}; guardrails: "
-               f"{'PASS' if checks == 'pass' else 'not run'}; attempts: "
-               + ", ".join(f"{n}={a}" for n, a in sorted(tries.items())) + f"; report: `{path}`")
-    return "\n".join(body) + "\n", summary
+    return "\n".join(body) + "\n"
 
 
 def _content(path):
@@ -142,25 +203,19 @@ def write(run, status, message):
     A report that cannot be committed goes to the run's folder, and every other file gets its old
     content back, so that nothing here looks like work on a chunk. That never changes how the run
     ended; it only sets run.warning."""
-    root, doc, ticket = run.root, run.spec["doc"], run.spec["ticket"]
-    path = f"{run.config['reportDir']}/{ticket.lower()}-{run.run_id}.md"
+    root, spec_id = run.root, run.spec["id"]
+    path = f"{run.config['reportDir']}/{spec_id.lower()}-v{run.spec['version']}-{run.run_id}.md"
     tip, text, before = head(root), "", {}
     try:
-        for name in (path, doc, _ledger_path(run)):
+        for name in (path, _ledger_path(run)):
             before[name] = _content(os.path.join(root, name))
         folders = _unledgered_runs(run)
         results = _results(folders)
-        # As committed: a worker may have left an edit of the spec in the tree.
-        spec_text = git(root, "show", f"HEAD:{doc}").stdout
-        text, line = _render(run, status, message, results, spec_text, path)
+        text = _render(run, status, message, results)
         write_text(os.path.join(root, path), text)
-        paths = [path]
-        if status == "passed":
-            write_text(os.path.join(root, doc), specs.set_review_line(spec_text, line))
-            paths.append(doc)
         ledger = _ledger(run, results)
-        commit_paths(root, paths + ([ledger] if ledger else []),
-                     f"{ticket} Record build result\n\nFactory-Run: {run.run_id}\n")
+        commit_paths(root, [path] + ([ledger] if ledger else []),
+                     f"{spec_id} Record build result\n\nFactory-Run: {run.run_id}\n")
     except (FactoryError, OSError, KeyboardInterrupt) as exc:
         if head(root) == tip:   # else Ctrl-C came just after the commit
             git(root, "reset", "-q", check=False)

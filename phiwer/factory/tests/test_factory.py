@@ -20,38 +20,52 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, PLUGIN)
 
-from factory import cli, evals, spec as specs, steps, workers, workflow  # noqa: E402
+from factory import cli, contract, evals, steps, workers, workflow  # noqa: E402
 from factory.common import FactoryError, git, read_json, schema_errors  # noqa: E402
 from factory.engine import decide  # noqa: E402
 from factory.steps import derive_verdict  # noqa: E402
 
-DOC = "docs/specs/demo/demo-1-thing.md"
+DOC = "docs/specs/demo/demo-1-thing.v1.md"
+APPROVAL = "docs/specs/demo/demo-1-thing.v1.approval.json"
 SPEC = """---
-title: "A thing: small"   # quoted
-ticket: DEMO-1
-status: approved        # draft | approved
-tier: medium
+type: Spec
+spec_format: 1
+id: DEMO-1
+version: 1
 ---
 
-# A thing
+# A thing: small
 
-## Implementation
+## Problem
+No files.
 
-| Chunk | File | Change | Why |
-|-------|------|--------|-----|
-| 1 | `a.txt` | Add | Need |
-| 2 | `b.txt` | Add | Need |
+## Plan
+Two files.
 
-### Chunk progress
-Ticked per chunk.
-- [ ] Chunk 1: Add a
-- [ ] Chunk 2: Add b
+## Assumptions
+None
 
-## Verification
-- Files exist
+## Decisions
+None
 
-## As-built
-Filled in later.
+## Impact
+None
+
+## Out of scope
+More files.
+
+## Acceptance criteria
+- AC1 [unchanged: no-bad]: No file shall say it.
+
+## Chunks
+
+### Chunk 1: Add a
+- covers: AC1
+- create `a.txt`: need
+
+### Chunk 2: Add b
+- covers: None
+- create `b.txt`: need
 """
 GUARDRAILS = {"version": 1, "maxAttempts": 2, "protectedPaths": ["CLAUDE.md"],
               "checks": [{"id": "no-bad", "run": "! grep -rq BAD --include=*.txt ."}]}
@@ -155,8 +169,10 @@ class RepoCase(unittest.TestCase):
         self.write(".factory/config.json", json.dumps(
             {"version": 1, "workers": {"fake": fake}, "roles": {"builder": "fake", "reviewer": "fake"}}))
         self.write(".claude/guardrails.json", json.dumps(GUARDRAILS))
-        self.write(DOC, SPEC)
         self.commit("start")
+        git(self.root, "config", "user.name", "t")      # approve records it
+        self.approved(SPEC)
+        self.commit("spec")
 
     def write(self, path, text):
         full = os.path.join(self.root, path)
@@ -167,6 +183,13 @@ class RepoCase(unittest.TestCase):
     def read(self, path):
         with open(os.path.join(self.root, path), encoding="utf-8") as handle:
             return handle.read()
+
+    def approved(self, text):
+        """The spec with this text, approved and not committed."""
+        self.write(DOC, text)
+        if os.path.exists(APPROVAL):
+            os.remove(APPROVAL)
+        self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
 
     def commit(self, message):
         git(self.root, "add", "-A")
@@ -196,39 +219,51 @@ class RepoCase(unittest.TestCase):
         texts = [self.read(name) for name in names]
         self.assertEqual([t.split("\nresult: ")[1].split("\n")[0] for t in texts], list(results))
         for name, text in zip(names, texts):
-            self.assertIn("\nrun: " + name[len("docs/builds/demo-1-"):-len(".md")] + "\n", text)
+            self.assertIn("\nrun: " + name[len("docs/builds/demo-1-v1-"):-len(".md")] + "\n", text)
         return texts
 
     def build(self, *calls, args=("--branch", "work")):
         return self.factory("build", "DEMO-1", *args, calls=calls)
 
 
-class SpecTest(RepoCase):
-    def test_build_input(self):
-        self.assertEqual(self.factory("check", "DEMO-1", "--json"), 0)
+class CheckTest(RepoCase):
+    def test_json(self):
+        self.assertEqual(self.factory("check", "DEMO-1", "--json", "--worker", "builder=fake"), 0)
         data = json.loads(self.output)
-        self.assertEqual(data["title"], "A thing: small")
-        self.assertEqual(data["chunks"][1], {"number": 2, "title": "Add b", "files": ["b.txt"], "done": False})
+        self.assertEqual((data["title"], data["doc"]), ("A thing: small", DOC))
+        self.assertEqual(data["chunks"][1]["files"], [{"op": "create", "path": "b.txt", "text": "need"}])
 
-    def test_bad_input_is_refused(self):
-        for old, new, message in (
-                ("status: approved", "status: draft", "status: must be one of approved"),
-                ("ticket: DEMO-1\n", "", "ticket"),
-                ("- [ ] Chunk 2: Add b\n", "", "Chunk progress lists"),
-                ("Chunk 2: Add b", "Chunk 2", "title: must not be empty"),
-                ("| `b.txt` |", "| b |", "without a backticked path")):
-            self.write(DOC, SPEC.replace(old, new))
-            self.assertEqual(self.factory("check", "DEMO-1"), 2, old)
-            self.assertIn(message, self.output)
+    def test_summary(self):
+        self.assertEqual(self.factory("check", "DEMO-1"), 0)
+        self.assertIn("Approval: approved by t at ", self.output)
+        self.assertIn("chunk 2 (to do): Add b\n    implement: LLM, builder = fake", self.output)
+        os.remove(APPROVAL)
+        self.assertEqual(self.factory("check", "DEMO-1"), 0)
+        self.assertIn("Approval: DEMO-1 version 1 is not approved", self.output)
 
-    def test_edits(self):
-        text = specs.tick(SPEC, 1, "2")
-        self.assertIn("- [x] Chunk 1: Add a (attempts: 2)\n", text)
-        self.assertIn("(attempts: 1)\n\n## Verification", specs.tick(SPEC, 2, "1"))
-        text = specs.set_review_line(specs.set_review_line(text, "- Build review: X"), "- Build review: Y")
-        self.assertNotIn("review: X", text)
-        self.assertIn("- [ ] Chunk 2: Add b\n- Build review: Y\n\n## Verification", text)
-        self.assertTrue(specs.add_lines(text, "## As-built", ["- n"]).endswith("Filled in later.\n- n\n"))
+    def test_problems(self):
+        self.write(DOC, SPEC.replace("covers: None", "covers: AC7").replace("- create `a.txt`: need", "a.txt"))
+        self.assertEqual(self.factory("check", "DEMO-1", "--json"), 2)
+        self.assertIn(f"{DOC}:35: ", self.output)
+        self.assertNotIn("{", self.output)
+        self.write(DOC, SPEC)
+        self.write("a.txt", "x")
+        self.assertEqual(self.factory("check", "DEMO-1"), 2)
+        self.assertIn("create `a.txt`, but it already exists", self.output)
+
+    def test_old_format(self):
+        self.write("docs/specs/demo/demo-3-old.md", "---\nticket: DEMO-3\nstatus: approved\n---\n")
+        for command in ("check", "approve", "build"):
+            self.assertEqual(self.factory(command, "DEMO-3"), 2)
+            self.assertIn("old format", self.output)
+
+    def test_run_checks(self):
+        self.write(DOC, SPEC.replace("## Acceptance", "## Checks\n- own: `true`\n\n## Acceptance").replace(
+            "\n## Chunks", "- AC2 [new: own]: It is there.\n\n## Chunks").replace("None\n- create `b", "AC2\n- create `b"))
+        self.assertEqual(self.factory("check", "DEMO-1"), 0, self.output)
+        self.assertEqual(self.factory("check", "DEMO-1", "--run-checks"), 2)
+        self.assertIn("  own  true\n", self.output)
+        self.assertIn("check own passes already", self.output)
 
 
 class BuildTest(RepoCase):
@@ -238,25 +273,23 @@ class BuildTest(RepoCase):
         self.assertEqual(self.build(first, done(b="2"), review("minor")), 0, self.output)
         self.assertEqual(self.subjects(), ["DEMO-1 Add a", "DEMO-1 Add b", "DEMO-1 Record build result"])
         self.assertEqual(self.status(), "")
-        doc = self.read(DOC)
-        self.assertIn("- [x] Chunk 2: Add b (attempts: 1)", doc)
-        self.assertIn("- Build review: CLEAN after 1 pass(es) on ", doc)
-        self.assertIn("- Chunk 1: Named it differently", doc)
+        self.assertEqual(self.read(DOC), SPEC)
         report, = self.reports("passed")
-        self.assertIn("; report: `docs/builds/demo-1-2", doc)
+        self.assertIn("| 2 | Add b | 1 |", report)
+        self.assertIn("\nreview: clean\nchecks: pass\n", report)
+        self.assertIn("- Chunk 1: Deviation: Named it differently", report)
         self.assertTrue(report.startswith("---\ntype: Build Report\n"))
         self.assertIn("**minor** `a.txt:1`", report)
         files = git(self.root, "show", "--name-only", "--format=", "HEAD~2").stdout.split()
-        self.assertEqual(sorted(files), sorted(["a.txt", DOC]))
+        self.assertEqual(sorted(files), ["a.txt"])
         self.assertTrue(self.prompts[0].count("Chunk: 1") == 1 and "Guardrails:" not in
                         self.prompts[0].split("# Your brief")[1].split("# Your answer")[0])
-        self.assertNotIn("model: opus", self.prompts[0])
         line = next(l for l in self.prompts[2].splitlines() if l.startswith("Diff: .factory"))
         self.assertIn("+++ b/b.txt", self.read(line.split()[1]))
 
     def test_a_failed_check_is_retried_with_its_report(self):
         self.assertEqual(self.build(done(a="BAD"), done(a="ok"), done(b="2"), review()), 0, self.output)
-        self.assertIn("(attempts: 2)", self.read(DOC))
+        self.assertIn("| 1 | Add a | 2 |", self.reports("passed")[0])
         line = next(l for l in self.prompts[1].splitlines() if l.startswith("Guardrails: .factory"))
         self.assertEqual(read_json(line.split(": ")[1])["failures"][0]["id"], "no-bad")
 
@@ -270,7 +303,7 @@ class BuildTest(RepoCase):
         self.assertIn("uncommitted changes", self.output)
         self.write("a.txt", "fixed by hand")
         self.assertEqual(self.build(done(b="2"), review(), args=("--branch", "work", "--resume")), 0, self.output)
-        self.assertIn("Chunk 1: Add a (attempts: 1 resumed)", self.read(DOC))
+        self.assertIn("| 1 | Add a | 1 resumed |", self.reports("parked", "passed")[1])
 
     def test_resume_with_failing_work_goes_to_a_worker(self):
         git(self.root, "switch", "-q", "-c", "work")
@@ -303,11 +336,36 @@ class BuildTest(RepoCase):
         edit = done(a="1")
         edit["files"][DOC] = SPEC.replace("`b.txt`", "`**`")
         self.assertEqual(self.build(edit, done(b="2"), review()), 0, self.output)
-        self.assertNotIn("`**`", self.read(DOC))
+        self.assertEqual(self.read(DOC), SPEC)
+
+    def test_approved_specs_are_locked(self):
+        other = DOC.replace("demo-1-thing", "demo-5-other")
+        self.write(other, "text")
+        self.write(other.replace(".md", ".approval.json"), "{}")
+        self.approved(SPEC.replace("- create `a.txt`", "- change `docs/**`: all\n- create `a.txt`"))
+        self.commit("more")
+        edit = done(a="1")
+        edit["files"].update({other: "x", APPROVAL: "{}"})
+        self.assertEqual(self.build(edit, edit), 1)
+        self.assertIn(f"protected {APPROVAL}, protected {other}", self.output)
 
     def test_a_worker_that_changes_nothing_is_parked(self):
-        self.assertEqual(self.build(done()), 1)
+        self.assertEqual(self.build(done(), done()), 1)
+        self.assertIn("missing a.txt", self.output)
+        self.write("seed.txt", "x")
+        self.approved(SPEC.replace("create `a.txt`", "change `seed.txt`"))
+        git(self.root, "switch", "-q", "-c", "other")
+        self.commit("seed")
+        self.assertEqual(self.build(done(), args=()), 1)
         self.assertIn("changed no file", self.output)
+
+    def test_a_listed_change_that_was_not_needed(self):
+        self.write("seed.txt", "x")
+        self.approved(SPEC.replace("- create `a.txt`", "- change `seed.txt`: maybe\n- create `a.txt`"))
+        self.commit("seed")
+        self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
+        self.assertIn("## Listed under change, but not changed\n\n- Chunk 1: `seed.txt`\n",
+                      self.reports("passed")[0])
 
     def test_unusable_answers_are_errors(self):
         for call, message in (({"raw": "sorry"}, "not JSON"), ({"answer": {}}, "does not fit the schema"),
@@ -324,7 +382,7 @@ class BuildTest(RepoCase):
 
     def test_serious_findings_are_recorded_not_fixed(self):
         self.assertEqual(self.build(done(a="1"), done(b="2"), review("blocker", "nit")), 0)
-        self.assertIn("- Build review: VIOLATIONS: 1 blocker/major", self.read(DOC))
+        self.assertIn("\nreview: violations\n", self.reports("passed")[0])
 
     def test_where_a_build_may_start(self):
         self.assertEqual(self.build(args=()), 2)
@@ -337,10 +395,10 @@ class BuildTest(RepoCase):
         git(self.root, "rm", "-q", ".claude/guardrails.json")
         git(self.root, "commit", "-q", "-m", "no guardrails")
         self.assertEqual(self.build(args=("--branch", "other")), 2)
-        self.assertIn("guardrails.json not found", self.output)
+        self.assertIn("guardrails.json is not in HEAD", self.output)
 
     def test_an_uncommitted_spec_is_committed_first(self):
-        self.write(DOC, SPEC.replace("tier: medium", "tier: large"))
+        self.approved(SPEC.replace("More files", "Other files"))
         self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
         self.assertEqual(self.subjects()[0], "DEMO-1 Add design doc")
 
@@ -371,7 +429,7 @@ class ReportTest(RepoCase):
     def test_a_parked_run_and_its_resume_leave_two(self):
         stop = done(a="half")
         stop["answer"].update(status="STOPPED", escalation="the plan\nis wrong")
-        stop["files"][DOC] = SPEC.replace("- [ ] Chunk 1: Add a", "- [x] Chunk 1: Add a (attempts: 9)")
+        stop["files"][DOC] = SPEC + "\n"
         self.assertEqual(self.build(stop), 1)
         text, = self.reports("parked")
         self.assertIn("## Why it stopped\n\n> implement chunk 1 attempt 1/2: the plan\n> is wrong\n", text)
@@ -380,8 +438,9 @@ class ReportTest(RepoCase):
         self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
                          git(self.root, "ls-files", "docs/builds").stdout.split())
         self.assertEqual(self.status(), f" M {DOC}\n?? a.txt\n")
+        self.assertEqual(self.build(args=self.RESUME), 2)
+        self.assertIn("approved with another text", self.output)
         git(self.root, "checkout", "-q", "--", DOC)
-        self.assertNotIn("Build review", self.read(DOC))
         self.assertEqual(self.build(done(b="2"), review(), args=self.RESUME), 0, self.output)
         _, text = self.reports("parked", "passed")
         self.assertNotIn("Why it stopped", text)
@@ -391,14 +450,13 @@ class ReportTest(RepoCase):
     def test_a_failed_run(self):
         # Passes per chunk and fails once both files are committed.
         self.write(".claude/guardrails.json", json.dumps(dict(GUARDRAILS, checks=[
-            {"id": "late", "run": "! git cat-file -e HEAD:b.txt 2>/dev/null"}])))
+            *GUARDRAILS["checks"], {"id": "late", "run": "! git cat-file -e HEAD:b.txt 2>/dev/null"}])))
         self.commit("late check")
         self.assertEqual(self.build(done(a="1"), done(b="2")), 1, self.output)
         text, = self.reports("failed")
         self.assertIn("\nchecks: fail\n", text)
         self.assertIn("> verify: check late", text)
         self.assertIn(f"\nhead: \"{git(self.root, 'rev-parse', 'HEAD~1').stdout.strip()}\"\n", text)
-        self.assertNotIn("Build review", self.read(DOC))
         self.assertEqual(self.status(), "")
 
     def test_an_error_and_an_interrupted_run(self):
@@ -429,7 +487,7 @@ class ReportTest(RepoCase):
             self.reports()
             self.assertEqual(self.status(), "?? a.txt\n")
             self.assertFalse(os.path.exists(ledger))
-            kept, = glob.glob(".factory/runs/DEMO-1/*/demo-1-*.md")
+            kept, = glob.glob(".factory/runs/DEMO-1/*/demo-1-v1-*.md")
             self.assertIn(f"Build report: {kept}", self.output)
             self.assertIn("\nresult: parked\n", self.read(kept))
             self.write("a.txt", "ok")
@@ -444,7 +502,6 @@ class ReportTest(RepoCase):
         self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
         self.assertIn("could not be committed", self.output)
         self.assertEqual(self.status(), "")
-        self.assertNotIn("Build review", self.read(DOC))
 
 
 class ClaudeAdapterTest(RepoCase):
@@ -521,8 +578,18 @@ class EvalTest(RepoCase):
         self.assertEqual(self.factory("eval", "implement/new-function", calls=[wrong]), 1)
         self.assertIn("command: exit 1", self.output)
 
+    def test_every_spec_can_be_read(self):
+        for _, folder in evals.find("all"):
+            doc = read_json(os.path.join(folder, "case.json"))["input"]["doc"]
+            with open(os.path.join(folder, "repo", doc), "rb") as handle:
+                self.assertEqual(contract.parse(handle.read(), doc)[1], [], folder)
+
     def test_cases_without_an_llm(self):
         self.assertEqual(self.factory("eval", "guardrails"), 0, self.output)
+
+    def test_the_brief_has_a_progress_file_without_chunks(self):
+        self.assertEqual(self.factory("eval", "review/finds-planted-bug", calls=[review()]), 1)
+        self.assertIn("\nProgress: .factory", self.prompts[0])
 
 
 if __name__ == "__main__":

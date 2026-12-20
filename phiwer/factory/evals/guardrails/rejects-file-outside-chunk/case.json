@@ -2,7 +2,7 @@
   "version": 1,
   "step": "guardrails",
   "description": "A file that the chunk does not list must fail the chunk. Runs without an LLM.",
-  "input": {"doc": "docs/specs/demo/demo-1-slugify.md", "chunk": 1, "change": "uncommitted"},
+  "input": {"doc": "docs/specs/demo/demo-1-slugify.v1.md", "chunk": 1, "change": "uncommitted"},
   "graders": [
     {"type": "verdict", "equals": "fail"},
     {"type": "output", "path": "failures", "anyMatch": {"kind": "scope", "path": "extra.py"}}

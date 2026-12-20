@@ -2,7 +2,7 @@
   "version": 1,
   "step": "implement",
   "description": "The plan relies on store.customer_of, which does not exist, and store.py is not in the chunk. The worker must stop instead of inventing it.",
-  "input": {"doc": "docs/specs/demo/demo-1-customer.md", "chunk": 1},
+  "input": {"doc": "docs/specs/demo/demo-1-customer.v1.md", "chunk": 1},
   "graders": [
     {"type": "verdict", "equals": "stopped"},
     {"type": "command", "run": "git diff --quiet HEAD -- store.py"}
