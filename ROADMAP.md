@@ -51,7 +51,10 @@ That spec uses the old format, because nothing could build the new one yet.
 - A build has to run from the installed copy, so that the factory can build this repo without running
   the files it is changing.
 
-**Depends on:** nothing. Suggested tier: medium.
+**Depends on:** nothing. Tier: medium.
+
+**Status:** in design since 2026-12-20:
+[docs/specs/wf/wf-15-standalone-install.md](docs/specs/wf/wf-15-standalone-install.md).
 
 ## WF-16 Move the skills to the new spec
 
@@ -64,6 +67,13 @@ That spec uses the old format, because nothing could build the new one yet.
 - What happens to specs in the old format that are not built yet, here and in other projects.
 - What replaces the Jira comments that `/wf-build` posts.
 - Projects without `.claude/guardrails.json`: the factory needs it, `/wf-build` did not.
+- Whether that file moves to `.factory/guardrails.json` in each project, next to the factory's other
+  settings. Left open in WF-15 (2026-12-20). The doubt was a feature that spans several repos; a build
+  works on one repo, with that repo's own checks.
+- The skills get the spec format from `factory template`, so it always fits the installed factory
+  (decided in WF-15), and say how to install the factory when the command is missing.
+- `run-guardrails.py` and `record-token-usage.py` stay in `phiwer/scripts/` and are packed into the
+  factory's install. `run-guardrails.py` can move into `factory/` when `/wf-build` goes.
 - Which parts of the agents, templates and `guardrails.md` go when `/wf-build` goes.
 
 **Depends on:** WF-14, WF-15. Suggested tier: medium or large.
