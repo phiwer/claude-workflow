@@ -140,32 +140,11 @@ def _passed_report(reports, spec, config):
     return report, [r for r in own if r["run"] > report["run"] and r.get("result") != "passed"]
 
 
-def _log(root, rev, *args):
-    """The commits on the first-parent line, newest first."""
-    out = git(root, "log", "-z", "--first-parent", "--no-show-signature", "--no-color", "--encoding=UTF-8",
-              "--format=%H%n%P%n%s%n%B", *args, rev, "--").stdout
-    commits = []
-    for record in out.split("\0"):
-        if record:
-            sha, parents, subject, message = record.split("\n", 3)
-            commits.append({
-                "sha": sha, "merge": len(parents.split()) > 1, "lines": message.split("\n"),
-                # A message may hold bytes that are no UTF-8, which cannot be written to the record.
-                "subject": subject.encode("utf-8", "replace").decode("utf-8")})
-    return commits
-
-
-def _files_of(root, sha):
-    """What a commit changes; nothing for a merge."""
-    out = git(root, "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", sha).stdout
-    return [path for path in out.split("\0") if path]
-
-
 def _report_commit(root, spec, config, report):
     line = f"Factory-Run: {report['run']}"
-    for commit in _log(root, "HEAD", "--fixed-strings", f"--grep={line}"):
+    for commit in progress.log(root, "HEAD", "--fixed-strings", f"--grep={line}"):
         # Chunk commits have the line too, and so does a squash of the whole branch.
-        files = _files_of(root, commit["sha"]) if line in commit["lines"] else []
+        files = progress.files_of(root, commit["sha"]) if line in commit["lines"] else []
         if files and all(progress.is_design_output(path, spec["id"], config) for path in files):
             return commit["sha"]
     raise FactoryError(f"no commit on this branch records the build of {report['path']} ({line}); close on "
@@ -177,12 +156,12 @@ def _after_the_build(root, spec, config, record, report_commit):
     same as HEAD's, because only commits that do not count came after them)."""
     own = f"Factory-Close: {spec['id']} v{spec['version']}"
     after, same_code = [], []
-    for commit in _log(root, f"{report_commit}..HEAD"):
+    for commit in progress.log(root, f"{report_commit}..HEAD"):
         if not after:
             same_code.append(commit["sha"])
         if commit["merge"] or own not in commit["lines"] and not all(
                 path == record or progress.is_design_output(path, spec["id"], config)
-                for path in _files_of(root, commit["sha"])):
+                for path in progress.files_of(root, commit["sha"])):
             after.insert(0, commit)
     return after, same_code if after else same_code + [report_commit]
 

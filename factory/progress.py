@@ -5,7 +5,7 @@ import re
 import shlex
 
 from . import contract
-from .common import FactoryError, changed_files, default_branch, git, one_line
+from .common import FactoryError, changed_files, default_branch, git, head, one_line
 
 LINE = re.compile(r"\s*Factory-Chunk: (\S+) v(\d+) chunk (\d+) sha256:([0-9a-f]{16})\s*")
 REVERT = re.compile(r"This reverts commit ([0-9a-f]{7,64})")
@@ -55,6 +55,27 @@ def _built(root, spec_id, rev):
             if match and match.group(1) == spec_id:
                 found.append((commit, int(match.group(2)), int(match.group(3)), match.group(4)))
     return found
+
+
+def log(root, rev, *args):
+    """The commits on the first-parent line, newest first."""
+    out = git(root, "log", "-z", "--first-parent", "--no-show-signature", "--no-color", "--encoding=UTF-8",
+              "--format=%H%n%P%n%s%n%B", *args, rev, "--").stdout
+    commits = []
+    for record in out.split("\0"):
+        if record:
+            sha, parents, subject, message = record.split("\n", 3)
+            commits.append({
+                "sha": sha, "merge": len(parents.split()) > 1, "lines": message.split("\n"),
+                # A message may hold bytes that are no UTF-8, which cannot be written to a file.
+                "subject": subject.encode("utf-8", "replace").decode("utf-8")})
+    return commits
+
+
+def files_of(root, sha):
+    """What a commit changes; nothing for a merge."""
+    out = git(root, "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", sha).stdout
+    return [path for path in out.split("\0") if path]
 
 
 def read(root, spec, config):
@@ -125,6 +146,60 @@ def _merge_base(root, refs):
         git(root, "rev-list", "--count", f"{base}..HEAD").stdout))
 
 
+def _start(root, built, refs):
+    """(where a branch without these chunks starts, or an empty text; why there is no such commit)."""
+    first = built[0][0]
+    parents = {commit: git(root, "rev-parse", "-q", "--verify", f"{commit}^1", check=False).stdout.strip()
+               for commit, _, _, _ in built}
+    for commit, parent in parents.items():
+        if parent and len(set(git(root, "rev-parse", f"{parent}^{{tree}}",
+                                  f"{commit}^{{tree}}").stdout.split())) == 1:
+            # Recorded by hand (record_command), so the parent already holds the chunk's code.
+            return _merge_base(root, refs), (f"there is no default branch to start from. The first chunk "
+                                             f"commit is {first[:10]}; start a branch before it")
+    return parents[first], f"the first chunk commit, {first[:10]}, has no parent to start from"
+
+
+def _find_branch(root, name):
+    """(the ref of a branch here, or else at a remote; the folder of the worktree that has it checked
+    out). Empty texts when there is none."""
+    local = f"refs/heads/{name}"
+    out = git(root, "for-each-ref", "--format=%(refname)%00%(worktreepath)", local,
+              f"refs/remotes/*/{name}").stdout
+    found = dict(line.split("\0", 1) for line in out.splitlines())
+    if local in found:
+        return local, found[local]
+    return next((ref for ref in found if ref.endswith(f"/{name}")), ""), ""
+
+
+def _files_in(root, rev):
+    return set(git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", rev).stdout.split("\0")) - {""}
+
+
+def _staying_behind(root, spec_id, config, start, built):
+    """The commits since the start that a new branch lacks and version n may need, oldest first, each
+    as `<short id> <subject>`."""
+    chunks = {commit for commit, _, _, _ in built}
+    return [f"{c['sha'][:10]} {c['subject']}" for c in reversed(log(root, f"{start}..HEAD"))
+            if c["sha"] not in chunks and (c["merge"] or not all(
+                is_design_output(path, spec_id, config) for path in files_of(root, c["sha"])))]
+
+
+def _reset(root):
+    """Empties the index, when there is something in it: stash cannot name a file deleted with git rm,
+    and the commit of the records must not take anything else along."""
+    return [["git", "reset", "-q"]] if git(root, "diff", "--cached", "--quiet", check=False).returncode else []
+
+
+def _stash(spec_id, version, paths):
+    return ["git", "stash", "push", "-u", "-m", f"{spec_id} v{version}, unfinished", "--",
+            *map(_pathspec, paths)]
+
+
+def _run(commands):
+    return "Run:\n\n" + " &&\n".join(shlex.join(command) for command in commands) + "\n\nThen "
+
+
 def advice(root, spec, config):
     """How to go on with a new version. Every message that says so takes the text from here, so that
     none leads to a version that `approve` refuses."""
@@ -134,39 +209,61 @@ def advice(root, spec, config):
     if merged:
         return f"version {max(merged)} is merged; use a new ticket ID"
     built = _built(root, spec_id, "HEAD")
+    changed = sorted(changed_files(root))
+    unfinished = [p for p in changed if not is_design_output(p, spec_id, config)]
     if not built:
-        return f"write version {spec['version'] + 1}"
+        new = spec["version"] + 1
+        if not unfinished:
+            return f"write version {new}"
+        return (f"version {new} needs a tree without the unfinished work. " +
+                _run(_reset(root) + [_stash(spec_id, spec["version"], unfinished)]) +
+                f"write version {new} here.")
     last = max(version for _, version, _, _ in built)
     new = max(last + 1, spec["version"])
-    base = _merge_base(root, refs)
-    if not base:
-        return (f"version {new} has to start without these chunks, and there is no default branch to "
-                f"start from. The first chunk commit is {built[0][0][:10]}; start a branch before it")
+    needs = f"version {new} needs a branch without these chunks. "
+    target = f"{spec_id.lower()}-v{new}"
+    branch = git(root, "branch", "--show-current").stdout.strip()
+    if branch == target:
+        return (f"{needs}It would be named {target}, but this branch, which has the chunks, has that "
+                f"name already. Rename this branch first, then run this again to see how")
+    other, folder = _find_branch(root, target)
+    if folder:
+        return f"{needs}The branch {target} exists already and is checked out in {folder}: go on there"
+    start, no_start = _start(root, built, refs)
+    if not start and not other:
+        return f"version {new} has to start without these chunks, and {no_start}"
 
-    changed = sorted(changed_files(root))
-    in_head = set(git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD").stdout.split("\0"))
+    in_head = _files_in(root, "HEAD")
     unsafe = [p for p in changed if p in in_head and is_design_output(p, spec_id, config)]
     if unsafe:
-        return (f"version {new} needs a branch without these chunks. First commit or restore the "
-                f"changes in these files, then run this again to see how:" +
-                "".join(f"\n  - {path}" for path in unsafe))
-    unfinished = [p for p in changed if not is_design_output(p, spec_id, config)]
-    differing = git(root, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=d", base, "HEAD").stdout
-    bring = [p for p in differing.split("\0") if p and is_design_output(p, spec_id, config)]
-    branch = git(root, "branch", "--show-current").stdout.strip() or built[-1][0]
-    target = f"{spec_id.lower()}-v{new}"
-    commands = []
+        return (f"{needs}First commit or restore the changes in these files, then run this again to see "
+                f"how:" + "".join(f"\n  - {path}" for path in unsafe))
+    if other:     # never a file over one that is there
+        bring = in_head - _files_in(root, other)
+    else:
+        bring = git(root, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=d", start,
+                    "HEAD").stdout.split("\0")
+    bring = sorted(p for p in bring if p and is_design_output(p, spec_id, config))
+    behind = _staying_behind(root, spec_id, config, start, built) if start else []
+
+    commands = _reset(root)
     if unfinished:
-        if git(root, "diff", "--cached", "--quiet", check=False).returncode:
-            commands.append(["git", "reset", "-q"])     # stash cannot name a file deleted with git rm
-        commands.append(["git", "stash", "push", "-u", "-m", f"{spec_id} v{last}, unfinished", "--",
-                         *map(_pathspec, unfinished)])
-    commands.append(["git", "switch", "-c", target, base])
+        commands.append(_stash(spec_id, last, unfinished))
+    commands.append(["git", "switch", target] if other else ["git", "switch", "-c", target, start])
     if bring:
-        commands.append(["git", "checkout", branch, "--", *map(_pathspec, bring)])
-    return (f"version {new} needs a branch without these chunks. Run:\n\n" +
-            " &&\n".join(shlex.join(command) for command in commands) +
-            f"\n\nThen {'approve' if spec['version'] == new else 'write'} version {new} there.")
+        commands.append(["git", "checkout", branch or head(root), "--", *map(_pathspec, bring)])
+    if bring or behind and not other:
+        commands.append(["git", "commit", "-q", *([] if bring else ["--allow-empty"]),
+                         "-m", f"{spec_id} Bring over the records of version {last}",
+                         *(["-m", "\n".join(behind)] if behind else [])])
+    then = f"run factory status {spec_id} there." if other else \
+        f"{'approve' if spec['version'] == new else 'write'} version {new} there."
+    text = needs + (f"The branch {target} exists already. " if other else "") + _run(commands) + then
+    if behind:
+        text += (f"\nThese commits stay behind, oldest first. Bring over those that version {new} needs with "
+                 f"git cherry-pick; a merge is not cherry-picked but made again with git merge:" +
+                 "".join(f"\n  {line}" for line in behind))
+    return text
 
 
 def _pathspec(path):
