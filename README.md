@@ -87,7 +87,7 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
    design doc that is not built yet is written again: after the upgrade, `/wf-design <TICKET>` reads the
    old doc as input for a new spec. Docs that are closed already stay as they are.
 2. **Install the factory**, or upgrade it: `uv tool install git+https://github.com/phiwer/claude-workflow`,
-   or `uv tool upgrade phiwer-factory`. `factory --version` has to show 0.3.0 or later.
+   or `uv tool upgrade phiwer-factory`. `factory --version` has to show 0.4.0 or later.
 3. **Update the plugin**, as under [Install](#install).
 4. **In each project, run `/phiwer:wf-init`** and choose "Upgrade agents to current template". Besides
    the agents, it deals with these, and asks before each change to the config:
@@ -122,9 +122,9 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 | Step | Model | What it does |
 |---|---|---|
 | `/phiwer:wf-discover` | Opus | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
-| `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec early and keeps it current while you plan, argues the design with you toward six gates, dispatches **researchers**, tests the spec with a **goldfish** (fresh subagent given only its path), runs a **critic** for large tier (optional for medium), plus opt-in [lens critics](#critic-lenses) when the design has such risks. It checks the spec with `factory check --run-checks`, asks whether you agree, and prints the next two commands. It never runs them. |
+| `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec early and keeps it current while you plan, argues the design with you toward six gates, dispatches **researchers**, tests the spec with a **goldfish** (fresh subagent given only its path), runs a **critic** for large tier (optional for medium), plus opt-in [lens critics](#critic-lenses) when the design has such risks. It checks the spec with `factory check --run-checks`, asks whether you agree, and prints the next two commands. It never runs them. After a [stopped build](#after-a-stopped-build) it helps you choose how to go on, and writes version 2 if the plan was wrong. |
 | `factory approve` | none | In a terminal. Compares the spec with the repo, runs its checks, asks you, and records your approval with the hash of the text. From then on nobody edits the spec. |
-| `factory build` | Opus by default, see [Factory](#factory) | In a terminal. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. |
+| `factory build` | Opus by default, see [Factory](#factory) | In a terminal. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. If it stops before that, `factory status` shows how to go on. |
 | `/phiwer:wf-close` | Sonnet | On the build's branch, before the merge. Goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), has `factory close` check and complete it, and feeds lessons into CLAUDE.md / `.claude/rules`. |
 
 ```
@@ -147,6 +147,9 @@ factory build TRA-1 --branch tra-1
 Then merge the branch. A rebase between the build and the close is fine; a squash is not, because
 `factory close` finds the build by its commits.
 
+If the build stops before it is done, run `/phiwer:wf-design TRA-1` again, see
+[After a stopped build](#after-a-stopped-build).
+
 The six agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
 `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
 specialists that `/wf-design` can use for research or as a lens critic. Small-tier tickets have no spec
@@ -160,6 +163,7 @@ The factory is not part of the plugin, and it needs no Claude Code session:
 factory check TRA-1                   # validate a spec and show the plan
 factory approve TRA-1                 # compare it with the repo, then ask you
 factory build TRA-1 --branch tra-1    # build it
+factory status TRA-1                  # show where it stands and how to go on; changes nothing
 factory close TRA-1                   # check and complete the close record; /wf-close runs this
 factory template                      # print the spec format
 ```
@@ -168,7 +172,7 @@ Python code runs the steps, the guardrails and the commits, and calls an LLM onl
 chunk and to review the result. An approved spec never changes: progress is in the commit messages,
 and every run that gets as far as the first chunk leaves a build report in `docs/builds/`, with the
 state of each acceptance criterion. When a chunk keeps failing, or the builder finds that the spec does
-not fit, the build stops and says how to go on.
+not fit, the build stops and says how to go on, see below.
 
 The steps are defined in a file you can change, the LLM can be any vendor's, and every step can be
 tested on its own with evals. It needs a committed `.factory/guardrails.json`, and does not post to Jira.
@@ -187,6 +191,27 @@ one run. The spec has no say in it.
 
 **The spec format** is described in [factory/spec-template.md](factory/spec-template.md), and
 `factory template` prints it. `/wf-design` writes it, but any tool or person can.
+
+### After a stopped build
+
+A build stops when a chunk keeps failing, when the builder finds that the spec does not fit, when the last run
+of all checks fails, or when something breaks, such as a worker. It then prints the ways on, with every command,
+and `factory status TRA-1` prints them again at any later time. There are three:
+
+1. **Run it again**, when neither the code nor the plan is wrong: a cost limit, a crashed worker, a flaky check.
+2. **Fix the code**, in the files that the chunk lists, yourself or with a builder's help.
+3. **Correct the plan** with a version 2 of the spec, for example when the fix needs a file that the chunk does
+   not list.
+
+`/phiwer:wf-design TRA-1` helps you choose: it runs `factory status`, reads the build report, says what failed
+and recommends a way on. For the first two it prints the command and ends. For the third it runs the printed git
+commands once you agree, writes version 2, and goes through the design gates that the change touches.
+
+Version 2 is built from the start, without version 1's chunks. If a chunk was committed already, it gets a branch
+of its own, `tra-1-v2`, which starts right before the first chunk commit, so earlier commits on the branch are
+kept. Unfinished work is stashed, not deleted. `/wf-close` closes the highest version, names the earlier ones in
+the close record, and at the end lists the stashes and the old branch that you can delete. The details are in
+[factory/README.md](factory/README.md#after-a-stopped-build).
 
 ### Tiers
 
@@ -247,8 +272,8 @@ missing, `/wf-design` says so and uses the bundled lenses.
 
 `deleteSpecOnClose` is optional and `false` by default. Set it to `true` (`"deleteSpecOnClose": true`)
 for repos that don't want specs kept. `/wf-close` first commits the close record as usual, then prints
-it in the chat and removes the spec, its approval, its close record and its assets folder in one more
-commit. The token ledger and the build reports stay, and git history keeps the rest. Rule citations
+it in the chat and removes the specs and approvals of every version, the close record and the assets folder in
+one more commit. The token ledger and the build reports stay, and git history keeps the rest. Rule citations
 tagged with the ticket then point at a spec that only git history holds. `/wf-init` asks about it.
 
 The factory has a config of its own, `.factory/config.json`; see [Factory](#factory).
@@ -342,7 +367,8 @@ details are in the report. The full rules are in `phiwer/references/guardrails.m
 - **Pass:** the chunk is committed.
 - **Fail:** a new builder fixes forward from the failure report, up to `maxAttempts` attempts per chunk
   (default 3). After the last one the chunk is **parked**: nothing is committed, the build stops, and
-  the work stays in the tree. Fix it and run the build again with `--resume`, or discard it.
+  the work stays in the tree. Run the build again, fix the code, or correct the plan with a new version of
+  the spec: `factory status` prints the commands, see [After a stopped build](#after-a-stopped-build).
 - **Error** (bad config, a check that cannot start or that writes into the tree): the build stops, with
   no retry.
 
@@ -450,6 +476,8 @@ not by a later ticket. What happened is in the other files:
 - It is approved when its approval file exists. The approval holds the hash of the text, and the build
   refuses a text that differs.
 - It is built when a build report says `result: passed`.
+- **A correction is a new version**, a file of its own ending in `.v2.md`, which says under its title what
+  changed from version 1 and is approved again. The highest version counts, and the earlier ones stay beside it.
 - Its **close record** holds what people judged afterwards: the manual criteria, what was done with
   review findings and later commits, the retrospective, and which earlier specs this ticket `supersedes`
   or `changes`. `factory close` checks those parts and adds the facts: hashes, commits, cost, tokens.

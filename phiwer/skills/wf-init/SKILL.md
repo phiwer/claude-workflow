@@ -54,12 +54,12 @@ only the keys named there, each with the user's consent.
 ### Step 0b: Check the Factory
 
 Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
-0.3.0 or later is needed.
+0.4.0 or later is needed.
 - **Command missing:** print the install lines, `uv tool install
   git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
   `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
   and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
-- **Version below 0.3.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
+- **Version below 0.4.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
 

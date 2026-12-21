@@ -35,8 +35,9 @@ else `docs/design`.
 `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/`. If it records a `worktreePath` and you are not
 in it, `EnterWorktree` it. It may be missing, for example on a second close; go on without it.
 
-**Spec.** `docPath` in the context file if that is a new-format spec, else the glob
-`{specDir}/{prefix}/{ticket-lower}-*.v*.md` without names that end in `.close.md`, highest version `{v}`.
+**Spec.** The glob `{specDir}/{prefix}/{ticket-lower}-*.v*.md`, without names that end in `.close.md`. Take
+the highest version, compared as a number: `{v}`. The lower ones are the ticket's **earlier versions**, whose
+builds stopped or were given up; they are not closed themselves.
 - No new-format spec here: `factory build --branch` commits the spec on the build's branch, so look there
   before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
@@ -54,7 +55,7 @@ in it, `EnterWorktree` it. It may be missing, for example on a second close; go 
 - Command missing: print the install lines and stop:
   `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv
   warns about the `PATH`.
-- Version below 0.3.0: print `uv tool upgrade phiwer-factory` and stop.
+- Version below 0.4.0: print `uv tool upgrade phiwer-factory` and stop.
 - A close format other than 1: say that this skill was written for close format 1, and stop.
 
 **Jira state.** Read the context's `jira` object (prefer the worktree copy). Jira is **active** only
@@ -74,9 +75,10 @@ build. So before each run, let `T` be the sum of the `timeoutSec` of every proje
 is 540 or less, run it in the foreground with the Bash `timeout` set to `T` seconds (`T × 1000` ms);
 otherwise use `run_in_background` and wait for the completion notice, without polling.
 
-- **Exit 2: it cannot close.** No passed build, a changed spec, not the build's branch, or something
-  unexpected. Show the message and stop. After a parked or failed build, the newest build report
-  (`{reportDir}/{ticket-lower}-v{v}-*.md`) and the factory's message say how to go on.
+- **Exit 2: it cannot close.** Show the message.
+  - No build passed (it "has no report of a passed build"): run `factory status {TICKET}`, which changes
+    nothing, and show what it prints. Point at `/wf-design {TICKET}`, which goes on from there, and stop.
+  - Anything else, such as a changed spec, not the build's branch, or something unexpected: stop.
 - **Exit 1: a person has something to do.** On the first run it has just written the skeleton. The
   problems it prints are what is left; Steps 3 to 6 settle them. `uncommitted: <path>` means a file that
   is in the way: ask the user to commit or stash it. For `verify:` lines, see Step 9.
@@ -158,6 +160,10 @@ Write the Retrospective section, at most about 15 lines, each point with its cau
 - **Gaps the build found:** the report's deviations and spec gaps, chunks that took more than one
   attempt, runs that were parked or failed.
 - **Review findings** that mattered, and at which stage they could have been caught.
+- **Earlier versions**, if there are any: what the plan of each got wrong, and at which gate of
+  `/wf-design` it could have been caught. Read the last build report of each
+  (`{reportDir}/{ticket-lower}-v<n>-*.md`, the last by name), and the line `Changed from version <n>:` in
+  the spec that followed it. The factory lists their runs and cost itself.
 - **What went well, what to change** in the process.
 - **CLAUDE.md candidates:** only project-general lessons that a future, unrelated ticket would benefit
   from, each drafted as the exact text and target file. Tag each with the ticket, e.g. `(TRA-1234)`,
@@ -256,10 +262,10 @@ gone, so commit it even if it was untracked. Skip the commit if neither file cha
 Only if `deleteSpecOnClose` is true:
 1. If Jira is active, first note what Step 12 needs from the approval file.
 2. Print the close record in the chat.
-3. Remove the spec, its approval (`<spec without .md>.approval.json`), its close record and
-   `{specDir}/{prefix}/{ticket-lower}-assets/`, if there is one, with `git rm -r`, in one more commit:
-   `{TICKET} Remove the spec after its close`, with the `Factory-Close:` line. Remove only this
-   ticket's files, never an earlier spec.
+3. Remove the specs and approvals (`<spec without .md>.approval.json`) of **every version** of this ticket,
+   the close record and `{specDir}/{prefix}/{ticket-lower}-assets/`, if there is one, with `git rm -r`, in
+   one more commit: `{TICKET} Remove the spec after its close`, with the `Factory-Close:` line. Remove only
+   this ticket's files, never another ticket's spec.
 4. Tell the user that history keeps the files, and that rule citations tagged with this ticket now point
    at a removed spec.
 
@@ -287,8 +293,22 @@ follow `Failure policy`.
    for the other: `! rm .claude/workflow/{TICKET}-context.json`
 2. If a `worktreePath` is recorded, keep the worktree: its branch is not merged yet. Print the command
    for after the merge: `git worktree remove {worktreePath}`.
-3. Display: the build (result, review, cost), the manual criteria with their status, rule changes and
-   never-cited rules, the token total from the close record, the `jira.skipped` entries if any, and
-   "spec removed" if it was. Then:
+3. **Left over from earlier versions.** Look for both, also when `{v}` is 1, since a stash can be left from
+   starting a chunk over. **Delete nothing yourself**: name what you find, with the commands for the user.
+   - Stashes: the lines of `git stash list` whose message is `{TICKET} v<n>, unfinished`. Print one
+     `git stash drop 'stash@{<i>}'` per stash, from the highest number to the lowest, because the numbers
+     above a dropped one shift.
+   - Old branches, only if `{v}` is 2 or higher: every local branch, other than the current one, that has
+     chunk commits of an earlier version. `{earlier}` is the lower version numbers, joined with `|`:
+     ```bash
+     git for-each-ref --format='%(refname:short)' refs/heads | while read -r b; do
+       [ -n "$(git log -1 -E --grep='^Factory-Chunk: {TICKET} v({earlier}) chunk ' --format=%h "$b" --)" ] && echo "$b"
+     done
+     ```
+     Print `git branch -D <branch>` for each, and say that it also deletes the commits that stayed behind
+     there. It prints none when the new version was written on the earlier version's own branch.
+4. Display: the build (result, review, cost), the manual criteria with their status, rule changes and
+   never-cited rules, the token total from the close record, the `jira.skipped` entries if any,
+   "spec removed" if it was, and what is left over from earlier versions, with the commands. Then:
    > **{TICKET}** is closed on `{branch}`, ready to merge. A commit made after this needs another
    > `/wf-close {TICKET}` before the merge.
