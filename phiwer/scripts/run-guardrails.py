@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 """Deterministic guardrails for one chunk of a build.
 
-Reads `.claude/guardrails.json` and the design doc's Implementation table from a commit (never
-from the working tree), judges the uncommitted change in the working tree (doc untouched,
-protected paths, shrink-only paths, scope) and runs the configured check commands. The same
-tree, config and check output always give the same verdict. With `--scope`, a JSON file written
-by the caller says what the chunk may change, instead of the table.
+Reads `.claude/guardrails.json` from a commit (never from the working tree), judges the
+uncommitted change in the working tree (spec untouched, protected paths, shrink-only paths,
+scope) and runs the configured check commands. The scope file, JSON written by the caller, says
+what the chunk may change. The same tree, config, scope file and check output always give the
+same verdict.
 
 Usage:
-    python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> \
-        --attempt <k> --report <path>
     python3 run-guardrails.py --scope <file> --base <sha> --attempt <k> --report <path>
     python3 run-guardrails.py --all [--scope <file>] --report <path>
-    python3 run-guardrails.py --preflight --doc <doc> --report <path>
 
-Exit codes: 0 pass, 1 at least one guardrail failed, 2 no verdict (bad config, bad table or
-scope file, git error, a check that could not start or that changed the tree, interrupted).
+Exit codes: 0 pass, 1 at least one guardrail failed, 2 no verdict (bad config or scope file, git
+error, a check that could not start or that changed the tree, interrupted).
 
-It never edits, reverts, stages or commits anything. Stdlib only. The shared rules for the
-skills that run it are in `phiwer/references/guardrails.md`.
+It never edits, reverts, stages or commits anything. Stdlib only. The config and the modes are
+described in `phiwer/references/guardrails.md`.
 """
 import argparse
 import hashlib
@@ -232,18 +229,10 @@ def load_config(root, rev):
     }
 
 
-# --- Implementation table ------------------------------------------------------------------
-
-def _cells(line):
-    body = line.strip()
-    if body.startswith("|"):
-        body = body[1:]
-    if body.endswith("|"):
-        body = body[:-1]
-    return [c.strip() for c in body.split("|")]
-
+# --- paths ---------------------------------------------------------------------------------
 
 def _invalid_token(token):
+    """Why a spec may not name this path or glob, or None. Called by the factory only."""
     if not token:
         return "empty token"
     if token.startswith("/"):
@@ -257,55 +246,6 @@ def _invalid_token(token):
     if token == CONFIG_PATH:
         return f"names {CONFIG_PATH}, which can never be authorized"
     return None
-
-
-def parse_implementation_table(text):
-    """Rows of the Implementation table as [(chunk, [token, ...]), ...]. Raises GuardrailError
-    on a missing table, a bad Chunk cell, a File cell without a token or an invalid token."""
-    lines = text.splitlines()
-    start = None
-    for index, line in enumerate(lines):
-        if line.strip() == "## Implementation":
-            start = index + 1
-            break
-    if start is None:
-        raise GuardrailError("doc has no '## Implementation' section")
-    index = start
-    table = None
-    while index < len(lines):
-        if lines[index].lstrip().startswith("|"):
-            block = []
-            while index < len(lines) and lines[index].lstrip().startswith("|"):
-                block.append(lines[index])
-                index += 1
-            header = _cells(block[0])
-            if len(header) >= 2 and header[0].lower() == "chunk" and header[1].lower() == "file":
-                table = block
-                break
-        else:
-            index += 1
-    if table is None:
-        raise GuardrailError("no Implementation table with 'Chunk' and 'File' columns found")
-    rows = []
-    for line in table[1:]:
-        cells = _cells(line)
-        if all(re.fullmatch(r":?-+:?", c) for c in cells if c) and any(cells):
-            continue  # separator row
-        if len(cells) < 2:
-            raise GuardrailError(f"Implementation table row has fewer than two cells: {line.strip()}")
-        if not re.fullmatch(r"\d+", cells[0]):
-            raise GuardrailError(f"Implementation table: Chunk cell is not one integer: '{cells[0]}'")
-        tokens = re.findall(r"`([^`]*)`", cells[1])
-        if not tokens:
-            raise GuardrailError(f"Implementation table: chunk {int(cells[0])} has a File cell "
-                                 f"without a backticked path: '{cells[1]}'")
-        for token in tokens:
-            reason = _invalid_token(token)
-            if reason:
-                raise GuardrailError(f"Implementation table: chunk {int(cells[0])}: invalid "
-                                     f"token '{token}' ({reason})")
-        rows.append((int(cells[0]), tokens))
-    return rows
 
 
 def _is_literal(token):
@@ -549,11 +489,9 @@ def shrink_only_failures(root, files, shrink_only):
     return failures
 
 
-def judge_paths(root, files, doc, entries, config, locked=(), happened=None):
-    """Steps 3-6. `entries` is what the chunk may change: (op, token) pairs, where op None (the
-    Implementation table) allows any change. `happened` is what_happened() and is needed when
-    entries have ops. Returns (failures, authorized_protected)."""
-    happened = happened or {}
+def judge_paths(root, files, doc, entries, config, locked, happened):
+    """Steps 3-6. `entries` is what the chunk may change: (op, token) pairs. `happened` is
+    what_happened(). Returns (failures, authorized_protected)."""
     failures = []
     authorized = []
     if doc in files:
@@ -575,8 +513,7 @@ def judge_paths(root, files, doc, entries, config, locked=(), happened=None):
     for path in sorted(judged):
         if any(glob_match(g, path) for g in shrink_only):
             continue
-        if not any(op in (None, happened.get(path)) and glob_match(token, path)
-                   for op, token in entries):
+        if not any(op == happened.get(path) and glob_match(token, path) for op, token in entries):
             failure = {"kind": "scope", "path": path}
             if path in happened:
                 failure["op"] = happened[path]
@@ -607,9 +544,7 @@ def write_report(path, report):
 
 
 def _label(mode, chunk, attempt):
-    if mode == "chunk":
-        return f"(chunk {chunk}, attempt {attempt})"
-    return "(all)" if mode == "all" else "(preflight)"
+    return "(all)" if mode == "all" else f"(chunk {chunk}, attempt {attempt})"
 
 
 def _seconds_text(value):
@@ -629,17 +564,6 @@ def summary_lines(report, report_path, label, timeouts):
         if len(changed) > room:
             changed = changed[:room - 1] + [f"… and {len(changed) - (room - 1)} more"]
         lines.extend(changed)
-    elif report["mode"] == "preflight":
-        groups = ([f"authorized protected: chunk {e['chunk']}: {e['path']}"
-                   for e in report["authorizedProtected"]]
-                  + [f"warning: chunk {e['chunk']}: {e['path']} names no file in the repo root"
-                     for e in report["warnings"]]
-                  + [f"dirty: {p}" for p in report["dirtyFiles"]])
-        if len(groups) > budget:
-            lines.extend(groups[:budget - 1])
-            lines.append(f"… and {len(groups) - (budget - 1)} more")
-        else:
-            lines.extend(groups)
     else:
         path_lines = []
         check_failures = []
@@ -680,26 +604,17 @@ def summary_lines(report, report_path, label, timeouts):
 
 # --- modes ---------------------------------------------------------------------------------
 
-def run_chunk_mode(args, root, doc, report, scope=None):
+def run_chunk_mode(args, root, report, scope):
     resolved = git(["rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}"], root,
                    check=False)
     if resolved.returncode != 0:
         raise GuardrailError(f"--base {args.base} is not a commit")
     base_full = resolved.stdout.decode("ascii", "replace").strip()
     config = load_config(root, base_full)
-    if scope:
-        doc, chunk, entries = scope["doc"], scope["chunk"], scope["files"]
-        config["checks"] = [c for c in config["checks"] if c["id"] not in scope["skipChecks"]]
-        config["checks"] += scope["extraChecks"]
-    else:
-        chunk = args.chunk
-        rows = parse_implementation_table(show_from_commit(root, base_full, doc, "doc"))
-        if chunk != "all" and not any(number == chunk for number, _ in rows):
-            raise GuardrailError(f"Implementation table has no rows for chunk {chunk}")
-        entries = [(None, token) for number, tokens in rows if chunk in ("all", number)
-                   for token in tokens]
+    config["checks"] = [c for c in config["checks"] if c["id"] not in scope["skipChecks"]]
+    config["checks"] += scope["extraChecks"]
     shell = select_shell()
-    report.update({"doc": doc, "chunk": str(chunk), "attempt": args.attempt,
+    report.update({"doc": scope["doc"], "chunk": str(scope["chunk"]), "attempt": args.attempt,
                    "base": base_full, "shell": shell, "result": "pass", "changedFiles": [],
                    "authorizedProtected": [], "failures": [], "checksRun": []})
     head = git_text(["rev-parse", "HEAD"], root)
@@ -709,11 +624,8 @@ def run_chunk_mode(args, root, doc, report, scope=None):
         return config
     files = changed_files(root)
     report["changedFiles"] = sorted(files)
-    if scope:
-        failures, authorized = judge_paths(root, files, doc, entries, config, scope["locked"],
-                                           what_happened(root, base_full, files))
-    else:
-        failures, authorized = judge_paths(root, files, doc, entries, config)
+    failures, authorized = judge_paths(root, files, scope["doc"], scope["files"], config,
+                                       scope["locked"], what_happened(root, base_full, files))
     report["authorizedProtected"] = sorted(authorized)
     if not failures:
         checks_run, failures = run_checks(config, root, shell)
@@ -737,36 +649,7 @@ def run_all_mode(root, report, scope=None):
     return config
 
 
-def run_preflight_mode(root, doc, report):
-    config = load_config(root, "HEAD")
-    rows = parse_implementation_table(show_from_commit(root, "HEAD", doc, "doc"))
-    authorized = set()
-    warnings = set()
-    for number, tokens in rows:
-        for token in tokens:
-            if _is_literal(token) and any(glob_match(g, token) for g in config["protectedPaths"]):
-                authorized.add((number, token))
-            if "/" not in token and _is_literal(token) and \
-                    not os.path.isfile(os.path.join(root, token)):
-                warnings.add((number, token))
-    report.update({
-        "doc": doc, "result": "pass",
-        "authorizedProtected": [{"chunk": c, "path": p} for c, p in sorted(authorized)],
-        "warnings": [{"chunk": c, "path": p} for c, p in sorted(warnings)],
-        "dirtyFiles": sorted(changed_files(root)),
-    })
-    return config
-
-
 # --- main ----------------------------------------------------------------------------------
-
-def _chunk_arg(value):
-    if value == "all":
-        return value
-    if re.fullmatch(r"\d+", value):
-        return int(value)
-    raise argparse.ArgumentTypeError("must be a chunk number or 'all'")
-
 
 def _positive_int(value):
     if re.fullmatch(r"\d+", value) and int(value) >= 1:
@@ -776,40 +659,23 @@ def _positive_int(value):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Run the deterministic guardrails for a chunk.")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--chunk", type=_chunk_arg, help="chunk number, or 'all' for every chunk's rows")
-    mode.add_argument("--all", action="store_true", help="run only the checks")
-    mode.add_argument("--preflight", action="store_true",
-                      help="validate config and table, list authorized protected paths and dirty files")
-    parser.add_argument("--doc", help="design doc path")
-    parser.add_argument("--scope", help="JSON file that says what the chunk may change, instead of "
-                        "--doc and --chunk; with --all, only its extra checks are used")
-    parser.add_argument("--base", help="commit recorded before the implementer dispatch")
+    parser.add_argument("--all", action="store_true", help="run only the checks")
+    parser.add_argument("--scope", help="JSON file that says what the chunk may change; with --all, "
+                        "only its extra checks are used")
+    parser.add_argument("--base", help="commit the chunk is built on, which HEAD must still be")
     parser.add_argument("--attempt", type=_positive_int, help="attempt number, copied into the report")
     parser.add_argument("--report", required=True, help="JSON report path")
     args = parser.parse_args(argv)
-    if args.scope is not None and (args.doc is not None or args.chunk is not None or args.preflight):
-        parser.error("--scope takes no --doc, --chunk or --preflight")
-    if args.scope is not None and not args.all:
+    if args.all:
+        extra = [name for name in ("base", "attempt") if getattr(args, name) is not None]
+        if extra:
+            parser.error("--all takes no " + ", ".join("--" + e for e in extra))
+    elif args.scope is None:
+        parser.error("one of --scope or --all is required")
+    else:
         missing = [name for name in ("base", "attempt") if getattr(args, name) is None]
         if missing:
             parser.error("--scope requires " + ", ".join("--" + m for m in missing))
-    elif args.chunk is not None:
-        missing = [name for name in ("doc", "base", "attempt") if getattr(args, name) is None]
-        if missing:
-            parser.error("--chunk requires " + ", ".join("--" + m for m in missing))
-    elif args.all:
-        extra = [name for name in ("doc", "base", "attempt") if getattr(args, name) is not None]
-        if extra:
-            parser.error("--all takes no " + ", ".join("--" + e for e in extra))
-    elif not args.preflight:
-        parser.error("one of --chunk, --scope, --all or --preflight is required")
-    else:
-        if args.doc is None:
-            parser.error("--preflight requires --doc")
-        extra = [name for name in ("base", "attempt") if getattr(args, name) is not None]
-        if extra:
-            parser.error("--preflight takes no " + ", ".join("--" + e for e in extra))
     return args
 
 
@@ -821,7 +687,7 @@ def _on_signal(signum, frame):
 def main(argv=None):
     sys.stdout.reconfigure(encoding="utf-8")     # on Windows a pipe gets the ANSI code page
     args = parse_args(argv)
-    mode = "all" if args.all else "preflight" if args.preflight else "chunk"
+    mode = "all" if args.all else "chunk"
     start_dir = os.getcwd()
     report_path = os.path.join(start_dir, args.report)
     try:
@@ -832,7 +698,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
     report = {"version": 1, "mode": mode}
-    label = _label(mode, "?" if args.chunk is None else args.chunk, args.attempt)
+    label = _label(mode, "?", args.attempt)
     timeouts = {}
     try:
         try:
@@ -840,24 +706,14 @@ def main(argv=None):
         except GuardrailError:
             raise GuardrailError("not a git repository")
         root = os.path.realpath(root)
-        doc = None
-        if args.doc is not None:
-            doc_abs = os.path.realpath(os.path.join(start_dir, args.doc))
-            rel = os.path.relpath(doc_abs, root)
-            if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
-                raise GuardrailError(f"--doc {args.doc} is outside the repository")
-            doc = rel.replace(os.sep, "/")
         scope = None
         if args.scope is not None:
             scope = load_scope(os.path.join(start_dir, args.scope), checks_only=args.all)
         if mode == "chunk":
-            if scope:
-                label = _label(mode, scope["chunk"], args.attempt)
-            config = run_chunk_mode(args, root, doc, report, scope)
-        elif mode == "all":
-            config = run_all_mode(root, report, scope)
+            label = _label(mode, scope["chunk"], args.attempt)
+            config = run_chunk_mode(args, root, report, scope)
         else:
-            config = run_preflight_mode(root, doc, report)
+            config = run_all_mode(root, report, scope)
         timeouts = {c["id"]: c["timeoutSec"] for c in config["checks"]}
         code = 0 if report["result"] == "pass" else 1
     except Interrupted:
