@@ -538,6 +538,13 @@ permission prompts for the Jira tools.
 Remove `"Skill(wf-build)"` if it is there: that skill is gone since 3.0.0. Write the updated file, and
 remove no other entries.
 
+The file is machine-local, and `factory build` and `factory close` refuse an untracked file that git does
+not ignore. So in every mode, inside a git repo, run `git check-ignore -q .claude/settings.local.json` and
+`git ls-files --error-unmatch .claude/settings.local.json`. If both fail, it is neither ignored nor
+tracked: append `.claude/settings.local.json` to the local exclude file
+(`git rev-parse --git-path info/exclude`). If it is tracked, leave that as it is and tell the user that
+its changes have to be committed before a build.
+
 ### Step 5b: Working Agreement in CLAUDE.md
 
 Check whether `CLAUDE.md` already has a "Working agreement" section. If not, use

@@ -18,6 +18,7 @@ NOTICE = "<!-- Written by factory close and replaced on every run. Edits here ar
 RUN_ID = r"\d{8}T\d{12}Z"
 REPORT_KEYS = ("review", "checks", "base", "head", "cost_usd")
 SHORT = 10     # characters of a commit id
+COMMIT = r"[0-9a-f]{7,64}"     # no names: HEAD and branches move with the commit of the close record
 
 SECTIONS = {
     "Manual criteria": [
@@ -362,7 +363,12 @@ class _Record(contract._Reader):
                 self.problem(line, f"{section}: a review line, but no commit came after the build")
             elif kind == "review":
                 newest = after[-1]["sha"]
-                if self._commit(root, groups[1]) != newest:
+                names = [name for name, form in ((groups[0], COMMIT + r"\^?"), (groups[1], COMMIT))
+                         if not re.fullmatch(form, name)]
+                if names:
+                    self.problem(line, f"{section}: the review line has {' and '.join(names)} where a commit id "
+                                       f"is expected; the newest commit after the build is {newest[:SHORT]}")
+                elif self._commit(root, groups[1]) != newest:
                     self.problem(line, f"{section}: the review ends at {groups[1]}, not at {newest[:SHORT]}, "
                                        f"the newest of the commits after the build:{_listed(after)}")
         if report["review"] != "clean" and "the build review line" not in seen:
@@ -374,9 +380,7 @@ class _Record(contract._Reader):
 
     @staticmethod
     def _commit(root, name):
-        """The commit's full id, or an empty text for an unknown or ambiguous name."""
-        if name.startswith("-"):     # git would take it for an option
-            return ""
+        """The commit's full id, or an empty text for an unknown or ambiguous one."""
         return git(root, "rev-parse", "--verify", "--quiet", name + "^{commit}", check=False).stdout.strip()
 
     def _earlier(self, items, root, spec, config):

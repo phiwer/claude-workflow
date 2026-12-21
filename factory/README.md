@@ -271,7 +271,7 @@ One Markdown file beside the spec, `<spec without .md>.close.md`, `type: Close R
 | Section | What a person or `/wf-close` writes |
 |---|---|
 | Manual criteria | `- AC3 [pass]: <what was seen>` or `- AC3 [accepted]: <why>`, for each `manual` criterion |
-| After the build | `- build review: <text>` when the build's review was not clean; `- review <from>..<to>: <text>` when commits followed the build, up to the newest one |
+| After the build | `- build review: <text>` when the build's review was not clean; `- review <from>..<to>: <text>` when commits followed the build, up to the newest one, with commit ids and not names such as `HEAD` |
 | Earlier specs | `- supersedes DEMO-1: <text>` or `- changes DEMO-1: <text>`; for a spec outside `specDir`, its path in backticks after the ID |
 | Retrospective | prose |
 

@@ -37,10 +37,15 @@ in it, `EnterWorktree` it. It may be missing, for example on a second close; go 
 
 **Spec.** `docPath` in the context file if that is a new-format spec, else the glob
 `{specDir}/{prefix}/{ticket-lower}-*.v*.md` without names that end in `.close.md`, highest version `{v}`.
+- No new-format spec here: `factory build --branch` commits the spec on the build's branch, so look there
+  before the next two cases. Run
+  `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
+  If it prints a commit, list its branches with `git branch -a --contains <commit>`, tell the user which
+  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop.
 - Only an old-format doc exists (`{specDir}/{prefix}/{ticket-lower}-*.md` without `.v<n>.md` and
   `.close.md`, or `{legacyDocDir}/{ticket-lower}-*.md`; a file there without `spec_format:`): say that
   closing old-format docs is no longer supported since 3.0.0, and stop.
-- No spec at all: point at `/wf-design` and stop.
+- No spec on any branch: point at `/wf-design` and stop.
 
 **Factory.** Run `factory --version`, which prints
 `factory <x.y.z> (<commit>), spec format <n>, close format <m>`.

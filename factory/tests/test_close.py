@@ -320,7 +320,7 @@ class AfterTheBuildTest(CloseCase):
         self.record()
         self.problem(f"for the commits after the build:\n  - {first} Fix b\n  - {second} Fix it again\n")
         self.assertNotIn("only design output", self.output)
-        for name in (first, "nope", "-h"):
+        for name in (first, "0" * 10):
             self.record(after=f"- review {first}^..{name}: clean")
             self.problem(f"the review ends at {name}, not at {second}", f"  - {first} Fix b\n")
         self.record(after=f"- review {first}^..{second}: clean")
@@ -329,6 +329,17 @@ class AfterTheBuildTest(CloseCase):
                       f"- verified again: on {self.sha('HEAD')[:10]}, 2 checks pass, no mentions of removed names\n",
                       self.read(RECORD))
         self.assertEqual(self.status(), f" M {RECORD}\n")
+
+    def test_a_review_names_commits_by_id(self):
+        self.report()
+        fix = self.commit_file("b.txt", "2", "Fix b")
+        # HEAD and work are the newest commit now, but not once the close record is committed.
+        for start, end, names in ((fix + "^", "HEAD", "HEAD"), (fix + "^", "work", "work"),
+                                  (fix + "^", "-h", "-h"), ("main", fix, "main"), ("x", "HEAD", "x and HEAD")):
+            with self.subTest(names):
+                self.record(after=f"- review {start}..{end}: clean")
+                self.problem(f"the review line has {names} where a commit id is expected; the newest commit "
+                             f"after the build is {fix}\n")
 
     def test_the_closes_own_commits(self):
         self.report()
@@ -383,7 +394,8 @@ class RebaseTest(CloseCase):
         self.report()
         git(self.root, "rm", "-q", "a.txt")
         git(self.root, "commit", "-q", "-m", "gone")
-        self.record(after="- review x..HEAD: clean")
+        gone = self.sha("HEAD")[:10]
+        self.record(after=f"- review {gone}^..{gone}: clean")
         self.problem("verify: has-a failed\n")
 
     def test_a_removed_name_is_back(self):

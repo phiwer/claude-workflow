@@ -119,10 +119,16 @@ Find the spec: `docPath` in the context file if that is a new-format spec, else 
 
   An approved spec is never edited. Changing it means a new version, which this skill does not do
   yet (planned as WF-18 of this plugin): say so.
+- **No new-format spec here, but one on another branch.** `factory build --branch` commits the spec on the
+  build's branch, so look there before the next two cases. Run
+  `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
+  If it prints a commit, list its branches with `git branch -a --contains <commit>`, tell the user which
+  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop. Do not
+  start a second spec.
 - **Only an old-format doc exists** (see Step 0). Tell the user, read it as input, like a
   discovery, and go on with Step 2 to write a new-format spec. Ask the user before deleting the old
   file.
-- **Nothing exists:** start at Step 2.
+- **Nothing exists on any branch:** start at Step 2.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -205,6 +211,16 @@ For medium and large:
    predicted in step 1. If either differs, say so to the user and give them the one-line fix
    (you can no longer correct the file yourself):
    `! sed -i 's|<predicted>|<actual>|' .claude/workflow/{TICKET}-context.json`
+
+   Then check that the worktree has the factory's files. It may start from the remote's default branch
+   (`worktree.baseRef`), which lacks commits that were never pushed. In the worktree, run
+   `git cat-file -e HEAD:.claude/guardrails.json`, and `git show HEAD:.factory/config.json` when Step 0
+   needed that file; it must name the same `specDir`. If one is missing or differs, look for its commit
+   with `git -C {GIT_MAIN_ROOT} log -1 --format='%h %s' -- <file>`:
+   - There is one: tell the user that this commit is not in the worktree, and offer to run
+     `git merge {the branch of GIT_MAIN_ROOT}` in the worktree, which also brings that branch's other
+     unpushed commits. Do not write the spec before `.factory/config.json` is right.
+   - There is none: the project has no committed guardrails yet. Go on; Step 4 offers to write them.
 3. Run `factory template` and read all of it, once: its questions and "How to write it" are the
    rules of the format. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.v1.md` from the
    template inside its one fence of four backticks marked `markdown`, without the comments and with
