@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-18",
+    "version": 1,
+    "file": "wf-18-way-back.v1.md",
+    "sha256": "6c0dfef489d35673077b27db84363cbe378a6768845778d9395234b1d477de82"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-21T17:12:32+00:00",
+  "confirmedBy": "--yes",
+  "commit": "4a9bf00423bfb4f956eccfbf68933ce82842128a",
+  "baseline": {
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "new-version-tests": "fail",
+    "status-tests": "fail",
+    "earlier-versions-tests": "fail",
+    "factory-version": "fail",
+    "design-skill": "fail",
+    "close-skill": "fail",
+    "plugin-version": "fail"
+  }
+}
