@@ -72,7 +72,8 @@ REVIEW = {"answer": {"findings": [], "docDrift": []}}
 STOP = {"status": "STOPPED", "escalation": "the plan is wrong"}
 
 
-class FixtureBuildTest(FixtureCase):
+class BuildCase(FixtureCase):
+    """The fixture with an approved spec, and what a test needs to build it. Has no tests itself."""
     def setUp(self):
         super().setUp()
         self.plan = os.path.join(self.tmp, "plan.json")
@@ -118,6 +119,8 @@ class FixtureBuildTest(FixtureCase):
     def report(self):
         return self.read(git(self.root, "ls-files", "docs/builds").stdout.split()[-1])
 
+
+class FixtureBuildTest(BuildCase):
     def test_a_clean_build(self):
         before = self.read(DOC), self.read(APPROVAL)
         first = chunk_1(deviations=["named it\ndifferently"], docGaps=["tabs"])
@@ -329,7 +332,7 @@ class FixtureBuildTest(FixtureCase):
     def test_interrupted_in_preflight(self):
         with mock.patch("factory.against_repo.guardrails.run_check", side_effect=KeyboardInterrupt):
             self.assertEqual(self.build(), 2)
-        self.assertNotIn("The chunk's work", self.output)
+        self.assertNotIn("Ways on", self.output)
         self.assertFalse(self.exists("docs/builds"))
 
     @unittest.skipUnless(os.name == "posix", "process groups")

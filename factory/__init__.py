@@ -1,3 +1,3 @@
 """Factory: a deterministic build runner that calls an LLM only inside single steps."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"

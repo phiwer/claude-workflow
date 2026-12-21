@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import against_repo, approval, close, contract, evals, progress, workflow
+from . import against_repo, approval, close, contract, evals, progress, status, workflow
 from .common import (HERE, FactoryError, git, identity, read_json, refuse_own_repo, repo_root,
                      write_text)
 from .engine import EXIT, Run, build
@@ -143,20 +143,27 @@ def cmd_build(args):
         git(root, "switch", "-q", "-c", args.branch)
     run = Run(root, spec, flow, config, overrides, args.allow_default_branch, args.resume)
     print(f"Building {spec['id']} version {spec['version']}: {spec['title']}", flush=True)
-    status, message = build(run)
-    print(f"\n{status.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
+    result, message = build(run)
+    print(f"\n{result.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
     if run.report:
         print(f"Build report: {run.report}")
     if run.warning:
         print(f"factory: warning: {run.warning}", file=sys.stderr)
     if message:
         print(message)
-    if status in ("parked", "interrupted") and run.results:    # else preflight was interrupted
-        print("\nThe chunk's work is uncommitted in the tree. Then either:\n"
-              "  - fix it by hand and run the same command with --resume: it is checked, then committed\n"
-              "  - or discard it and run again\n"
-              f"If the spec was wrong: {progress.advice(root, spec, config)}")
-    return EXIT[status]
+    if result != "passed" and run.results and run.results[0]["verdict"] == "pass":    # it got past preflight
+        try:
+            text = status.ways_on(root, spec, config, progress.read(root, spec, config))
+        except FactoryError as exc:
+            text = str(exc)     # the build's own result stays the exit code
+        print(f"\n{text}")
+    return EXIT[result]
+
+
+def cmd_status(args):
+    root = repo_root(os.getcwd())
+    print(status.describe(root, workflow.load_config(root), args.spec))
+    return 0
 
 
 def cmd_eval(args):
@@ -217,6 +224,10 @@ def main(argv=None):
     run.add_argument("--resume", action="store_true",
                      help="the uncommitted changes are work on the next chunk: check them first")
     run.set_defaults(run=cmd_build)
+
+    state = commands.add_parser("status", help="show where a spec stands and how to go on; changes nothing")
+    state.add_argument("spec", help="ticket ID or path of the spec")
+    state.set_defaults(run=cmd_status)
 
     closing = commands.add_parser("close", help="check and complete the close record of a built spec")
     closing.add_argument("spec", help="ticket ID or path of the spec")

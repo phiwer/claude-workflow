@@ -48,8 +48,8 @@ def close(root, config, target):
     spec = approval.load(root, contract.find(root, config["specDir"], target))
     approved = approval.verify(root, spec)
     path = record_path(spec["doc"])
-    reports = _reports(root, spec, config)
-    report, later = _passed_report(reports, spec, config)
+    built = reports(root, spec["id"], config["reportDir"])
+    report, later = _passed_report(built, spec, config)
     report_commit = _report_commit(root, spec, config, report)
     rebased = git(root, "merge-base", "--is-ancestor", report["head"], "HEAD", check=False).returncode != 0
     after, same_code = _after_the_build(root, spec, config, path, report_commit)
@@ -90,7 +90,7 @@ def close(root, config, target):
                          if rebased else "no"),
         f"- verified again: {verified}",
         f"- project checks changed since approval: {_checks_changed(root, approved)}",
-        f"- build cost: {sum(r['cost'] for r in reports):.2f} USD over {len(reports)} runs",
+        f"- build cost: {sum(r['cost'] for r in built):.2f} USD over {len(built)} runs",
         f"- closed: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
         "", *_tokens(root, spec, config)]) + "\n"
     if old is None or _undated(old) != _undated(new):
@@ -100,12 +100,12 @@ def close(root, config, target):
 
 # --- the build -----------------------------------------------------------------------------
 
-def _reports(root, spec, config):
-    """The frontmatter of every build report of this ID, sorted by version and run, with `path`, `run`,
-    `number` (the spec version) and `cost`."""
-    folder = posixpath.normpath(config["reportDir"])
+def reports(root, spec_id, folder):
+    """The frontmatter of every build report of this ID in a folder of the repo, sorted by version and
+    run, with `path`, `run`, `number` (the spec version) and `cost`."""
+    folder = posixpath.normpath(folder)
     full = os.path.join(root, folder)
-    pattern = re.compile(rf"{re.escape(spec['id'].lower())}-v(\d+)-({RUN_ID})\.md")
+    pattern = re.compile(rf"{re.escape(spec_id.lower())}-v(\d+)-({RUN_ID})\.md")
     found = []
     for name in os.listdir(full) if os.path.isdir(full) else []:
         match = pattern.fullmatch(name)

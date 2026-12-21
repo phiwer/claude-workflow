@@ -21,10 +21,11 @@ Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM ha
 factory check DEMO-1                    # validate the spec, show the steps and workers
 factory approve DEMO-1                  # run its checks, show a summary, ask, record the approval
 factory build DEMO-1 --branch demo-1    # build it
+factory status DEMO-1                   # show where it stands and how to go on; changes nothing
 factory close DEMO-1                    # check and complete the close record of a built spec
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.3.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.4.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -38,6 +39,8 @@ and the `results.json` of an eval.
 | 1 | Parked or failed. A person has to decide. |
 | 2 | No verdict: not approved, invalid input, a broken environment, an unusable answer. |
 
+`status` exits with 0 whatever it has to tell, also when the spec is not approved or its last build failed.
+It exits with 2 when it cannot tell: there is no such spec, or the spec or a build report cannot be read.
 `check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
 `close` exits with 0 when the close record is complete, 1 when a person has something to do, and 2 when
 it cannot close at all.
@@ -60,8 +63,8 @@ it cannot close at all.
 `check --run-checks` runs the checks too, without asking. An approval records who decided what; it is
 not a security control.
 
-**A correction is a new version:** a new file ending in `.v2.md`, approved again. It starts over, on a
-branch without version 1's chunks. When that is needed, the message prints the git commands.
+**A correction is a new version:** a new file ending in `.v2.md`, approved again. It starts over, without
+version 1's chunks, see [After a stopped build](#after-a-stopped-build).
 
 **Progress is in the commits.** The message of each chunk's commit ends with
 
@@ -74,12 +77,33 @@ a squash as long as its message contains them. If they are lost, the build stops
 that records a chunk as done. After a reverted chunk, it asks for a new version.
 *Known limit:* it does not notice a revert that was rebased afterwards, or the revert of a merge commit.
 
-**A parked chunk** stays uncommitted in the tree. Fix it and add `--resume`: the work is checked
-first, and goes to a worker only if it fails. The commit still lists the deviations that the earlier
-run's worker reported, as long as that run's folder exists. Or discard it and build again.
+### After a stopped build
 
-**When `verify` fails,** all chunks are committed already. Commit a fix and build again: it goes
-straight to `verify`.
+A build that stops after `preflight` prints the ways on, with every command. `factory status DEMO-1` prints
+them again at any later time, with the reason from the build report, the finished chunks, the uncommitted
+files and the stashes. If another branch has a newer version or a newer build, it names that branch instead.
+
+| What was wrong | Way on |
+|---|---|
+| Neither the code nor the plan, for example a cost limit or a crashed worker | Run it again: with `--resume` if a chunk's work is uncommitted, else without. Or stash that work and start the chunk over. |
+| The code | Fix it in the files that the chunk lists, then build with `--resume`. When every chunk is committed, for example after a failed `verify`, commit the fix and build without it: that goes straight to `verify`. |
+| The plan | Run the printed git commands, then write version 2. |
+
+**`--resume`** checks the uncommitted work first, and it goes to a worker only if it fails. The commit still
+lists the deviations that the earlier run's worker reported, as long as that run's folder exists. It refuses
+when the spec's own records, such as its token ledger, are uncommitted and the chunk does not list them:
+commit or restore them first.
+
+**Where version 2 starts:**
+
+- **No chunk is committed:** on the same branch, after the unfinished work is stashed.
+- **A chunk is committed:** on a new branch, `demo-1-v2`, that starts right before the first chunk commit, so
+  commits made earlier on the branch are kept. The commands stash the unfinished work and commit version 1's
+  spec, approval, ledger and build reports there. Other commits made after the first chunk stay behind; they are
+  listed, for you to cherry-pick.
+- **A chunk was recorded by hand,** with an empty commit: the new branch starts at the merge base with the
+  default branch, because the commit's parent holds the chunk's code already.
+- **`demo-1-v2` exists already:** the commands switch to it and add only the records that it lacks.
 
 ## What the steps pass on
 
@@ -317,8 +341,8 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `workers.py` is the only file that knows a vendor, `workflow.py` reads the steps and config,
 `report.py` writes the output, `evals.py` runs the evals. For the spec: `contract.py` reads it,
 `against_repo.py` compares it with the repo, `approval.py` writes and verifies the approval,
-`progress.py` reads the finished chunks from the commits, and `close.py` checks and completes the close
-record.
+`progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
+on, and `close.py` checks and completes the close record.
 
 ```bash
 python3 -m unittest discover -s factory/tests    # no LLM calls
