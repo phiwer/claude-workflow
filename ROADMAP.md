@@ -82,6 +82,12 @@ the check after the merge to `main`, and `factory template` writes CRLF on Windo
 
 **Depends on:** WF-14, WF-15. Suggested tier: medium or large.
 
+**Status:** done, built and closed 2026-12-21:
+[docs/specs/wf/wf-16-skills-new-spec.v1.md](docs/specs/wf/wf-16-skills-new-spec.v1.md), with its
+[close record](docs/specs/wf/wf-16-skills-new-spec.v1.close.md). Still open: two small gaps in the worktree
+check of `/wf-design`, which WF-19 should fix because it changes the same check, and the first real
+`/wf-init` upgrade, in delta-report.
+
 ## WF-17 `factory template` writes LF on every system
 
 **Goal:** `factory template > spec.md` gives the same bytes as `factory/spec-template.md` on Windows too.
