@@ -129,7 +129,7 @@ headings and frontmatter only, `status: exploring`, `previous:` empty.
 
 If absent, write `{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json`, so token usage
 can be recorded. The name deliberately ends in `.context.json`, not `-context.json`, so that
-`/wf-build` and `/wf-clear-context`, which glob `*-context.json` for tickets, never see it. The complete file:
+`/wf-clear-context`, which globs `*-context.json` for tickets, never sees it. The complete file:
 ```json
 {
   "featureId": "discovery-{slug}",

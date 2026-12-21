@@ -1,6 +1,6 @@
 ---
 name: wf-init
-description: Initialize or upgrade the feature workflow for a project — detects tech stack, proposes review agents (asks user to confirm), creates agent files and project-config.json. Re-run after a plugin update to refresh generated agents to the current template without touching project-specific content.
+description: Initialize or upgrade the feature workflow for a project — detects tech stack, proposes review agents (asks user to confirm), creates agent files and project-config.json. Re-run after a plugin update to refresh generated agents to the current template and, with your consent, retire old config keys, without touching project-specific content.
 allowed-tools: Read, Glob, Grep, Bash, Write, AskUserQuestion, ToolSearch
 model: sonnet
 ---
@@ -9,9 +9,10 @@ model: sonnet
 
 Set up the feature workflow for this project by detecting the tech stack, proposing
 appropriate project agents, and creating the necessary config files. The default flow is
-`/wf-design` → `/wf-build` → `/wf-close` (design-first, Elephant-Goldfish); the plugin ships
-its own researcher, goldfish, critic, implementer and code-reviewer agents, so the project
-agents created here are domain specialists that `/wf-design` can call on for research and
+`/wf-design` → `factory approve` → `factory build` → `/wf-close` (design-first,
+Elephant-Goldfish). `factory` is a command-line tool, installed separately, that the user runs in a
+terminal. The plugin ships its own researcher, goldfish, critic and code-reviewer agents, so the
+project agents created here are domain specialists that `/wf-design` can call on for research and
 review.
 
 ## Instructions
@@ -27,14 +28,14 @@ worth protecting, so never fall through to a silent full setup. Ask first.
 `.claude/workflow/` is git-ignored, so a fresh clone or a new git worktree has the agents but
 no `project-config.json`. Gating on both would make the upgrade option unreachable exactly
 where this plugin expects you to work, and would regenerate tuned agents without asking. The
-upgrade path does not read `project-config.json`, except for the Jira offer in Step 0 (Step 4J), which
-reads it and, on a verified setup, adds only the `jira` key.
+upgrade works without `project-config.json`; when the file exists, Steps 4U and 4J read it and change
+only the keys named there, each with the user's consent.
 
 - Use AskUserQuestion. If the config is missing, say so in the question text and note that
   "Re-run full setup" will recreate it:
   - header: "Already configured"
   - question: "This project already has agents{, but no project-config.json (normal in a fresh clone or worktree)}. What would you like to do?"
-  - option1: label="Upgrade agents to current template", description="Refresh the generated boilerplate in existing agents to this plugin version. Project-specific content is never rewritten."
+  - option1: label="Upgrade agents to current template", description="Refresh the generated boilerplate in existing agents to this plugin version, and offer to update retired config keys. Project-specific content is never rewritten."
   - option2: label="Add missing agents only", description="Keep existing agents, generate any that are missing"
   - option3: label="Re-run full setup", description="Regenerate all agents and overwrite project-config.json"
   - option4: label="Cancel", description="Exit without changes"
@@ -44,10 +45,21 @@ reads it and, on a verified setup, adds only the `jira` key.
 - Set a flag `replaceAgents=true` if user selects "Re-run full setup"
 - Set a flag `upgradeOnly=true` if user selects "Upgrade agents to current template". In that
   case **skip Steps 1, 2 and 3** (no stack detection, no agent proposal, no generation — the
-  agent roster is whatever the project already has) and run Step 3U instead, then Step 4b,
-  then continue from Step 5. Leave `project-config.json` untouched, with one exception: if it
-  exists and has no `jira` block, offer Step 4J once (a first question "Use Jira?"; on no, change
-  nothing) and, on a verified setup, add only the `jira` block to the config.
+  agent roster is whatever the project already has) and run Step 0b, then Step 3U, Step 4U and
+  Step 4b, then continue from Step 5. `project-config.json` keeps every path and choice in it. With
+  consent, an upgrade may only remove retired keys and add `lensFile` (Step 4U), and add `jira`: if
+  the file exists and has no `jira` block, offer Step 4J once (a first question "Use Jira?"; on no,
+  change nothing) and, on a verified setup, add only that block.
+
+### Step 0b: Check the Factory
+
+Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
+0.2.0 or later is needed.
+- **Command missing:** print the install lines, `uv tool install
+  git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
+  `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
+  and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
+- **Version below 0.2.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
 
@@ -130,7 +142,7 @@ To generate an agent file, write `.claude/agents/{name}.md` with this structure:
 ```markdown
 ---
 name: {agent-name}
-description: Research & review of {focus area} — {3-5 concrete topics}. {Optional routing hint: either "Use as the {security|data|api|concurrency} lens" if this agent covers one of the four lenses in wf-design/references/critic-lenses.md, or a boundary against the agent it is most often confused with, e.g. "Not domain modelling".}
+description: Research & review of {focus area} — {3-5 concrete topics}. {Optional routing hint: either "Use as the {security|data|api|concurrency|ddd-hexagonal|frontend} lens" if this agent covers one of the six lenses in wf-design/references/critic-lenses.md, or a boundary against the agent it is most often confused with, e.g. "Not domain modelling".}
 tools: Read, Glob, Grep
 model: sonnet
 ---
@@ -201,8 +213,8 @@ conventions in CLAUDE.md. Make the agent content specific to this project's tech
 not generic boilerplate.
 
 The descriptions are how `/wf-design` picks between these agents, so make them discriminating.
-`references/critic-lenses.md` in `wf-design` defines four lenses — security, data, api and
-concurrency — and a project agent may stand in for a lens critic when it covers the same risk.
+`references/critic-lenses.md` in `wf-design` defines six lenses — security, data, api, concurrency,
+ddd-hexagonal and frontend — and a project agent may stand in for a lens critic when it covers the same risk.
 Work out which agent covers each lens and say so in that agent's description; a lens with no
 claimant silently falls back to the general critic, which carries no project context. Where a
 lens does not apply to this project, leave it unclaimed rather than forcing a fit.
@@ -232,8 +244,9 @@ not changes to make:
 
 - A `description` that does not start with `Research & review of` — it predates the dual-mode
   wording and may not route correctly.
-- Any of the four lenses in `wf-design/references/critic-lenses.md` (security, data, api,
-  concurrency) that no agent's description claims.
+- Any of the six lenses in `wf-design/references/critic-lenses.md` (security, data, api,
+  concurrency, ddd-hexagonal, frontend) that applies to this project and that no agent's description
+  claims.
 - An agent with no `.claude/context/{name}.md` companion, or a Project Context section with no
   "For compact project-convention reference" line, when `.claude/context/` exists.
 
@@ -241,9 +254,10 @@ Output a table: agent | fixed zone (upgraded from X / already current / skipped)
 Then state plainly that custom-zone findings were reported only, and that fixing one is an
 ordinary edit the user can ask for.
 
-Continue with Step 5 (permissions) and Step 6 (context excerpts), both of which are already
-idempotent. Skip Step 4 except the Jira offer (4J) described in Step 0 — `project-config.json` is the user's,
-and an upgrade must not reset paths they chose, so only the `jira` key may be added.
+Continue with Step 4U (config), Step 4b (spec layout), Step 5 (permissions) and Step 6 (context
+excerpts), all of which can be repeated safely. Skip Step 4 except the parts that Step 4U names and
+the Jira offer (4J) described in Step 0: `project-config.json` is the user's, and an upgrade must not
+reset paths they chose.
 
 ### Step 4: Write Project Config
 
@@ -253,10 +267,18 @@ AskUserQuestion call, asked one after another, never batched with another questi
 Use AskUserQuestion:
 - header: "Spec directory"
 - question: "Where should specs go?"
-- option1: label="docs/specs (Recommended)", description="Each spec goes in a folder per ticket prefix, e.g. docs/specs/tra/tra-1544-short-name.md, and the token ledger is one file per ticket in docs/specs/token-ledger/"
+- option1: label="docs/specs (Recommended)", description="Each spec goes in a folder per ticket prefix, e.g. docs/specs/tra/tra-1544-short-name.v1.md, and the token ledger is one file per ticket in docs/specs/token-ledger/"
 - option2: label="Custom path", description="Enter another directory"
 
 Note whether `{specDir}` exists; if not, it will be created by the first `/wf-design`.
+
+**The factory's `specDir`.** The factory does not read `project-config.json`. It takes `specDir` from
+`.factory/config.json`, default `docs/specs`. If that differs from `{specDir}`, use AskUserQuestion
+(header "Factory config"): "The factory looks for specs in {factory's specDir}. Write {specDir} to
+.factory/config.json?" with "Yes (Recommended)" and "No, I will do it myself". On yes, write
+`{"version": 1, "specDir": "{specDir}"}`, or set only that key in an existing file. Tell the user to
+commit it before the first `/wf-design`, which stops as long as the two differ: the build refuses an
+uncommitted file like this one, and a new worktree would not have it.
 
 **Roadmap file (optional).** Projects that track tickets in an issue tracker (Jira, GitHub
 Issues) have no roadmap file; projects without one may keep their board in the repo. Look for
@@ -271,33 +293,27 @@ Then ask whether specs are kept after a ticket closes:
 
 Use AskUserQuestion:
 - header: "Keep specs?"
-- question: "Should /wf-close keep a ticket's spec in the repo, or delete it once the ticket is closed? Deleting suits repos that don't want specs at all; the retrospective and rule updates are still harvested first, and git history keeps the file."
-- option1: label="Keep specs (Recommended)", description="The spec stays in {specDir} as history; later /wf-design sessions read it"
-- option2: label="Delete on close", description="/wf-close deletes the spec (and its assets folder) after harvesting it; only the token ledger remains"
+- question: "Should /wf-close keep a ticket's spec in the repo, or remove it once the ticket is closed? Removing suits repos that don't want to keep specs; the retrospective and rule updates are harvested first, and git history keeps every file."
+- option1: label="Keep specs (Recommended)", description="The spec, its approval and its close record stay in {specDir} as history; later /wf-design sessions read them"
+- option2: label="Remove after the close", description="After the close is committed, /wf-close removes the spec, its approval, its close record and its assets folder in a commit of its own; the token ledger and the build reports remain"
 
-Set `deleteSpecOnClose` to `true` only for "Delete on close"; otherwise omit the key.
+Set `deleteSpecOnClose` to `true` only for "Remove after the close"; otherwise omit the key.
 
-Then ask about the design doc template:
+Then ask about a lens file:
 
-The plugin bundles three templates (in `/wf-design`'s `references/templates/`). Recommend one
-from Step 1:
-- `frontend` when the project is mainly a web frontend (Angular, React, Vue, Svelte… in
-  `package.json`), even if it also has a small server for serving it.
-- `ddd-hexagonal` only when the code shows DDD with ports and adapters: packages or folders
-  named like `domain`, `application`/`port`, `adapter`/`infrastructure`; aggregates or
-  invariants in `CLAUDE.md` or `.claude/rules/`; architecture tests such as ArchUnit. A plain
-  layered backend (controller → service → repository) is **not** this; recommend `default`.
-- `default` otherwise, or when unsure.
+`/wf-design` can add **lens critics** to the review of a design, each with a checklist for one kind
+of risk. The plugin bundles six (security, data, api, concurrency, ddd-hexagonal, frontend). A project
+can add its own in one file, in the form described under "Project lenses" in `/wf-design`'s
+`references/critic-lenses.md`.
 
-Use AskUserQuestion, putting the recommended option first with "(Recommended)" after its label:
-- header: "Doc template"
-- question: "Which design doc template should /wf-design use? (A project template must keep the frontmatter, Gates, Alternatives, Implementation with Chunk progress, and As-built.)"
-- option: label="Default", description="Generic template for any project: problem, context, plan, alternatives, chunks, verification"
-- option: label="Frontend", description="Adds UI states, components, state and data flow, backend contract, routing and access, translations, accessibility"
-- option: label="DDD / hexagonal backend", description="Only for backends built with DDD and ports and adapters. Adds domain language, aggregates and invariants, transaction boundary, ports, failure semantics"
-- option: label="Project template", description="Give a path to your own template file in the repo"
+Use AskUserQuestion:
+- header: "Lens file?"
+- question: "Does this project have review questions of its own that /wf-design should offer as critic lenses, besides the six bundled ones? They live in one file in the repo."
+- option1: label="No (Recommended)", description="Use the bundled lenses only; you can add a lens file later"
+- option2: label="Yes, use a file", description="Give the path of the file, from the repo root"
 
-Set `designTemplate` to `default`, `frontend` or `ddd-hexagonal`, or to the path the user gives.
+On yes, set `lensFile` to that path. If the file does not exist, ask what the lenses should check,
+draft the file in the form above, and write it once the user agrees. On no, omit the key.
 
 Then ask about git worktrees:
 
@@ -309,24 +325,25 @@ Use AskUserQuestion:
 
 Set `worktreesEnabled` to `true` or `false` accordingly.
 
-Then ask about guardrails (full setup only; this step is skipped in `upgradeOnly` mode, and
-existing projects add the file by hand from the README example). Guardrails are deterministic
-checks that `/wf-build` runs on every chunk before it commits; the rules are in
+Then ask about guardrails (in `upgradeOnly` mode, Step 4U decides whether to ask). Guardrails are
+deterministic checks that `factory build` runs on every chunk before it commits; the rules are in
 `{SKILL_DIR}/../../references/guardrails.md` (read it first if the user says yes).
 
-If `.claude/guardrails.json` already exists, do not ask: say it exists, leave it untouched and
-count its `checks` for Step 7.
+If `.claude/guardrails.json` already exists, do not ask: say it exists, leave it untouched, count its
+`checks` for Step 7, and if it is not in `HEAD`
+(`git cat-file -e HEAD:.claude/guardrails.json` fails), tell the user to commit it.
 Otherwise use AskUserQuestion:
 - header: "Guardrails?"
-- question: "Run deterministic guardrails on every chunk in /wf-build? A committed .claude/guardrails.json lists check commands (compile, architecture tests, tests) and protected paths. /wf-build runs them after each implementer, retries a failing chunk up to maxAttempts times and does not commit it until they pass. Chunks are then built one at a time."
-- option1: label="Yes — write .claude/guardrails.json", description="Shared with the team; active once committed"
-- option2: label="No — skip", description="No guardrails; /wf-build reviews and commits as before"
+- question: "Write .claude/guardrails.json? factory build needs this file committed and does not run without it. It lists check commands (compile, architecture tests, tests) and protected paths. The factory runs the checks on every chunk, tries a failing chunk again up to maxAttempts times, and commits only what passes."
+- option1: label="Yes — write .claude/guardrails.json (Recommended)", description="Shared with the team; active once committed. The list of checks may be empty."
+- option2: label="No — skip", description="factory check, approve and build refuse until the file is committed"
 
 On yes:
 1. Propose the checks: from the test and static-analysis commands in `CLAUDE.md` and the build
    tool detected in Step 1, choose a short list ordered cheapest first (compile, then
    architecture or lint, then tests), each with an `id`, the `run` command and a `timeoutSec`.
-   This is your judgment, not a fixed mapping. With no command found, propose `[]`.
+   This is your judgment, not a fixed mapping. With no command found, offer
+   `{"version": 1, "checks": []}`, which is valid and enough for a build.
 2. Show the proposed `checks` to the user and let them confirm or edit the list
    (AskUserQuestion, header "Guardrail checks": "Use these checks?" with options "Use them" and
    "Edit them"; on edit, take the user's list).
@@ -339,20 +356,21 @@ On yes:
      "protectedPaths": ["CLAUDE.md", ".claude/rules/**"]
    }
    ```
-4. Tell the user that guardrails become active once the file is committed, and that CI should
+4. Tell the user to commit the file, since `factory build` reads it from `HEAD`, and that CI should
    run the same commands and protect the same paths.
 
 Remember `guardrailChecks` (the number of checks written, or "not configured") for Step 7; in
 `upgradeOnly` mode take it from an existing `.claude/guardrails.json`, if any. Do
 not store anything about guardrails in `project-config.json`. In `localOnly` mode,
-`.claude/guardrails.json` is not added to the exclude file: it only takes effect when committed.
+`.claude/guardrails.json` is not added to the exclude file: it only takes effect when committed. The
+same holds for `.factory/config.json`.
 
 Then ask whether the workflow files are shared with the team:
 
 Use AskUserQuestion:
 - header: "Share files?"
 - question: "Should the workflow files be committed for your teammates, or stay local to your clone? Agents in `.claude/agents/` load in every Claude Code session in the repo, so committing them adds them for everyone."
-- option1: label="Local only (Recommended when colleagues don't use this workflow)", description="Hide agents, context excerpts, config, specs and a project template via .git/info/exclude (per clone, no shared file touched). Nothing shows in git status."
+- option1: label="Local only (Recommended when colleagues don't use this workflow)", description="Hide agents, context excerpts, config, discoveries and a lens file via .git/info/exclude (per clone, no shared file touched). Specs, approvals, build reports and guardrails are not hidden: a build needs them committed."
 - option2: label="Share with the team", description="Agents, context and specs can be committed; only .claude/workflow/ is added to .gitignore"
 
 Set `localOnly` to `true` or `false`. Do not store it in `project-config.json`.
@@ -395,7 +413,7 @@ Write `.claude/workflow/project-config.json`:
 ```json
 {
   "specDir": "{specDir}",
-  "designTemplate": "{default | frontend | ddd-hexagonal | path}",
+  "lensFile": "{path, only if the user chose one; otherwise omit the key}",
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
   "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
   "worktreesEnabled": {true or false},
@@ -418,16 +436,52 @@ never shared. Run `git rev-parse --is-inside-work-tree 2>/dev/null` first; if it
 (`git rev-parse --git-path info/exclude`; it is per clone and never pushed), skipping lines
 already present:
 - `.claude/workflow/`, `.claude/agents/`, `.claude/context/`
-- `{specDir}/` (and, if `{specDir}` is a path inside the repo, nothing else for specs)
 - `{discoveryDir}/` (`discoveryDir` from the config, default `docs/discovery/`), where
   `/wf-discover` writes its docs and diagrams
-- the project template's path, if `designTemplate` is a path inside the repo
+- the lens file's path, if `lensFile` is set and the file is not tracked. With `worktreesEnabled`,
+  suggest committing it instead: a worktree does not have an untracked file, and `/wf-design` then
+  goes on with the bundled lenses only.
+
+Never exclude `{specDir}/`: the factory refuses to build a spec that git ignores. If an earlier version
+of this skill added that line to the exclude file, say so and remove it if the user agrees. Someone who
+wants no specs in the repo afterwards chooses "Remove after the close" above.
+
 Then run `git status --short` and tell the user what is still visible. Exclude rules do not
 hide files that are already tracked, so report any workflow file git already tracks instead of
 claiming it is hidden. Also tell the user the agents still load in their own sessions in this
 repo; only teammates are unaffected.
 
-### Step 4b: Move specs to the per-prefix layout
+### Step 4U: Upgrade the Config (upgradeOnly only)
+
+Each item is a question of its own (AskUserQuestion), and on no, nothing changes. Skip items that do
+not apply. Items 1 and 2 need `project-config.json`; if it is missing, say so and go on with item 3.
+
+1. **`designTemplate` is set.** It was retired in 3.0.0: `/wf-design` takes the form of a spec from
+   `factory template`, and the questions of the design templates are critic lenses now.
+   - `frontend` or `ddd-hexagonal`: the bundled lens of the same name has its questions.
+   - A path to a project template: offer to draft a lens file from it. Read the template and the form
+     under "Project lenses" in `/wf-design`'s `references/critic-lenses.md`. Turn what each section
+     asks for into questions that a critic can check a design against, grouped in one lens per kind of
+     risk, each with a "Use when:" line. Leave out sections that every spec has (problem, plan,
+     alternatives, chunks, progress, as-built) and questions that a bundled lens asks already. Show
+     the draft, ask where to put it (suggest `.claude/critic-lenses.md`), write it once the user
+     agrees, never over an existing file, and set `lensFile` to that path. The file has to be
+     committed, or `factory build` refuses because of it; if the setup is local only (the exclude file
+     lists `.claude/agents/`), add its path there instead. Leave the template file; say that nothing
+     reads it any more.
+
+   Then offer to remove the `designTemplate` key, and say why. If the user declined the lens file, say
+   that the template's own questions are not asked any more.
+2. **The factory's `specDir`** differs from the config's `specDir` (default `docs/specs`): make the offer
+   under "The factory's `specDir`" in Step 4.
+3. **`.claude/guardrails.json` is not in `HEAD`** (`git cat-file -e HEAD:.claude/guardrails.json`
+   fails): go through the guardrails part of Step 4. For its proposal, find the build tool as in
+   Step 1.
+4. **The exclude file** (`git rev-parse --git-path info/exclude`) has a line for `{specDir}/`, from an
+   earlier local-only setup: offer to remove that line, since the factory refuses to build a spec that
+   git ignores.
+
+### Step 4b: Move old specs to the per-prefix layout
 
 Before 2.5, specs went into a flat `designDir` (default `docs/design`). Now each lives in
 `{specDir}/{prefix}/`, where `{prefix}` is the ticket ID's part before the first `-`,
@@ -440,18 +494,19 @@ lowercased (`TRA-1544` → `tra`). Runs in every mode, including the agent upgra
 3. Leave specs of tickets still in flight: those with a context file in (`{GIT_MAIN_ROOT}` =
    `git worktree list 2>/dev/null | head -1 | awk '{print $1}'`)
    `{GIT_MAIN_ROOT}/.claude/workflow/` or `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/`.
-   `/wf-close` moves each one when its ticket closes.
+   `/wf-design` finds them where they are and reads them as input for a spec in the new format.
 4. If any specs remain to move, use AskUserQuestion:
    - header: "Move specs"
    - question: "Found {n} specs in {legacyDocDir}. Move them to {specDir}/<ticket prefix>/, e.g.
-     {specDir}/tra/tra-1544-short-name.md? ({m} in-flight tickets stay until /wf-close.)"
+     {specDir}/tra/tra-1544-short-name.md? ({m} specs of tickets in flight stay where they are.)"
    - option1: label="Move them (Recommended)", description="git mv for tracked files, mv for untracked ones, including each ticket's -assets folder. Nothing is committed."
    - option2: label="Leave them", description="They are still found where they are; /wf-init asks again next time"
 5. On "Move them": move each spec and its `{ticket-lower}-assets/` folder to
    `{specDir}/{prefix}/`, with `git mv` if tracked, else `mv`. Then find links to the old
-   paths in Markdown files (`CLAUDE.md`, `.claude/rules/`, other specs; relative links too,
-   searching by file name) and update them. Do not commit; list what moved and which links
-   changed, and tell the user to commit it as its own change.
+   paths in Markdown files (`CLAUDE.md`, `.claude/rules/`, other docs; relative links too,
+   searching by file name) and update them, but not in specs, approvals, close records or build
+   reports, which are never edited. Do not commit; list what moved, which links changed and which
+   specs still link to an old path, and tell the user to commit it as its own change.
 
 ### Step 5: Write Skill Permissions
 
@@ -465,17 +520,23 @@ each of these entries to the `allow` array if not already present:
 "Skill(wf-init)"
 "Skill(wf-discover)"
 "Skill(wf-design)"
-"Skill(wf-build)"
 "Skill(wf-close)"
 "Skill(wf-clear-context)"
+"Bash(factory template:*)"
+"Bash(factory close:*)"
+"Bash(factory --version)"
 ```
+
+Do not add `factory check`, whose `--run-checks` runs the commands of a spec that nobody has approved
+yet, nor `factory approve` or `factory build`, which the user runs in a terminal.
 
 If a `jira` block with `enabled: true` was saved in Step 4J, also add `"mcp__{server}"` (matches every tool of that
 server; `{server}` is `jira.mcpServer`, the prefix from the discovered tool names) to `allow`, even
 in local-only mode (this file is already local). A user who skips this step gets ordinary
 permission prompts for the Jira tools.
 
-Write the updated file. Do not remove any existing entries.
+Remove `"Skill(wf-build)"` if it is there: that skill is gone since 3.0.0. Write the updated file, and
+remove no other entries.
 
 ### Step 5b: Working Agreement in CLAUDE.md
 
@@ -492,8 +553,9 @@ overwrite or reorder existing content):
 - When unsure how the system works, say so, then read the code or dispatch a researcher.
   Never guess about existing behaviour.
 - Before editing, name the files you intend to change and why.
-- The design doc is the source of truth and the recovery point. Keep it current as decisions
-  are made; if this session is lost, a fresh one must be able to resume from the doc alone.
+- While designing, the spec is the source of truth and the recovery point. Keep it current as
+  decisions are made; if this session is lost, a fresh one must be able to resume from it alone.
+- Once a spec is approved, nobody edits it. A correction is a new version or a new ticket.
 ```
 
 ### Step 6: Create Context Excerpts
@@ -534,7 +596,8 @@ Otherwise:
 ### Step 7: Output Summary
 
 In `upgradeOnly` mode, display the Step 3U table instead of the block below, followed by the
-Config and Available commands sections, and note that `project-config.json` was left as it was.
+Config and Available commands sections, and say which keys of `project-config.json` were added or
+removed, or that it was left as it was. List the files that the user still has to commit.
 
 Otherwise display:
 
@@ -548,11 +611,12 @@ Otherwise display:
 - Sharing: {local only (via .git/info/exclude) | shared via git}
 - Spec directory: {specDir} (specs in {specDir}/<ticket prefix>/)
 - Discovery directory: {discoveryDir, default docs/discovery}
-- Design doc template: {designTemplate}
+- Lens file: {lensFile, or "none (bundled lenses only)"}
 - Roadmap file: {roadmapFile, or "none"}
-- Specs on close: {deleted by /wf-close | kept}
+- Specs on close: {removed by /wf-close in a commit after the close | kept}
 - Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
-- Guardrails: {configured (.claude/guardrails.json, {N} checks; active once committed) | not configured}
+- Factory: {version | not installed: `uv tool install git+https://github.com/phiwer/claude-workflow`}
+- Guardrails: {configured (.claude/guardrails.json, {N} checks; commit it before a build) | not configured: `factory build` refuses until it is committed}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by
@@ -560,9 +624,11 @@ Otherwise display:
 
 ### Available commands
 - /wf-discover          Explore and communicate an idea with diagrams, ending in tasks (optional, before /wf-design)
-- /wf-design            Plan a ticket (default) — design doc, goldfish test, critic, your approval
-- /wf-build             Implement the approved doc chunk by chunk (fresh session)
-- /wf-close             Verify against the doc, as-built, retrospective, rule updates, token totals
+- /wf-design            Plan a ticket (default) — spec, goldfish test, critic, your approval
+- factory approve <ID>  In a terminal: check the spec against the repo and record your approval
+- factory build <ID> --branch <branch>
+                        In a terminal: build the approved spec chunk by chunk
+- /wf-close             On the build's branch, before the merge: close record, retrospective, rule updates
 - /wf-clear-context     Clear workflow context to start fresh
 ```
 
