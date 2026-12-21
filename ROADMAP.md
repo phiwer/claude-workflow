@@ -123,3 +123,51 @@ this is steps 10 to 12: write a change request, park the chunk, fix the code or 
   of every version and build run.
 
 **Depends on:** WF-16. Suggested tier: medium.
+
+## WF-19 The project's checks in `.factory/guardrails.json`
+
+**Goal:** the factory reads a project's checks from `.factory/guardrails.json`, next to its other settings,
+instead of `.claude/guardrails.json`, so that a project without Claude Code needs no `.claude/` folder.
+
+**To settle:**
+- How projects move: a fallback to the old path for a while, a message that names the move, or a
+  `/wf-init` upgrade that does it.
+- Who else reads the file: `run-guardrails.py` (`CONFIG_PATH`), `check-rule-coverage.py`, the
+  protected paths, the skills' texts and the README.
+- The doubt from WF-15: a feature that spans several repos. A build works on one repo with that repo's own
+  checks, so it does not seem to change the answer.
+
+**Split from WF-16 (2026-12-21).** **Depends on:** WF-16. Suggested tier: medium.
+
+## WF-20 Project profiles
+
+**Goal:** a kind of project (for example DDD and hexagonal, or a frontend) is described once, by
+composing parts instead of copying a template: the project's checks, the critic lenses its designs are
+reviewed with, and perhaps optional sections of the spec.
+
+**What exists after WF-16:** the design templates are gone. Bundled critic lenses `ddd-hexagonal` and
+`frontend`, and an optional project lens file named in the config.
+
+**To settle:** what a profile holds, where it lives, whether the factory reads any of it, and how
+`/wf-init` proposes one.
+
+**Split from WF-16 (2026-12-21).** **Depends on:** WF-16. Suggested tier: medium.
+
+## WF-21 The factory in a repo of its own
+
+**Goal:** the factory lives in its own repository, with its own name, issues, CI and releases, and the
+Claude Code plugin depends on it only through the `factory` command.
+
+**Why:** the factory is vendor-neutral, installed and versioned apart from the plugin, and tested on three
+systems; "claude-workflow" is the wrong name for it. Building this repo needs the installed copy, because the
+factory refuses to build the repo it runs from.
+
+**The seam to cut:**
+- `run-guardrails.py` and `record-token-usage.py` in `phiwer/scripts/`: packed into the factory and also
+  called by the skills. They move into the factory, and the skills call `factory` instead.
+- The install and upgrade URL in the skills, the README and `/wf-init`.
+- The version check of the skills (factory 0.2.0 or later since WF-16).
+- CI, `pyproject.toml`, and keeping the history of `factory/` (`git filter-repo`).
+
+**Decided (2026-12-21):** not a fork of the whole repo, and not during WF-16, which changes both sides at
+once. **Depends on:** WF-16, WF-19. Suggested tier: medium.
