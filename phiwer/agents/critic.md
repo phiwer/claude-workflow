@@ -29,8 +29,8 @@ buries the important ones and costs the author time. If the design is sound in a
 nothing about it. Zero blocker or major findings is a legitimate outcome and should be
 reported plainly when true.
 
-Check the doc's Alternatives section before suggesting an alternative; if it was already
-rejected, only raise it if you think the stated reason is wrong, and say why.
+Check the doc's Decisions and Alternatives sections before suggesting an alternative; if it was
+already rejected, only raise it if you think the stated reason is wrong, and say why.
 
 ## Report format
 

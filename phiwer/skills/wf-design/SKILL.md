@@ -1,6 +1,6 @@
 ---
 name: wf-design
-description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a design doc as the source of truth, while fresh-context subagents research the codebase, test that the doc stands on its own (goldfish), and critique it. Ends with an approved doc that /wf-build implements chunk by chunk. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", or resumes a doc in the design directory.
+description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a spec as the source of truth, while fresh-context subagents research the codebase, test that the spec stands on its own (goldfish), and critique it. Ends with a checked spec that the user approves with `factory approve` and builds with `factory build`. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", or resumes a doc in the design directory.
 argument-hint: [TICKET-ID] [what the change should do]
 allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
 model: opus
@@ -8,22 +8,23 @@ model: opus
 
 <!--
 Model: Opus, deliberately. Planning is the low-volume, high-judgment side of a ticket; the
-high-volume side (implementation) runs in /wf-build in a separate session. Do not let
+high-volume side (implementation) runs in `factory build`, outside this session. Do not let
 this session run the build: that is how an Opus context ends up paying for diffs and test output.
 -->
 
 # Design a change (Elephant-Goldfish)
 
 This session is the **Elephant**: it holds the whole conversation, every argument and every
-decision. That is its strength and its weakness, because anything it knows but the doc does
-not say is invisible to everyone else, including the /wf-build session and a future session
+decision. That is its strength and its weakness, because anything it knows but the spec does
+not say is invisible to everyone else, including the factory's builders and a future session
 after compaction.
 
-The **design doc** is the durable state. The **Goldfish** is a subagent that sees nothing but
-the doc and the files it references. If the Goldfish has to guess, the doc has a gap.
+The **spec** (also called the doc below) is the durable state. The **Goldfish** is a subagent that
+sees nothing but the spec and the files it references. If the Goldfish has to guess, the spec has
+a gap.
 
-The goal of this skill is a doc that a stranger could implement from, with the user's judgment
-encoded in it. Code comes after that, in a different session.
+The goal of this skill is a spec that a stranger could implement from, with the user's judgment
+encoded in it. Code comes after that, from `factory build`.
 
 ## Input
 
@@ -39,11 +40,10 @@ ticket, or ask for a non-Jira ID).
 
 Read `.claude/workflow/project-config.json` (defaults if absent):
 - `specDir` = `docs/specs`
-- `designTemplate` = `default`
+- `lensFile` = unset. Optional: a path from the repo root to the project's own critic lenses, see
+  Step 5.
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
   an issue tracker. Unset means no roadmap is read.
-- `deleteSpecOnClose` = `false`. When `true`, `/wf-close` deletes the ticket's spec once it has
-  harvested it, for projects that don't keep specs in the repo.
 - `worktreesEnabled` = `false`
 - `jira` = unset. When `jira.enabled` is true, Steps 2b-7 have Jira branches. Each one first
   checks `jira.enabled` and that the ticket's context `jira` object (both locations, see below)
@@ -54,28 +54,42 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
   feature slug, with dated snapshots); read only, see Step 1.
 
+If `designTemplate` is still set, say in one line that it was retired in 3.0.0 and that `/wf-init`
+in upgrade mode moves its questions to a lens file. Otherwise ignore it.
+
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. The
 context file is `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`.
 
-**Spec layout.** Specs (the design docs this skill writes) are grouped by ticket prefix, so
-each team's specs share a folder: `{prefix}` is the ticket ID's part before the first `-`,
-lowercased (`TRA-1544` → `tra`), and the spec is
-`{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file per
-ticket, `{specDir}/token-ledger/{TICKET}.csv`, so parallel branches never edit the same file.
-Versions before 2.5 wrote specs to a flat `designDir`
-(default `docs/design`); `{legacyDocDir}` = the config's `designDir` if set, else
-`docs/design`. A spec still there is found and worked on in place; `/wf-init` moves the
-finished ones and `/wf-close` moves a ticket's spec when it closes.
+**Spec layout.** Specs are grouped by ticket prefix, so each team's specs share a folder:
+`{prefix}` is the ticket ID's part before the first `-`, lowercased (`TRA-1544` → `tra`), and the
+spec is `{specDir}/{prefix}/{ticket-lower}-{short-name}.v1.md`. Beside it, later, are its approval
+(`<spec without .md>.approval.json`, written by `factory approve`) and its close record
+(`<spec without .md>.close.md`). A spec has no status: it is approved when its approval file exists.
+The token ledger is one file per ticket, `{specDir}/token-ledger/{TICKET}.csv`, so parallel
+branches never edit the same file.
 
-Resolve `designTemplate` to an absolute path `{templatePath}` now, before any worktree:
-- A bundled name (`default`, `frontend`, `ddd-hexagonal`) →
-  `{SKILL_DIR}/references/templates/{name}.md` ({SKILL_DIR} = the "Base directory for this
-  skill" shown when this skill loaded).
-- Anything else is a project template path relative to the repo root →
-  `{GIT_MAIN_ROOT}/{path}`. Resolving against the main checkout keeps an untracked template
-  usable from a worktree, which does not contain untracked files.
-- If the file does not exist, tell the user which path was missing and use the `default`
-  template.
+**Old-format docs.** Versions before 3.0.0 wrote design docs in another format (`status:` in the
+frontmatter, an Implementation table, As-built). They are in
+`{specDir}/{prefix}/{ticket-lower}-*.md` (names without `.v<n>.md` and without `.close.md`) or in
+`{legacyDocDir}/{ticket-lower}-*.md`, where `{legacyDocDir}` is the config's `designDir` if set,
+else `docs/design`. A file there without `spec_format:` is old format.
+
+**The factory (medium and large only).** Check it as soon as the tier is known: right after Step 2
+confirms it and before Step 2b, or at once when resuming a spec that is not approved yet.
+
+1. Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more.
+   - Command missing: print the install lines and stop:
+     `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
+     uv warns about the `PATH`.
+   - Version below 0.2.0: print `uv tool upgrade phiwer-factory` and stop.
+   - A spec format other than 1: say that this skill was written for format 1, and go on with what
+     `factory template` prints.
+2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
+   `docs/specs`), not from `project-config.json`. If it differs from the `specDir` above, stop and
+   offer to write `.factory/config.json` as `{"version": 1, "specDir": "<the skills' specDir>"}`,
+   or to add the key to the existing file. The user commits it at once, before any worktree is
+   created: the build refuses an uncommitted file that is not design output, and a worktree would
+   not have it. Go on once it is committed.
 
 **Worktree isolation.** Once a session has called `EnterWorktree`, Claude Code refuses every
 write outside that worktree — including to `{GIT_MAIN_ROOT}`. Both the Write tool and a Bash
@@ -88,13 +102,27 @@ override) the user's description.
 
 ## Step 1: Resume or start
 
-- If a doc for this ticket exists (`docPath` in the context file, else glob
-  `{specDir}/{prefix}/{ticket-lower}-*.md`, else `{legacyDocDir}/{ticket-lower}-*.md`), read it and the files it references, then tell the user in a few sentences
-  where things stand: status, which gates are met, what is open. If `worktreePath` is set in
-  the context and you are not in it, `EnterWorktree` it first. Continue from there.
-- If the doc is `approved` or `built`, say so and point at `/wf-build` or `/wf-close` instead
-  of re-planning, unless the user wants to reopen the design (then set `status: draft`).
-- Otherwise, start at Step 2.
+If `worktreePath` is set in the context file and you are not in it, `EnterWorktree` it first.
+Find the spec: `docPath` in the context file if that is a new-format spec, else the glob
+`{specDir}/{prefix}/{ticket-lower}-*.v*.md` without names that end in `.close.md`, highest version.
+
+- **A spec exists.** Look at the files beside it and at the build reports of its version,
+  `{reportDir}/{ticket-lower}-v{version}-*.md` (`reportDir` from `.factory/config.json`, default
+  `docs/builds`). The first of these that applies decides:
+  1. It has a close record: say that the ticket is closed.
+  2. A build report has `result: passed`: point at `/wf-close {TICKET}`, on the build's branch.
+  3. It has an approval file: say that it is approved and give the build command (Step 8). If the
+     newest build report did not pass, name that report too.
+  4. None of these: read the spec and the files it references, then tell the user in a few
+     sentences where things stand: which gates are met, what is open. Continue from there. If every
+     gate is ticked, only `factory approve` is missing: give the hand-over of Step 8 again.
+
+  An approved spec is never edited. Changing it means a new version, which this skill does not do
+  yet (planned as WF-18 of this plugin): say so.
+- **Only an old-format doc exists** (see Step 0). Tell the user, read it as input, like a
+  discovery, and go on with Step 2 to write a new-format spec. Ask the user before deleting the old
+  file.
+- **Nothing exists:** start at Step 2.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -108,6 +136,8 @@ code still wins on how the system works. List the snapshot's path in the doc's C
 Read `references/tiers.md`. Propose small, medium or large with a one-line reason and let the
 user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
 small work; that is how a process gets abandoned.
+
+For **medium** and **large**: check the factory now (Step 0), then go on with Step 2b.
 
 For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
 and why (if Jira is active, also post a one-line comment on what will change; see Comments in
@@ -140,15 +170,16 @@ Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed
 - Transition to `statuses.inProgress` (`Transition by name`) and post `started` ("Design started:
   the problem in a sentence, and the tier"), unless `started` is already in `jira.commented`.
 
-## Step 3: Create the doc early
+## Step 3: Create the spec early
 
 For medium and large:
 
 1. **Write the context file first, before any `EnterWorktree`**, at the absolute path
    `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` from Step 0. This ordering is the
    whole point: after `EnterWorktree` the write is refused, and a relative
-   `.claude/workflow/` path would land inside the worktree. `/wf-build` and `/wf-close` look
-   in `{GIT_MAIN_ROOT}` first, and this phase's token usage is recorded against this file.
+   `.claude/workflow/` path would land inside the worktree. `/wf-close` looks in
+   `{GIT_MAIN_ROOT}` first, and this phase's token usage is recorded against this file. If the
+   file already exists, update the keys below and keep the others, such as `tokenUsage`.
 
    If `worktreesEnabled`, fill `worktreePath` and `branchName` with the values
    `EnterWorktree` is about to produce for name `{ticket-lower}`:
@@ -157,7 +188,7 @@ For medium and large:
    ```json
    {
      "featureId": "{TICKET}",
-     "docPath": "{doc path, relative to repo root}",
+     "docPath": "{spec path, relative to repo root}",
      "specDir": "{specDir}",
      "tier": "medium | large",
      "lastPhase": "wf-design",
@@ -174,15 +205,54 @@ For medium and large:
    predicted in step 1. If either differs, say so to the user and give them the one-line fix
    (you can no longer correct the file yourself):
    `! sed -i 's|<predicted>|<actual>|' .claude/workflow/{TICKET}-context.json`
-3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
-   headings and frontmatter only, `status: draft`.
-4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
-   every label, arrow and annotation into the doc's Context section. Chat images don't survive
-   the session; the transcription is what the Goldfish and implementer will see.
+3. Run `factory template` and read all of it, once: its questions and "How to write it" are the
+   rules of the format. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.v1.md` from the
+   template inside its one fence of four backticks marked `markdown`, without the comments and with
+   `id` filled in. After `# <title>` the sections come in this order:
+   1. `## Design gates` (extra)
+   2. `## Problem`
+   3. `## Context` (extra)
+   4. the template's other sections in the template's order, `## Plan` to `## Chunks`
+   5. `## Alternatives` (extra)
+   6. `## Decisions log` (extra)
+   7. `## Open questions`
 
-Update the doc whenever a decision is made, an assumption is settled or an alternative is
-rejected, and bump `updated:`. A decision that lives only in the conversation is lost at
-compaction. The test: if this session died now, could a fresh one resume from the doc?
+   Add nothing to the template's frontmatter: no status, tier, model or date. The tier is in the
+   context file. The factory lists the extra sections but does not read them. They look like this:
+   ```markdown
+   ## Design gates
+   - [ ] 1. Problem stated and agreed
+   - [ ] 2. Assumptions challenged
+   - [ ] 3. First design proposed by Claude, argued to a choice
+   - [ ] 4. Alternatives recorded
+   - [ ] 5. File-level plan and acceptance criteria
+   - [ ] 6. Goldfish clean (large: critic clean too)
+
+   ## Context
+   How the relevant parts of the system work today, with file references. Only what a reader needs
+   to understand this change.
+
+   Discovery this comes from: <path to the snapshot> (or none)
+
+   Earlier specs this builds on, with what each still says that matters here:
+   - <TICKET> (`<path>`): <what it decided>. <replaced by this | changed by this: <what> | still holds>
+
+   ## Alternatives
+   ### <Option>
+   What it was, the argument, and why it lost.
+
+   ## Decisions log
+   - <YYYY-MM-DD>, <user or Claude>: <what was decided, or what a review round found>
+   ```
+   Replace the example lines as the design takes shape. None may be left when the first goldfish
+   reads the spec.
+4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
+   every label, arrow and annotation into the spec's Context section. Chat images don't survive
+   the session; the transcription is what the Goldfish and the builder will see.
+
+Update the spec whenever a decision is made, an assumption is settled or an alternative is
+rejected, and note it in the Decisions log. A decision that lives only in the conversation is lost
+at compaction. The test: if this session died now, could a fresh one resume from the spec?
 
 ## Step 4: Plan toward the gates
 
@@ -203,25 +273,45 @@ How to behave while planning:
   reacting to the user's design would hide your blind spots.
 - **Don't guess about the system.** If you are unsure how something works, say so and either
   read the code or dispatch the researcher. Wrong beliefs about the system at this stage turn
-  into wrong code later. Unverified load-bearing claims go in Assumptions, marked as such.
+  into wrong code later. Load-bearing claims go in Assumptions: `verified` with the source that
+  someone looked at, or `accepted` by the user, with what happens if it is wrong.
 - **Read the history.** Earlier specs say why the code is the way it is. Find the ones for the
   area you are changing: tickets in `git log --format=%s -- <files>` for the files in Context,
   then their specs under `{specDir}/*/` (and `{legacyDocDir}`), plus a grep of `{specDir}` for
-  those paths. Read them as history, not as the current truth: a `built` spec's As-built
-  overrides its Plan, the code wins when they disagree, and a `superseded` spec only matters
-  for the `superseded-by` link it points to. List the ones you relied on under Earlier specs in
-  Context. If this design replaces an earlier spec's behaviour, mark it `superseded by this` there;
-  if it changes part of it, say what. `/wf-close` updates those specs once this one is built.
-- **Record the losers.** Every rejected alternative goes in the doc with the reason it lost.
-  This prevents the same idea from being re-proposed during implementation.
+  those paths. Read them as history, not as the current truth, and never edit them; the code wins
+  when they disagree. Two places say what still holds: an old-format spec's As-built, which
+  overrides its Plan, and the close records of later tickets, with lines like `supersedes <ID>` and
+  `changes <ID>` (grep `{specDir}` for them in `*.close.md`). List the specs you relied on under
+  Earlier specs in Context. If this design replaces or changes an earlier spec, say so there, and
+  what; `/wf-close` records it in this ticket's close record.
+- **Record the losers.** Every rejected option goes in Decisions (`D<n>: X over Y, because Z`) and,
+  with the argument, in Alternatives. This prevents the same idea from being re-proposed during the
+  build.
 - **Respect the project's rules.** The design must be implementable without breaking
   `CLAUDE.md` or `.claude/rules/*.md`. If it can't be, that is a decision for the user, recorded
   in the doc.
-- **Chunk for review.** Cut the Implementation table into chunks that each form one logical,
-  reviewable change (one commit) and can be verified on their own. Tests live in the same chunk
-  as the code they cover.
+- **Chunk for review.** A chunk is one commit: one logical, reviewable change that passes every
+  check on its own. Its file lines are a permission, so list every file it creates, changes or
+  deletes; the builder can change nothing else. `covers:` names its criteria, and its title is the
+  commit subject. Tests live in the same chunk as the code they cover.
+- **Give every criterion a check.** It names one from `## Checks` or `.claude/guardrails.json`, or
+  is `manual`. The check of a `new` criterion must fail before the build.
+- **Find the impact by searching.** Search the repo for every name that is removed or redefined:
+  code, tests, scripts, docs. Each mention is in a chunk, or has a reason to stay under Impact.
+- **Let the factory check the spec (gate 5).** Whenever the chunks, checks or criteria change, run
+  `factory check {TICKET} --run-checks` from the root of the repo or worktree, show the user the
+  problems, and fix the spec. Gate 5 passes only when it exits 0. The command runs the spec's own
+  checks without asking, so show the user new check commands first. It needs a committed
+  `.claude/guardrails.json`; if there is none, offer to write one
+  (`{"version": 1, "checks": []}` when the project has no check commands) for the user to commit.
 - **Jira: `design-chosen`.** If Jira is active, once gates 3 and 4 are met post `design-chosen`
   (the approach and one line per rejected alternative). Skip if already in `jira.commented`; after posting, record the key there.
+
+**Long check runs.** Before `factory check --run-checks`, let `T` be the sum of the `timeoutSec` of
+every project check in `.claude/guardrails.json` and every spec check (600 each when not given) plus
+60 seconds. If `T` is 540 or less, run it in the foreground with the Bash `timeout` set to `T`
+seconds (`T × 1000` ms); otherwise use `run_in_background` and wait for the completion notice,
+without polling.
 
 ## Step 5: Dispatch subagents
 
@@ -252,9 +342,15 @@ Doc: {doc path}
 **critic**: finds what the design missed. Again, pass only the doc path. Required for large,
 optional for medium.
 
-**Lens critics (large tier, opt-in).** Read `references/critic-lenses.md`. If the design has
-risks that match a lens, propose up to two lens critics to the user alongside the general
-critic, one line of reason each; add them only if the user agrees. Brief each lens critic with:
+**Lens critics (medium and large, opt-in).** Read `references/critic-lenses.md` and, if `lensFile`
+is set, that file too. If `lensFile` does not exist, say so and use the bundled lenses.
+
+- Bundled lenses: if the design has risks that match, propose up to two.
+- The project's own lenses do not count against that limit: propose every one whose "Use when" fits.
+
+Give one line of reason for each, and add only those that the user confirms. They run alongside the
+general critic. Copy the chosen lens's checklist into the brief yourself; the critic never reads
+`lensFile`. Brief each lens critic with:
 
 ```
 Doc: {doc path}
@@ -282,26 +378,29 @@ and hand the residue to the user instead of looping again.
 
 Critic findings are input to the user's judgment, not instructions. Present them grouped by
 severity with your own recommendation for each: accept, reject with reason, or needs the
-user's call. Record accepted changes in the doc and rejected ones under Alternatives or Open
-questions. Expect a fair share of findings to be noise; filtering is the point.
+user's call. Record accepted changes in the spec, and rejected options in Decisions and
+Alternatives. Residue that the user accepts goes in the Decisions log, not under Open questions: a
+spec with an open question cannot be approved. Expect a fair share of findings to be noise;
+filtering is the point.
 
 ## Step 7: Approval
 
 Only the user approves. When all gates for the tier are met, summarize the design in a few
-lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. On
-approval, set `status: approved` in the frontmatter and tick the gates.
+lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. On yes:
+
+1. Tick the gates and note the approval in the Decisions log.
+2. Run `factory check {TICKET} --run-checks` once more (see "Long check runs" in Step 4). It must
+   exit 0. If it does not, fix the spec, and ask again if the fix changes what the user agreed to.
+
+Do not run `factory approve`, not with `--yes` either. The approval records who decided, so the
+person runs it in a terminal.
 
 **Jira, on approval.** If Jira is active, offer once a second refresh of the ticket's description
 to match the approved scope (`jira.md` "Refreshing an existing ticket", key
 `description-updated-approved`; skip if already in `jira.commented`; record the key after posting that comment). Then post `approved`
-(problem, approach, chunk list, doc path) and record the key. Across a whole design this is about 4-6 comments.
-
-In the same question, propose the implementer model and effort. Default `opus` at `medium`
-effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where
-the chunks follow existing patterns and a mistake would be cheap to catch in review. Suggest
-`high` effort only for a large-tier doc where a subtle mistake would be costly and hard to catch
-in review: security, privacy or money paths, data migrations, concurrency. Record the choice as
-`implementer:` and `implementer_effort:` in the frontmatter.
+(problem, approach, chunk list, doc path, and that the design was agreed in the session, with
+`factory approve` and the build to follow) and record the key. Across a whole design this is about
+4-6 comments.
 
 ## Step 8: Record and hand off
 
@@ -316,10 +415,21 @@ in review: security, privacy or money paths, data migrations, concurrency. Recor
    fi
    ```
    Also do this before suggesting the user continue planning in a fresh session.
-2. Display:
-   > Design approved: `{doc path}`
+2. Work out where the build runs. `{dir}` is the absolute path of the ticket's worktree when the
+   context file has `worktreePath`, else of the repo root. `{branch}` is that worktree's branch when
+   there is one, else `{ticket-lower}`; never some other branch that happens to be checked out.
+3. Run `git status --porcelain` in `{dir}`. The spec, its approval, its assets and the ledger may
+   stay uncommitted, because the build commits them; files under `.claude/workflow/` and
+   `.claude/worktrees/` don't matter. Any other uncommitted file makes the build refuse: list those
+   and ask the user to commit or stash them first.
+4. Display:
+   > Spec ready: `{path}`. In a terminal, in `{dir}`:
+   > `factory approve {TICKET}` (it runs the checks and asks you), then
+   > `factory build {TICKET} --branch {branch}`. After the build, run `/wf-close {TICKET}` on that
+   > branch.
    >
-   > **Next:** start a new session and run `/wf-build {TICKET}`. It works from the doc alone.
+   > The builder's model is set in `.factory/config.json`, or for one run with
+   > `--worker builder=<name>`.
 
 Do not start implementation in this session for medium or large tiers, and do not offer it via
 AskUserQuestion. If the user explicitly insists, say that it defeats the cost split and the
