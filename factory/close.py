@@ -83,6 +83,7 @@ def close(root, config, target):
         f"  {report['base'][:SHORT]}..{report['head'][:SHORT]}",
         "- later runs that did not pass: " +
         (", ".join(f"{r['run']} ({r.get('result', 'no result')})" for r in later) or "None"),
+        "- earlier versions:" + (_earlier_versions(root, spec, config, built) or " None"),
         "- criteria: " + ", ".join(f"{sum(c['kind'] == kind for c in spec['criteria'])} {kind}"
                                    for kind in ("new", "unchanged", "manual")),
         "- commits after the build:" + (_listed(after) or " None"),
@@ -138,6 +139,22 @@ def _passed_report(reports, spec, config):
                            f"{config['reportDir']}/")
     report = passed[-1]
     return report, [r for r in own if r["run"] > report["run"] and r.get("result") != "passed"]
+
+
+def _earlier_versions(root, spec, config, built):
+    """One line for each version below this one that has a spec file or a build report, lowest first."""
+    numbers = {*contract.versions(root, config["specDir"], spec["id"]), *(r["number"] for r in built)}
+    lines = ""
+    for number in sorted(n for n in numbers if n < spec["version"]):
+        runs = [r for r in built if r["number"] == number]
+        lines += f"\n  - version {number}: "
+        if runs:
+            lines += (f"{len(runs)} run{'s' if len(runs) > 1 else ''} "
+                      f"({', '.join(r.get('result', 'no result') for r in runs)}), "
+                      f"{sum(r['cost'] for r in runs):.2f} USD, last report `{runs[-1]['path']}`")
+        else:
+            lines += "no build report"
+    return lines
 
 
 def _report_commit(root, spec, config, report):
