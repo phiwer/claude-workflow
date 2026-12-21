@@ -10,8 +10,9 @@ import unicodedata
 from .common import FactoryError, guardrails, read_text
 
 SPEC_FORMAT = "1"
+CLOSE_FORMAT = 1     # of the close record, see close.py
 OLD_FORMAT = (f"this spec has the old format; the factory builds spec_format {SPEC_FORMAT} only. "
-              "Build it with /wf-build.")
+              "Write the spec again with /wf-design from plugin 3.0.0 or later.")
 SPEC_ID = re.compile(r"[A-Z][A-Z0-9]*-[0-9]+")
 VERSION = re.compile(r"[1-9][0-9]*")
 FILE_NAME = re.compile(r"([a-z][a-z0-9]*-[0-9]+)-(.+)\.v([1-9][0-9]*)\.md")
@@ -173,6 +174,8 @@ def format_problems(name, problems):
 
 
 class _Reader:
+    forms = ITEMS     # close.py reads other sections in the same way
+
     def __init__(self, text, name):
         self.text = text
         self.name = name
@@ -323,8 +326,8 @@ class _Reader:
         """The form that the writer probably meant, else every form of the section."""
         if section == "Open questions":
             return "None, once every question is settled"
-        meant = [form for _, _, form, hint in ITEMS[section] if hint and re.match(hint, text)]
-        return " or ".join(meant or [form for _, _, form, _ in ITEMS[section]])
+        meant = [form for _, _, form, hint in self.forms[section] if hint and re.match(hint, text)]
+        return " or ".join(meant or [form for _, _, form, _ in self.forms[section]])
 
     def _items(self, section):
         """[(line, kind, groups, sub-items)] of a strict section; sub-items are (line, text)."""
@@ -374,7 +377,7 @@ class _Reader:
         found = []
         for number, parts, subs in raw:
             text = " ".join(parts)
-            for kind, pattern, _, _ in ITEMS[section]:
+            for kind, pattern, _, _ in self.forms[section]:
                 match = re.fullmatch(pattern, text)
                 if match:
                     found.append((number, kind, match.groups(),

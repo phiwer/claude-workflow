@@ -678,7 +678,8 @@ class VersionAndTemplateTest(unittest.TestCase):
     def test_version(self):
         code, text = self.run_outside_a_repo("--version")
         self.assertEqual(code, 0)
-        self.assertEqual(text.strip(), f"factory {common.identity()}, spec format {contract.SPEC_FORMAT}")
+        self.assertEqual(text.strip(), f"factory {common.identity()}, spec format {contract.SPEC_FORMAT}, "
+                                       f"close format {contract.CLOSE_FORMAT}")
 
     def test_template_is_the_file(self):
         code, text = self.run_outside_a_repo("template")
