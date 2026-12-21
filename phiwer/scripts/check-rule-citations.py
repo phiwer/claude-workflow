@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Report whether CLAUDE.md rules that cite a ticket are ever cited again.
 
-Every CLAUDE.md rule added via a retrospective carries a ticket tag, e.g. "(TRA-1475)" or
-"(Precedent: TRA-1475 -- OrderSnapshotService...)" -- a claim that the rule earned its place
-because of that ticket. This script checks whether that ticket is referenced again in any
-LATER, DIFFERENT ticket's design doc (--design-dir), or in the older pipeline's archived
-phase artifacts (*_PHASE*.md under --archive-dir) -- a signal the
+Every CLAUDE.md rule added via the retrospective in a close record carries a ticket tag, e.g.
+"(TRA-1475)" or "(Precedent: TRA-1475 -- OrderSnapshotService...)" -- a claim that the rule
+earned its place because of that ticket. This script checks whether that ticket is referenced again in any
+LATER, DIFFERENT ticket's spec or close record (--design-dir), or in the older pipeline's
+archived phase artifacts (*_PHASE*.md under --archive-dir) -- a signal the
 rule is still actively relevant to how work gets reviewed and implemented.
 
 A rule whose origin ticket is never cited again is not necessarily wrong -- it may just not
@@ -27,7 +27,9 @@ import sys
 
 TAG_PATTERN = re.compile(r"\(([^)]*?\b([A-Z][A-Z0-9]+-\d+)\b[^)]*)\)")
 TICKET_IN_TEXT = re.compile(r"\b([A-Z][A-Z0-9]+-\d+)\b")
-FRONTMATTER_TICKET = re.compile(r"^ticket:\s*([A-Za-z][A-Za-z0-9]+-\d+)\s*$", re.MULTILINE)
+# Old-format specs have `ticket:`; new-format specs and close records have `id:`.
+FRONTMATTER_TICKETS = [re.compile(rf"^{key}:\s*([A-Za-z][A-Za-z0-9]+-\d+)\s*$", re.MULTILINE)
+                       for key in ("ticket", "id")]
 
 # Rule-numbering schemes (this project's own ORD-NN convention) are cross-references to
 # other rules, not ticket citations -- excluded by default so "(see ORD-05)" isn't mistaken
@@ -89,14 +91,19 @@ def _ticket_from_path(path):
 
 
 def _ticket_from_design_doc(path, content):
-    """Design docs (wf-design) carry their ticket in frontmatter; fall back to the path."""
-    match = FRONTMATTER_TICKET.search(content.split("\n---", 1)[0]) if content.startswith("---") else None
-    return match.group(1).upper() if match else _ticket_from_path(path)
+    """Specs and close records carry their ticket in frontmatter; fall back to the path."""
+    if content.startswith("---"):
+        frontmatter = content.split("\n---", 1)[0]
+        for pattern in FRONTMATTER_TICKETS:
+            match = pattern.search(frontmatter)
+            if match:
+                return match.group(1).upper()
+    return _ticket_from_path(path)
 
 
 def _find_citations(archive_dir, design_dir=None):
     """{ticket: {citing_ticket: [file, ...]}} -- every OTHER ticket's phase artifact (or
-    design doc) that mentions this ticket's tag."""
+    spec or close record) that mentions this ticket's tag."""
     citations = {}
     # The design dir (the spec dir since 2.5) usually contains the archive, so a file can match
     # both globs: count each file once, as an archived phase artifact if it is one.
@@ -127,7 +134,7 @@ def main():
     parser.add_argument("--archive-dir", default="docs/specs/archive",
                          help="directory to scan for phase artifacts citing those tags")
     parser.add_argument("--design-dir", default="",
-                         help="directory of wf-design docs to scan as well (ticket from frontmatter)")
+                         help="directory of specs and close records to scan as well (ticket from frontmatter)")
     parser.add_argument("--exclude-prefix", nargs="*", default=[],
                          help="additional non-ticket prefixes to exclude (ORD is always excluded)")
     args = parser.parse_args()
@@ -163,7 +170,7 @@ def main():
               f"rule-update pass to reconsider (not necessarily wrong, just unconfirmed "
               f"since origin):** {', '.join(stale)}")
     else:
-        print("\nEvery tagged rule has been cited again by at least one later ticket.")
+        print("\nEvery tagged rule has been cited again by at least one other ticket's spec or close record.")
 
 
 if __name__ == "__main__":

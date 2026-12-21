@@ -1,8 +1,7 @@
 # Spec template
 
 The contract between design and build: the format that `factory check`, `approve` and `build` read.
-`/wf-design` does not write it yet, and `/wf-build` does not read it; they use the templates in
-`phiwer/skills/wf-design/references/templates/` of this repo.
+`/wf-design` writes it, starting from the template below, and so can any other tool or person.
 
 A spec is final once it is approved. It holds only what is true at that moment: no status, no
 progress, no results. A correction is a new file with the next version. It is written for a reader

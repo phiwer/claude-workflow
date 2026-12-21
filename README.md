@@ -2,11 +2,22 @@
 
 A design-first feature workflow for Claude Code, based on Dave Rensin's
 [Elephant-Goldfish model](https://drensin.medium.com/elephants-goldfish-and-the-new-golden-age-of-software-engineering-c33641a48874).
-One live session co-designs a change with you and keeps a design doc as the source of truth;
-fresh-context subagents research the codebase, test that the doc stands on its own, critique
-it, and later implement it chunk by chunk from the doc alone.
+One live session co-designs a change with you and writes it down as a spec; fresh-context subagents
+research the codebase, test that the spec stands on its own and critique it. Once you have approved
+the spec, a command-line tool, the [factory](#factory), builds it chunk by chunk from the spec alone.
 
 ## Install
+
+There are two parts: the **plugin**, with the skills that you use in Claude Code, and the **factory**,
+the `factory` command that you run in a terminal.
+
+The factory, with [uv](https://docs.astral.sh/uv/) (`uv tool update-shell` if uv warns about the `PATH`):
+
+```bash
+uv tool install git+https://github.com/phiwer/claude-workflow
+```
+
+The plugin, in Claude Code:
 
 ```
 /plugin marketplace add phiwer/claude-workflow
@@ -16,13 +27,19 @@ it, and later implement it chunk by chunk from the doc alone.
 
 Skills are namespaced as `/phiwer:wf-init`, `/phiwer:wf-design`, etc.
 
-**Updating** after the repo changes:
+**Updating** after the repo changes, the factory first:
+
+```bash
+uv tool upgrade phiwer-factory
+```
 
 ```
 /plugin marketplace update phiwer
 /plugin update phiwer
 /reload-plugins
 ```
+
+Coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300) before you update.
 
 The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
 removed in 2.0.0. It is still available at the git tag `v1-final`.
@@ -55,12 +72,41 @@ Areas and Key Patterns exactly as they are. Anything it notices about the projec
 half (a description predating a format change, a critic lens no agent claims) is **reported,
 never edited**. Files that were not generated from the template are skipped untouched.
 
-`project-config.json` is left alone, so the upgrade can't reset paths you chose. The context
-excerpts are regenerated, as they are on any run.
+The upgrade never resets paths you chose in `project-config.json`. It may remove retired keys and add
+`lensFile` or `jira`, each only with your consent. It also offers to write `.claude/guardrails.json`
+and `.factory/config.json` when a build would need them, and stops at the start if the factory is
+missing or too old. The context excerpts are regenerated, as they are on any run.
+
+### Upgrading to 3.0.0
+
+`/wf-build` is gone: `factory build` builds every spec. Specs have a new format, in which nothing edits
+a spec after you have approved it, and `/wf-close` writes a close record beside it instead. What to do:
+
+1. **Close old-format tickets first**, with the `/wf-close` of 2.x: every ticket that `/wf-build` has
+   built, or has started to build, and that is not closed yet. The new `/wf-close` refuses them. A
+   design doc that is not built yet is written again: after the upgrade, `/wf-design <TICKET>` reads the
+   old doc as input for a new spec. Docs that are closed already stay as they are.
+2. **Install the factory**, or upgrade it: `uv tool install git+https://github.com/phiwer/claude-workflow`,
+   or `uv tool upgrade phiwer-factory`. `factory --version` has to show 0.2.0 or later.
+3. **Update the plugin**, as under [Install](#install).
+4. **In each project, run `/phiwer:wf-init`** and choose "Upgrade agents to current template". Besides
+   the agents, it deals with these, and asks before each change to the config:
+   - `designTemplate` is retired and removed. The questions of the `frontend` and `ddd-hexagonal`
+     templates are bundled [critic lenses](#critic-lenses) now. For a template of your own, it drafts a
+     lens file from the template's sections and sets `lensFile`.
+   - `.claude/guardrails.json` is needed for a build. If the project has none, it proposes one.
+   - `.factory/config.json` is needed when `specDir` is not `docs/specs`.
+   - In a local-only setup, `specDir` may no longer be in `.git/info/exclude`, because the factory
+     refuses to build a spec that git ignores.
+5. **Commit `.claude/guardrails.json`**, and `.factory/config.json` and the lens file if there are any.
+   Without check commands, `{"version": 1, "checks": []}` is enough.
+
+`deleteSpecOnClose` still works, but removes the spec in a commit of its own after the close.
 
 ### What to commit vs. ignore
 
 - **Commit** `.claude/agents/` and `.claude/context/` — the domain agents are project-shared, so the whole team gets the same specialists.
+- **Commit** `.claude/guardrails.json`, which a build needs, and `.factory/config.json` and the [lens file](#critic-lenses) if the project has them.
 - **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and transient per-feature state (`{FEATURE-ID}-context.json`) that should not be shared. Add this to your project's `.gitignore`:
 
   ```gitignore
@@ -73,60 +119,106 @@ excerpts are regenerated, as they are on any run.
 
 ## The flow
 
-| Skill | Model | What it does |
+| Step | Model | What it does |
 |---|---|---|
 | `/phiwer:wf-discover` | Opus | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
-| `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, argues the design with you toward six gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), and gets your approval. |
-| `/phiwer:wf-build` | Sonnet | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), reviews and commits each chunk (when [guardrails](#guardrails) are configured, only after its deterministic checks pass, with bounded retries), handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). |
-| `/phiwer:wf-close` | Sonnet | Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals. |
+| `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec early and keeps it current while you plan, argues the design with you toward six gates, dispatches **researchers**, tests the spec with a **goldfish** (fresh subagent given only its path), runs a **critic** for large tier (optional for medium), plus opt-in [lens critics](#critic-lenses) when the design has such risks. It checks the spec with `factory check --run-checks`, asks whether you agree, and prints the next two commands. It never runs them. |
+| `factory approve` | none | In a terminal. Compares the spec with the repo, runs its checks, asks you, and records your approval with the hash of the text. From then on nobody edits the spec. |
+| `factory build` | Opus by default, see [Factory](#factory) | In a terminal. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. |
+| `/phiwer:wf-close` | Sonnet | On the build's branch, before the merge. Goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), has `factory close` check and complete it, and feeds lessons into CLAUDE.md / `.claude/rules`. |
 
 ```
 /phiwer:wf-discover <description of the idea>    # optional; ends in proposed tasks
 # new session
 /phiwer:wf-design TRA-1 [description + attach images]
-# new session
-/phiwer:wf-build TRA-1
-# new session
+```
+
+```bash
+# in a terminal
+factory approve TRA-1
+factory build TRA-1 --branch tra-1
+```
+
+```
+# new session, on the branch tra-1
 /phiwer:wf-close TRA-1
 ```
 
-The seven agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
-`phiwer:implementer`, `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
-specialists that `/wf-design` can use for research or as a lens critic.
+Then merge the branch. A rebase between the build and the close is fine; a squash is not, because
+`factory close` finds the build by its commits.
+
+The six agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
+`phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
+specialists that `/wf-design` can use for research or as a lens critic. Small-tier tickets have no spec
+and no build: `/wf-design` makes the change itself.
 
 ### Factory
 
-A second way to build, from the command line and without a Claude Code session:
-
-The factory is not part of the plugin. It is a separate install, with [uv](https://docs.astral.sh/uv/):
+The factory is not part of the plugin, and it needs no Claude Code session:
 
 ```bash
-uv tool install git+https://github.com/phiwer/claude-workflow
-factory approve TRA-1                 # compares the spec with the repo, then asks you
-factory build TRA-1 --branch tra-1
+factory check TRA-1                   # validate a spec and show the plan
+factory approve TRA-1                 # compare it with the repo, then ask you
+factory build TRA-1 --branch tra-1    # build it
+factory close TRA-1                   # check and complete the close record; /wf-close runs this
+factory template                      # print the spec format
 ```
 
 Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
 chunk and to review the result. An approved spec never changes: progress is in the commit messages,
-and every run that gets as far as the first chunk leaves a build report, with the state of each
-acceptance criterion. The steps are defined in a file you can change, the LLM can be any vendor's, and
-every step can be tested on its own with evals. It needs a committed `.claude/guardrails.json`, and
-does not post to Jira. See [factory/README.md](factory/README.md).
+and every run that gets as far as the first chunk leaves a build report in `docs/builds/`, with the
+state of each acceptance criterion. When a chunk keeps failing, or the builder finds that the spec does
+not fit, the build stops and says how to go on.
 
-**The factory has its own spec format**, described in
-[factory/spec-template.md](factory/spec-template.md). The skills do not use it yet: build a
-doc from `/phiwer:wf-design` with `/phiwer:wf-build`, and write a spec for the factory by hand.
+The steps are defined in a file you can change, the LLM can be any vendor's, and every step can be
+tested on its own with evals. It needs a committed `.claude/guardrails.json`, and does not post to Jira.
+See [factory/README.md](factory/README.md).
+
+**Factory config.** The factory reads `.factory/config.json`, which is committed, not
+`project-config.json`. Without the file its defaults apply. If the project's `specDir` is not
+`docs/specs`, it has to be in both files:
+
+```json
+{"version": 1, "specDir": "docs/my-specs"}
+```
+
+The same file says which model builds and which one reviews; `--worker builder=<name>` changes that for
+one run. The spec has no say in it.
+
+**The spec format** is described in [factory/spec-template.md](factory/spec-template.md), and
+`factory template` prints it. `/wf-design` writes it, but any tool or person can.
 
 ### Tiers
 
 | Tier | Typical | Ceremony |
 |---|---|---|
-| Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed |
-| Medium | A feature within one module, an internal interface change | Doc, goldfish (≤ 2 rounds), critic optional |
-| Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish (≤ 3 rounds), critic plus optional lens critics (≤ 2 rounds), higher implementer effort optional |
+| Small | Clear bug fix, config change, local refactor | No spec; state the files and proceed |
+| Medium | A feature within one module, an internal interface change | Spec, goldfish (≤ 2 rounds), critic and lens critics optional |
+| Large | Public/cross-team APIs, migrations, security or money paths | Spec, goldfish (≤ 3 rounds), critic plus optional lens critics (≤ 2 rounds) |
 
 Size by risk and blast radius, not lines of code. Review loops are capped; when a cap is hit,
 the residue goes to you instead of looping again.
+
+### Critic lenses
+
+A lens critic checks a design for one kind of risk, from a checklist. The plugin bundles six:
+
+| Lens | For designs with |
+|------|------------------|
+| `security` | authentication, authorization, secrets, personal data, money, untrusted input |
+| `data` | schema changes, migrations, deletes, backfills |
+| `api` | a public, cross-team or externally consumed interface |
+| `concurrency` | shared state, parallel workers, retries, scheduled jobs |
+| `ddd-hexagonal` | a domain model, aggregates, ports or messaging, in a backend with DDD and ports and adapters |
+| `frontend` | screens, components or client state |
+
+`/wf-design` proposes up to two of them, for medium and large tickets, and adds only those you confirm.
+
+A project can add lenses of its own: name a file in `lensFile` (see Config), with one `## <name>`
+heading per lens, a "Use when:" line and a checklist, like the bundled
+[critic-lenses.md](phiwer/skills/wf-design/references/critic-lenses.md). These do not count against the
+limit of two. Commit the file, so that worktrees have it too. Project conventions belong in `CLAUDE.md`
+and `.claude/rules/`, which every phase already follows.
 
 ### Config
 
@@ -135,7 +227,6 @@ the residue goes to you instead of looping again.
 ```json
 {
   "specDir": "docs/specs",
-  "designTemplate": "default",
   "worktreesEnabled": false
 }
 ```
@@ -150,37 +241,27 @@ keeps its discoveries, one subfolder per feature slug. `/wf-design` reads a disc
 when a ticket's description or roadmap entry references it. `/wf-init` does not ask about it;
 set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 
+`lensFile` is optional and unset by default: a path from the repo root to the project's own
+[critic lenses](#critic-lenses), for example `"lensFile": ".claude/critic-lenses.md"`. If the file is
+missing, `/wf-design` says so and uses the bundled lenses.
+
 `deleteSpecOnClose` is optional and `false` by default. Set it to `true` (`"deleteSpecOnClose": true`)
-for repos that don't want specs kept: `/wf-close` still verifies, writes As-built and the
-retrospective and updates the rules, then deletes the ticket's spec and its assets folder in the
-close-out commit and prints As-built and Retrospective in the chat. Only the token ledger
-remains (the all-phases total is not written into the deleted doc). Rule citations tagged with
-the ticket then point at a spec that only git history holds. `/wf-init` asks about it.
+for repos that don't want specs kept. `/wf-close` first commits the close record as usual, then prints
+it in the chat and removes the spec, its approval, its close record and its assets folder in one more
+commit. The token ledger and the build reports stay, and git history keeps the rest. Rule citations
+tagged with the ticket then point at a spec that only git history holds. `/wf-init` asks about it.
 
-`designTemplate` picks the design doc template. Three are bundled:
-
-| Name | For |
-|------|-----|
-| `default` | Any project. Problem, context, plan, alternatives, chunks, verification. |
-| `frontend` | Web frontends. Adds UI states, components, state and data flow, backend contract, routing and access, translations and accessibility. |
-| `ddd-hexagonal` | **Only backends built with DDD and ports and adapters.** Adds domain language, aggregates and invariants, the transaction boundary, ports and failure semantics. For a plain layered backend, use `default`. |
-
-Any other value is a path to a project template, relative to the repo root. It is read from the
-main checkout, so an untracked template also works from a worktree. A project template must
-keep the frontmatter, Gates, Alternatives, Implementation (with Chunk progress) and As-built.
-The bundled templates give structure only; project conventions belong in `CLAUDE.md` and
-`.claude/rules/`, which every phase already follows. `/wf-init` recommends a template from the
-detected stack.
+The factory has a config of its own, `.factory/config.json`; see [Factory](#factory).
 
 ### Guardrails
 
-Optional. Guardrails are deterministic checks (compile, architecture tests, unit tests) that
-`/wf-build` runs on every chunk before it commits, so the same code always gets the same pass
-or fail instead of a language model's judgment. They live in `.claude/guardrails.json`, which,
-unlike `project-config.json`, is **committed** and shared with the team. Without that file in
-`HEAD`, every skill behaves exactly as before. `/wf-init` offers to write a skeleton in full
-setup (it proposes checks from `CLAUDE.md` and never overwrites an existing file); in an
-existing project, create it by hand from this example. It takes effect once it is committed.
+Guardrails are deterministic checks (compile, architecture tests, unit tests) that `factory build`
+runs on every chunk before it commits, so the same code always gets the same pass or fail instead of a
+language model's judgment. They live in `.claude/guardrails.json`, which, unlike
+`project-config.json`, is **committed** and shared with the team. The factory needs the file:
+`factory check`, `approve` and `build` refuse while it is not in `HEAD`. `/wf-init` offers to write it
+(it proposes checks from `CLAUDE.md` and never overwrites an existing file), or create it by hand from
+this example. A project without check commands commits `{"version": 1, "checks": []}`.
 
 ```json
 {
@@ -210,8 +291,8 @@ ignored.
 | `checks[].run` | yes | non-empty string: the command, run from the repo (or worktree) root | |
 | `checks[].timeoutSec` | no | number > 0; when it passes, the check is killed and fails | `600` |
 | `checks[].rules` | no | list of strings: the rules this check enforces (see Rule coverage) | `[]` |
-| `maxAttempts` | no | integer ≥ 1: attempts per chunk, the first dispatch included | `3` |
-| `protectedPaths` | no | list of globs: files the implementer may not change | `[]` |
+| `maxAttempts` | no | integer ≥ 1: attempts per chunk, the first one included | `3` |
+| `protectedPaths` | no | list of globs: files the builder may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs: baselines of tolerated violations (such as ArchUnit's freeze store); lines may be removed, never added | `[]` |
 | `ruleFiles` | no | list of globs: files that are each one rule, such as ADRs (see Rule coverage) | `[]` |
 
@@ -225,67 +306,55 @@ ignored.
   only a file in the repo root. `src/*.java` matches `src/A.java` but not `src/a/B.java`;
   `**/pom.xml` matches `pom.xml` and `a/b/pom.xml`.
 - **Protected paths.** `.claude/guardrails.json` is always protected, listed or not. Any other
-  protected file is allowed only when the approved design doc lists that exact path (not a
-  glob) for the chunk; `/wf-build` shows every such authorization before the first dispatch.
+  protected file is allowed only when the approved spec lists that exact path (not a glob) for the
+  chunk; `factory approve` shows every such authorization before it asks you.
   A path that also matches `shrinkOnlyPaths` is exempt from `protectedPaths`.
-- **Scope.** Every changed file must be listed for the chunk in the doc's Implementation table
-  (full repo-relative paths in backticks, test files included), or the run fails with a scope
-  failure. Shrink-only files are exempt. Files under `.claude/workflow/` and
+- **Scope.** Every changed file must be listed for the chunk in the spec, under `create`, `change` or
+  `delete` (test files included), or the chunk fails with a scope failure. Shrink-only files are exempt. Files under `.claude/workflow/` and
   `.claude/worktrees/` are never judged.
 
-**The script** is `phiwer/scripts/run-guardrails.py` (stdlib Python). `/wf-build` runs it for
-you; you can also run it by hand from the repo root. It never edits, reverts, stages or commits
-anything, and it reads the config and the design doc from commits, never from the working tree,
-so an implementer cannot change its own verdict. The config path is fixed; there is no
-`--config` option.
+**The script** is `phiwer/scripts/run-guardrails.py` (stdlib Python). The factory brings its own copy
+and runs it for you. It never edits, reverts, stages or commits anything, and it reads the config from
+a commit, never from the working tree, so a builder cannot change its own verdict. The config path is
+fixed; there is no `--config` option. To run the project's checks by hand, use `--all` from the repo
+root:
 
 ```
-python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k> --report <path>
-python3 run-guardrails.py --all --report <path>
-python3 run-guardrails.py --preflight --doc <doc> --report <path>
+python3 run-guardrails.py --all [--scope <file>] --report <path>
+python3 run-guardrails.py --scope <file> --base <sha> --attempt <k> --report <path>
 ```
-
-The [factory](#factory) calls the same script with `--scope <file>` instead of `--doc` and `--chunk`; see
-`phiwer/references/guardrails.md`.
 
 | Option | Used in | Meaning |
 |--------|---------|---------|
-| `--chunk <n\|all>` | chunk mode | Judge the uncommitted change against chunk `n`'s rows, or every chunk's rows for `all` (review fixes), then run the checks. |
 | `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
-| `--preflight` | preflight mode | Judge nothing and run no check: validate the config and the Implementation table, list the protected paths the doc authorizes, bare file names that look like abbreviated paths, and files already changed. |
-| `--doc <path>` | chunk, preflight | The design doc. Required in both; not allowed with `--all`. |
-| `--base <sha>` | chunk | `HEAD` as recorded before the implementer was dispatched. The config and doc are read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
-| `--attempt <k>` | chunk | Integer ≥ 1, copied into the report. |
-| `--report <path>` | all modes | Where the JSON report is written. Always required; an existing file there is deleted at start. |
+| `--scope <file>` | both modes | Written by the factory from the approved spec. Without `--all`: judge the uncommitted change against what the file says the chunk may do, then run the checks. With `--all`: also run the spec's own checks. |
+| `--base <sha>` | chunk mode | `HEAD` as recorded before the builder started. The config is read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
+| `--attempt <k>` | chunk mode | Integer ≥ 1, copied into the report. |
+| `--report <path>` | both modes | Where the JSON report is written. Always required; an existing file there is deleted at start. |
 
 Exit codes: `0` pass, `1` at least one guardrail failed (a check timeout included), `2` no
-verdict (missing or invalid config, bad Implementation table, git error, a check that could not
+verdict (missing or invalid config, bad scope file, git error, a check that could not
 start or that changed the tree, interrupted). Stdout is a summary of at most 30 lines; the
 details are in the report. The full rules are in `phiwer/references/guardrails.md`.
 
-**In `/wf-build`.** With guardrails active, chunks are built one at a time. Before the first
-dispatch a preflight run validates the config and the doc's Implementation table and asks you
-about any uncommitted files. After each implementer reports DONE the checks run:
+**In a build.** Chunks are built one at a time, and the checks run after each attempt:
 
-- **Pass:** the chunk is reviewed and committed as usual; its progress tick records the
-  attempts it took, e.g. `(attempts: 2)`.
-- **Fail:** a new implementer fixes forward from the report, up to `maxAttempts` attempts per
-  chunk (default 3). After the last one the chunk is **parked**: nothing is committed and the
-  build stops for you to fix it by hand, change the doc or change the guardrail. A commit made
-  by an implementer parks the chunk at once.
-- **Error** (bad config, unreadable table, a check that cannot start or that writes into the
-  tree): handled like BLOCKED, with no retry.
+- **Pass:** the chunk is committed.
+- **Fail:** a new builder fixes forward from the failure report, up to `maxAttempts` attempts per chunk
+  (default 3). After the last one the chunk is **parked**: nothing is committed, the build stops, and
+  the work stays in the tree. Fix it and run the build again with `--resume`, or discard it.
+- **Error** (bad config, a check that cannot start or that writes into the tree): the build stops, with
+  no retry.
 
-The implementer does not edit the design doc while guardrails are active; it reports deviations
-and the build session records them. At the end of the build the checks run once more, next to
-the test commands in `CLAUDE.md`.
+After the last chunk every check runs once more. `factory close` runs them again when the branch was
+rebased or got more commits after the build.
 
 **Rule coverage.** A check names the rules it enforces in `rules`: ADR paths matched by
 `ruleFiles`, or ids of prose rules in `CLAUDE.md` and `.claude/rules/*.md`, written as a
 bracketed id at the start of a list item (`- [ARCH-3] Aggregates reference other aggregates by
 id only.`; ticket tags stay in parentheses). `/wf-close` runs
 `phiwer/scripts/check-rule-coverage.py` and shows which rules are still prose only, as
-candidates for a check. The code-reviewer still judges every rule.
+candidates for a check. Reviewers still judge every rule.
 
 ```
 python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' --config .claude/guardrails.json
@@ -302,9 +371,6 @@ is superseded, deprecated or rejected, or an id is defined twice), `2` on an unr
 else `0`.
 
 **Limits.**
-- The verdict is deterministic; asking for it is not. With `/wf-build` a language model is
-  instructed to run the script before every commit and could skip it. The [factory](#factory)
-  cannot: there a script owns the commit.
 - The script sees only what `git status` shows. A file hidden from it (`git update-index
   --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
 - Growing a shrink-only baseline is a human edit.
@@ -342,51 +408,61 @@ The flow, with the Jira key as the ticket ID:
 
 | Phase | In Jira |
 |---|---|
-| `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds that changed the design, approved. |
-| `/wf-build` | One comment per committed chunk, one per STOPPED or BLOCKED escalation, and one with the final review and test result. |
-| `/wf-close` | A closing comment (what was delivered, verification, any skipped updates), then moves the ticket to In Review. |
+| `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds that changed the design, and the design agreed in the session, with `factory approve` and the build to follow. |
+| `factory approve`, `factory build` | Nothing: the factory does not know about Jira. |
+| `/wf-close` | A comment on the build (who approved the spec and when, the result, chunks and attempts, the review), then a closing comment (what was delivered, whether every criterion holds, any skipped updates). Moves the ticket to In Review. |
 
-Comments are kept short for people watching the ticket: a headline and two or three short lines on the problem, the decision or what a chunk delivered, and the outcome. No file lists, shas or process narration.
+Comments are kept short for people watching the ticket: a headline and two or three short lines on the problem, the decision or what was delivered, and the outcome. No file lists, shas or process narration.
 
 Small-tier tickets get a files-to-touch comment and a summary, and move to In Review after the
 implementation, since no `/wf-close` runs for them.
 
 Only the orchestrating session calls Jira; subagents never do. The failure policy is stop and
 ask: when a call fails, the skill shows the error and asks whether to retry, skip that update
-(it is listed by `/wf-close`) or stop using Jira for the ticket. A long `/wf-build` can pause
-on this. Comments already posted are recorded in the ticket's context file, so a resumed
+(it is listed by `/wf-close`) or stop using Jira for the ticket. Comments already posted are recorded in the ticket's context file, so a resumed
 session does not repost them. The shared rules live in `phiwer/references/jira.md`.
 
 ### Specs
 
-A spec is the design doc `/wf-design` writes. Specs are grouped by ticket prefix, so each
-team's specs share a folder, and the token ledger is one file per ticket:
+A spec is what `/wf-design` writes and `factory build` builds. Specs are grouped by ticket prefix, so
+each team's specs share a folder, and the files that belong to a spec are beside it:
 
 ```
 docs/specs/
   token-ledger/
     TRA-1544.csv
   tra/
-    tra-1544-schedule-without-file-proxy.md
-    tra-1544-assets/          (only when the ticket had images)
-  been/
-    been-7192-retrigger-order-events.md
+    tra-1544-schedule-without-file-proxy.v1.md               the spec
+    tra-1544-schedule-without-file-proxy.v1.approval.json    who approved which text, from factory approve
+    tra-1544-schedule-without-file-proxy.v1.close.md         the close record, from /wf-close
+    tra-1544-assets/                                         only when the ticket had images
+docs/builds/
+  tra-1544-v1-<run>.md                                       one build report per run
 ```
 
-Specs are committed, so developers can review them and later sessions can read why the code is
+All of these are committed, so developers can review them and later sessions can read why the code is
 the way it is: a commit's ticket prefix leads straight to its spec. `/wf-design` reads earlier
 specs for the area it is changing and lists them under Earlier specs in Context.
 
-Specs are never moved to an archive, because moving them breaks every link to them. Their
-`status` says whether they still hold: `built` specs are history (As-built overrides Plan, and
-the code wins when they disagree), and when a later ticket replaces one, `/wf-close` of that
-ticket sets it to `superseded` with `superseded-by: <TICKET>`. A ticket that changes part of
-an earlier spec adds a "Changed by" line to its As-built instead.
+**A spec has no status and is never edited once it is approved**, not by the build, not by the close and
+not by a later ticket. What happened is in the other files:
 
-Before 2.5, specs went into a flat `designDir` (default `docs/design`). They are still found
-there; `/wf-init` offers to move the finished ones, and `/wf-close` moves an in-flight ticket's
-spec when it closes. `docs/specs/archive` from the pre-2.0 pipeline stays where it is and is
-still scanned for rule citations.
+- It is approved when its approval file exists. The approval holds the hash of the text, and the build
+  refuses a text that differs.
+- It is built when a build report says `result: passed`.
+- Its **close record** holds what people judged afterwards: the manual criteria, what was done with
+  review findings and later commits, the retrospective, and which earlier specs this ticket `supersedes`
+  or `changes`. `factory close` checks those parts and adds the facts: hashes, commits, cost, tokens.
+
+So whether an earlier spec still holds is in the close records of later tickets, and the code wins when
+they disagree. Specs are never moved to an archive, because moving them breaks every link to them.
+
+**Docs from before 3.0.0** have another format, with a `status` and an As-built section. They stay as
+history, and `/wf-design` reads them. They can no longer be built or closed; see
+[Upgrading to 3.0.0](#upgrading-to-300). Before 2.5, they went into a flat `designDir` (default
+`docs/design`). They are still found there, and `/wf-init` offers to move the finished ones.
+`docs/specs/archive` from the pre-2.0 pipeline stays where it is and is still scanned for rule
+citations.
 
 ### Discovery
 
@@ -435,8 +511,10 @@ tasks when the idea is dropped. Its token usage goes to
 ### Worktrees
 
 With `worktreesEnabled: true`, `/wf-design` enters a native worktree (`EnterWorktree`) for the
-ticket before creating the doc, so the doc is born on the feature branch; `/wf-build` and
-`/wf-close` re-enter it from the path recorded in the context file. The context file always
+ticket before creating the spec, so the spec is born on the feature branch. Run `factory approve` and
+`factory build` in that worktree, on its branch: `/wf-design` prints the folder and the commands.
+`/wf-close` re-enters the worktree from the path recorded in the context file, and prints the command that
+removes it after the merge. The context file always
 lives in the main checkout (`git worktree list` locates it), so several tickets can be in
 flight at once without overwriting each other.
 
@@ -444,13 +522,14 @@ flight at once without overwriting each other.
 
 ## Token usage
 
-Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
+Each session (design, close, and any resumed `-s2`, `-s3` sessions) records its token
 usage — main session **plus every subagent it spawned** — into the context file and a row in
-`{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
+`{specDir}/token-ledger/{TICKET}.csv`. Every `factory build` run adds its own row, under the phase
+`wf-build`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
-role. `/wf-close` writes an all-phases total into the doc and a final `ALL_PHASES_TOTAL`
-ledger row. The ledger is one file per ticket so that branches working on different tickets
+role. `factory close` sums the ledger per phase in the close record; ledgers from before 3.0.0 end with
+an `ALL_PHASES_TOTAL` row instead. The ledger is one file per ticket so that branches working on different tickets
 never edit the same file; read it all by globbing the directory. Versions before 2.10 kept a
 single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with
 `record-token-usage.py --mode split --ledger {specDir}/TOKEN_LEDGER.csv --ledger-dir
@@ -460,12 +539,14 @@ of what each ticket cost and who ran it. Best-effort: if the helper
 
 ## Session cost & hygiene
 
-Design and build run in separate sessions so the Opus context never pays for diffs and test
-output. Two habits handle the rest, because **cache-read on a large accumulated context is the
-dominant cost driver** (far more than generation):
+The build runs outside the design session, with a fresh builder per chunk, so the design's context
+never pays for diffs and test output. A build has cost limits, per LLM call and per run, in
+`.factory/config.json`. Two habits handle the rest, because **cache-read on a large accumulated context
+is the dominant cost driver** (far more than generation):
 
-- **Start a fresh session when a build gets long.** `/wf-build` suggests this every 3–4
-  chunks; it resumes from the doc and git history.
+- **Start `/wf-close` in a fresh session**, not in the one that made the design; it has all it needs in
+  the spec, the build report and git. A long design can also go on in a fresh session: `/wf-design`
+  resumes from the spec.
 - **`/clear` between unrelated ad-hoc tasks**, so you're not re-reading the previous task's
   transcript.
 
@@ -473,4 +554,4 @@ Run `/usage` to see this directly.
 
 ---
 
-**`/phiwer:wf-clear-context`** — clears saved workflow context for a ticket. Design docs are untouched.
+**`/phiwer:wf-clear-context`** — clears saved workflow context for a ticket. Specs are untouched.

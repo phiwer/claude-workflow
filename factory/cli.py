@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import against_repo, approval, contract, evals, progress, workflow
+from . import against_repo, approval, close, contract, evals, progress, workflow
 from .common import (HERE, FactoryError, git, identity, read_json, refuse_own_repo, repo_root,
                      write_text)
 from .engine import EXIT, Run, build
@@ -94,6 +94,25 @@ def cmd_approve(args):
         return 1
 
 
+def cmd_close(args):
+    """1 means that a person has something to do, so whatever else goes wrong is a FactoryError: 2."""
+    root = repo_root(os.getcwd())
+    try:
+        path, problems = close.close(root, workflow.load_config(root), args.spec)
+    except FactoryError:
+        raise
+    except KeyboardInterrupt:
+        raise FactoryError("interrupted; the close record is not complete")
+    except Exception as exc:
+        raise FactoryError(f"unexpected {type(exc).__name__}: {exc}")
+    for problem in problems:
+        print(problem if isinstance(problem, str) else contract.format_problems(path, [problem]), file=sys.stderr)
+    if problems:
+        return 1
+    print(f"{path} is complete")
+    return 0
+
+
 def cmd_template(args):
     # The file's bytes as they are: a text stream would turn \n into \r\n on Windows.
     path = os.path.join(HERE, "spec-template.md")
@@ -171,7 +190,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="factory", description="Builds an approved spec. Code "
                                      "decides every step; an LLM only works inside single steps.")
     parser.add_argument("--version", action="version",
-                        version=f"factory {identity()}, spec format {contract.SPEC_FORMAT}")
+                        version=f"factory {identity()}, spec format {contract.SPEC_FORMAT}, "
+                                f"close format {contract.CLOSE_FORMAT}")
     commands = parser.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--workflow", help="workflow file (default: .factory/build.json, else built in)")
@@ -197,6 +217,10 @@ def main(argv=None):
     run.add_argument("--resume", action="store_true",
                      help="the uncommitted changes are work on the next chunk: check them first")
     run.set_defaults(run=cmd_build)
+
+    closing = commands.add_parser("close", help="check and complete the close record of a built spec")
+    closing.add_argument("spec", help="ticket ID or path of the spec")
+    closing.set_defaults(run=cmd_close)
 
     template = commands.add_parser("template", help="print the spec template")
     template.set_defaults(run=cmd_template)

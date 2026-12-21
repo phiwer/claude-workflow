@@ -14,8 +14,9 @@ Ask what goes wrong today without it.
 ## 2. Assumptions challenged
 
 **Pass:** the doc lists the assumptions the design rests on (about load, users, data,
-callers, ownership, existing behaviour). Each has been either verified (with a file reference
-or a researcher finding), accepted by the user as a known risk, or removed.
+callers, ownership, existing behaviour). Each is written as `A<n> [verified: <source>]`, where
+someone looked at the source, or as `A<n> [accepted]`, a risk that the user took, with what happens
+if it is wrong (`If wrong: ...`). Any other assumption has been removed.
 
 **Faked when:** assumptions are listed but none were checked. Anything about how the current
 system behaves should be verified in code, not asserted.
@@ -32,32 +33,36 @@ were different.
 
 ## 4. Alternatives recorded
 
-**Pass:** every serious option considered and rejected is in Alternatives with the reason it
-lost, including ones the critic or goldfish raised and the user rejected.
+**Pass:** every serious option considered and rejected is in Decisions, as
+`D<n>: X over Y, because Z`, and in Alternatives with the argument, including ones the critic or
+goldfish raised and the user rejected.
 
-**Faked when:** the section contains strawmen nobody seriously considered. It should hold the
+**Faked when:** the sections contain strawmen nobody seriously considered. They should hold the
 options someone would plausibly propose again later.
 
 ## 5. File-level plan and acceptance criteria
 
-**Pass:** Implementation lists every file to create or change with what changes and why,
-grouped into chunks that can each be implemented and verified on their own, with dependencies
-between chunks stated. Each File cell holds the full repo-relative path of every file the chunk
-creates, changes or deletes, each in backticks, test files included; no abbreviations such as
-`.../x.md`. Verification states how we will know it works: tests to add, behaviour to observe,
-what must not change.
+**Pass:** `factory check <ID> --run-checks` exits 0. Run it again whenever the chunks, checks or
+criteria change. What it cannot judge also holds:
+- **Chunks:** each is one commit that passes every check on its own. Its file lines name every
+  file it creates, changes or deletes, tests and docs included, with a concrete change. They are a
+  permission: the builder can change nothing else. `covers:` names the chunk's criteria.
+- **Checks:** the commands that prove the criteria, beyond those in `.claude/guardrails.json`.
+- **Acceptance criteria:** one observable behaviour each, with concrete values, including what must
+  not change. Each names a check or is `manual`. The check of a `new` one fails before the build,
+  because the behaviour is missing.
 
-**Faked when:** entries like "update service layer as needed". Every entry should name a file
-and a concrete change. A chunk that cannot be verified without a later chunk is too small or
-cut in the wrong place.
+**Faked when:** file lines like "update service layer as needed", a check that would pass without
+the behaviour, or a `manual` criterion that a command could judge. A chunk that cannot be verified
+without a later chunk is too small or cut in the wrong place.
 
 ## 6. Goldfish clean
 
 **Pass:** a fresh goldfish, given only the doc path, explains the goal and the relevant parts
 of the current system correctly, and its guess-list is empty or trivial. For large tier, the
 critic also returns no blocker or major findings. If a round cap (see `tiers.md`) is hit
-first, the gate passes only when the user explicitly accepts the residual items; record them
-under Open questions.
+first, the gate passes only when the user explicitly accepts the residual items; record them in
+the Decisions log, not under Open questions, since a spec with an open question cannot be approved.
 
 **Faked when:** the Elephant added context to the goldfish's brief, or the same subagent was
 reused after the doc changed. Always a new subagent, always only the doc path.

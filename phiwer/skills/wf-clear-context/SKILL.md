@@ -62,7 +62,7 @@ Then output:
 ```
 Workflow context cleared: {filename(s) deleted}
 
-Design docs are untouched. Run /wf-design to start a new ticket; /wf-build and /wf-close
-still resume an existing ticket from its doc, but token usage recorded for it so far is gone
-from the context (the ledger rows remain).
+Specs are untouched. Run /wf-design to start a new ticket; /wf-design and /wf-close still resume
+an existing ticket from its spec and the files beside it (approval, close record), but token usage
+recorded for it so far is gone from the context (the ledger rows remain).
 ```

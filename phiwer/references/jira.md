@@ -1,12 +1,13 @@
 # Jira integration reference
 
-Shared by `/wf-init`, `/wf-design`, `/wf-build` and `/wf-close`. Skills read this file only when
+Shared by `/wf-init`, `/wf-design` and `/wf-close`. Skills read this file only when
 `jira.enabled` is true in `.claude/workflow/project-config.json` and the ticket's context `jira`
 object has neither `noIssue` nor `disabled` set. Absent `jira` or `enabled: false` means the skill
 behaves exactly as it did without Jira. Every Jira branch in a skill starts with that check.
 
-Only the orchestrating session (design, build, close) calls Jira, posting comments from the
-verdicts subagents report. Subagents (goldfish, critic, implementer, reviewer) never call Jira.
+Only the orchestrating session (design, close) calls Jira, posting comments from the verdicts
+subagents report. Subagents (goldfish, critic, reviewer) never call Jira. Neither does the factory:
+during a build nothing is posted, and `/wf-close` reports on the build afterwards (`build-reported`).
 
 ## Config schema
 
@@ -37,11 +38,11 @@ verdicts subagents report. Subagents (goldfish, critic, implementer, reviewer) n
 ## Ticket state
 
 Per-ticket Jira bookkeeping lives in the context file
-`{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` as one nested object. The design doc stays
+`{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` as one nested object. The spec stays
 the source of truth for the design; this is only bookkeeping.
 
 ```json
-"jira": { "commented": ["started","design-chosen","chunk-1"], "skipped": ["<text of an update the user skipped>"],
+"jira": { "commented": ["started","design-chosen","approved"], "skipped": ["<text of an update the user skipped>"],
           "disabled": false, "noIssue": false, "statuses": {"inReview": "Code Review"} }
 ```
 
@@ -50,8 +51,8 @@ the source of truth for the design; this is only bookkeeping.
   the target status: do nothing).
 - `skipped`: updates the user chose to skip after a failure. `/wf-close` lists them; never cleared.
 - `disabled`: the user chose "stop using Jira for this ticket"; later phases skip Jira.
-- `noIssue`: the ticket has no Jira issue (user declined creation and gave a non-Jira ID); build
-  and close skip Jira.
+- `noIssue`: the ticket has no Jira issue (user declined creation and gave a non-Jira ID); later
+  phases skip Jira.
 - `statuses`: per-ticket status-name overrides saved on a mismatch. Read before
   `project-config.json`. Also written to the config's `jira.statuses` when the write is allowed
   (outside a worktree).
@@ -89,8 +90,8 @@ the phase needs. Do not search by keyword at runtime; the names were verified at
 ## Failure policy
 
 Stop and ask. On a failed call show the error and ask the user: retry / skip this update (append
-its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disabled`). A long
-`/wf-build` can pause on this; that is the chosen trade-off. Never silently continue.
+its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disabled`). Never
+silently continue.
 
 ## Transition by name
 
@@ -109,10 +110,10 @@ its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disable
 - **Keep it short.** Format: `<Phase>: <headline>` (one line), then at most 2-3 short lines or
   bullets, about 60 words in total. One sentence per point. No file lists, no function or
   config names unless the point is unintelligible without one, no commit shas, no test counts,
-  no restating the design doc, no process narration (which subagents ran, how many rounds).
+  no restating the spec, no process narration (which subagents ran, how many rounds).
   Phase label is `Design`, `Build` or `Close`.
 - Say what changed for the user or the system and why it matters; not what was typed.
-- Never paste the doc, never include secrets. The doc path appears once, in `approved`.
+- Never paste the spec, never include secrets. The spec's path appears once, in `approved`.
 - A milestone with nothing to say is not posted.
 - After posting, append the milestone key to `jira.commented`.
 
@@ -123,13 +124,11 @@ its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disable
 | `started` | design | the problem in one sentence and the tier |
 | `design-chosen` | design | the chosen approach in one or two sentences and the main alternative rejected, with why, once gates 3 and 4 are met |
 | `design-round-<n>` | design | one line: what the review found that changed the design; `n` is a global counter across goldfish and critic rounds; posted only when the round changed the design, not for wording fixes or clean rounds |
-| `approved` | design | one line on the approach, the chunk titles as a short list, doc path |
+| `approved` | design | that the design was agreed in the session, with `factory approve` and the build to follow; one line on the approach, the chunk titles as a short list, the spec's path |
 | `description-updated-start` | design | one line: what changed in the title or description at ticket setup (`/wf-design` Step 2b) |
 | `description-updated-approved` | design | one line: what changed in the title or description just before `approved` |
-| `chunk-<n>` | build | one line: what the chunk delivered and the outcome (for example "wf-build now comments per chunk"); no files, shas or counts |
-| `escalation-<n>-<k>` | build | chunk `n`, k-th escalation of that chunk, counting STOPPED, BLOCKED, guardrail-parked and guardrail exit-2 outcomes alike: what stopped it and what is being decided, in one or two lines |
-| `build-done` | build | one line: review verdict and test result |
-| `closed` | close | what was delivered, whether verification passed, and any notable deviation, in two or three lines; plus the `jira.skipped` list, one line each |
+| `build-reported` | close | `Build:` label. Who approved the spec and when (from the approval file); the build's result, the number of chunks and attempts, and the review (from the build report), in two or three lines |
+| `closed` | close | what was delivered, whether every criterion holds, and any notable deviation, in two or three lines; plus the `jira.skipped` list, one line each |
 
 `jira.skipped` entries are listed one line each in the `closed` comment and in the chat.
 
@@ -143,7 +142,7 @@ and/or description.
 - Keep the original author's content: restructure or append, never silently drop a requirement.
   If something is dropped, say what.
 - Structure the description as: problem, intended outcome, scope / out of scope, acceptance
-  notes, link to the doc path.
+  notes, link to the spec's path.
 - Change the title only when it is wrong or misleading, not for style.
 - After an update, post a `description-updated-start` or `description-updated-approved` comment (whichever offer it was) saying what changed.
 - Same failure policy as any call.
