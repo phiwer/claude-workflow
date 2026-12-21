@@ -1,6 +1,6 @@
 ---
 name: wf-design
-description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a spec as the source of truth, while fresh-context subagents research the codebase, test that the spec stands on its own (goldfish), and critique it. Ends with a checked spec that the user approves with `factory approve` and builds with `factory build`. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", or resumes a doc in the design directory.
+description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a spec as the source of truth, while fresh-context subagents research the codebase, test that the spec stands on its own (goldfish), and critique it. Ends with a checked spec that the user approves with `factory approve` and builds with `factory build`. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", resumes a doc in the design directory, or wants to go on after a stopped `factory build` or change an approved spec.
 argument-hint: [TICKET-ID] [what the change should do]
 allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
 model: opus
@@ -75,13 +75,13 @@ frontmatter, an Implementation table, As-built). They are in
 else `docs/design`. A file there without `spec_format:` is old format.
 
 **The factory (medium and large only).** Check it as soon as the tier is known: right after Step 2
-confirms it and before Step 2b, or at once when resuming a spec that is not approved yet.
+confirms it and before Step 2b, or at once when Step 1 finds a spec without a close record.
 
 1. Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more.
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.3.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.4.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -103,22 +103,47 @@ override) the user's description.
 ## Step 1: Resume or start
 
 If `worktreePath` is set in the context file and you are not in it, `EnterWorktree` it first.
-Find the spec: `docPath` in the context file if that is a new-format spec, else the glob
-`{specDir}/{prefix}/{ticket-lower}-*.v*.md` without names that end in `.close.md`, highest version.
+Find the spec with the glob `{specDir}/{prefix}/{ticket-lower}-*.v*.md`, without names that end in
+`.close.md`: the highest version, compared as a number. `docPath` in the context file is only
+information.
 
-- **A spec exists.** Look at the files beside it and at the build reports of its version,
-  `{reportDir}/{ticket-lower}-v{version}-*.md` (`reportDir` from `.factory/config.json`, default
-  `docs/builds`). The first of these that applies decides:
-  1. It has a close record: say that the ticket is closed.
-  2. A build report has `result: passed`: point at `/wf-close {TICKET}`, on the build's branch.
-  3. It has an approval file: say that it is approved and give the build command (Step 8). If the
-     newest build report did not pass, name that report too.
-  4. None of these: read the spec and the files it references, then tell the user in a few
-     sentences where things stand: which gates are met, what is open. Continue from there. If every
-     gate is ticked, only `factory approve` is missing: give the hand-over of Step 8 again.
+- **A spec exists and has a close record** (`<spec without .md>.close.md`): say that the ticket is closed.
+- **A spec exists without a close record.** Check the factory (Step 0), then run
+  `factory status {TICKET}` in the repo or worktree you are in. It changes nothing. Go by its exit code
+  and by what it prints; the first of these that applies decides:
+  1. It exits with 2. If the spec has no approval file and the message is about the spec itself, the
+     spec is half written: resume the design (below). If it has one and does not parse, see "The
+     approved text was changed" below. Any other message, such as an unreadable build report: show it
+     and stop.
+  2. A build is running: say so, and stop.
+  3. A newer version or build is on another branch: tell the user which branch, or which worktree has it
+     (`git worktree list`), and stop.
+  4. The branch is for a version that is not written yet, or the build stopped (it prints the ways on):
+     read `references/stopped-build.md` and follow it.
+  5. The spec has an approval file, but its text is another one than was approved: see "The approved text
+     was changed" below.
+  6. The commits do not fit this version: read `references/stopped-build.md` and follow it.
+  7. A build of this text passed: point at `/wf-close {TICKET}`. If the report could not be committed,
+     give the build command that it prints instead.
+  8. Not approved, and there is no approval file: resume the design (below).
+  9. Approved and not started: give the build command that it prints, with the files to commit or put
+     away first if it names any. If the user wants to change the approved plan, read
+     `references/stopped-build.md` and go to "Write the new version" there.
 
-  An approved spec is never edited. Changing it means a new version, which this skill does not do
-  yet (planned as WF-18 of this plugin): say so.
+  **Resume the design.** Read the spec and the files it references, then tell the user in a few
+  sentences where things stand: which gates are met, what is open. Continue from there. If every gate
+  is ticked, only `factory approve` is missing: give the hand-over of Step 8 again.
+
+  **The approved text was changed.** An approved spec is never edited, so never go on editing it. Show
+  the message and offer two ways (AskUserQuestion):
+  - *Restore the approved text* with `git checkout <commit> -- <spec>`. `<commit>` is the one that last
+    changed the approval file (`git log -1 --format=%h -- <approval file>`). If the approval was never
+    committed, git does not have the approved text: say so, and offer only the other way.
+  - *Keep the changed text as the next version.* Copy it to the next version's file name, and set
+    `version` and the line `Changed from version <n>:` there. Restore the approved text as above, if git
+    has it. Then run `factory status {TICKET}` again. If it says that a new version needs another branch
+    or a clean tree, follow "Correct the plan" in `references/stopped-build.md`; else go to "Write the
+    new version" there.
 - **No new-format spec here, but one on another branch.** `factory build --branch` commits the spec on the
   build's branch, so look there before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
@@ -426,7 +451,8 @@ person runs it in a terminal.
 to match the approved scope (`jira.md` "Refreshing an existing ticket", key
 `description-updated-approved`; skip if already in `jira.commented`; record the key after posting that comment). Then post `approved`
 (problem, approach, chunk list, doc path, and that the design was agreed in the session, with
-`factory approve` and the build to follow) and record the key. Across a whole design this is about
+`factory approve` and the build to follow) and record the key. From version 2 on, the key is
+`approved-v<n>` instead, with what the build found and what changed. Across a whole design this is about
 4-6 comments.
 
 ## Step 8: Record and hand off
@@ -445,6 +471,10 @@ to match the approved scope (`jira.md` "Refreshing an existing ticket", key
 2. Work out where the build runs. `{dir}` is the absolute path of the ticket's worktree when the
    context file has `worktreePath`, else of the repo root. `{branch}` is that worktree's branch when
    there is one, else `{ticket-lower}`; never some other branch that happens to be checked out.
+   From version 2 on, `{branch}` is instead the branch that is checked out in `{dir}`, if it is named
+   `{ticket-lower}-v<n>` or the tree has a build report of an earlier version
+   (`{reportDir}/{ticket-lower}-v<earlier>-*.md`, `reportDir` from `.factory/config.json`, default
+   `docs/builds`). If no earlier version was ever built, nothing changes.
 3. Run `git status --porcelain` in `{dir}`. The spec, its approval, its assets and the ledger may
    stay uncommitted, because the build commits them; files under `.claude/workflow/` and
    `.claude/worktrees/` don't matter. Any other uncommitted file makes the build refuse: list those
