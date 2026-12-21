@@ -84,9 +84,8 @@ the check after the merge to `main`, and `factory template` writes CRLF on Windo
 
 **Status:** done, built and closed 2026-12-21:
 [docs/specs/wf/wf-16-skills-new-spec.v1.md](docs/specs/wf/wf-16-skills-new-spec.v1.md), with its
-[close record](docs/specs/wf/wf-16-skills-new-spec.v1.close.md). Still open: two small gaps in the worktree
-check of `/wf-design`, which WF-19 should fix because it changes the same check, and the first real
-`/wf-init` upgrade, in delta-report.
+[close record](docs/specs/wf/wf-16-skills-new-spec.v1.close.md). Still open: the first real `/wf-init`
+upgrade, in delta-report. WF-19 fixed the two small gaps in the worktree check of `/wf-design`.
 
 ## WF-17 `factory template` writes LF on every system
 
@@ -145,6 +144,11 @@ instead of `.claude/guardrails.json`, so that a project without Claude Code need
 
 **Split from WF-16 (2026-12-21).** **Depends on:** WF-16. Suggested tier: medium.
 
+**Status:** done 2026-12-21, as a small ticket without a spec: the installed factory protects the old file,
+so a build could not have moved it. No fallback and no migration: a project moves the file itself. Needs
+factory 0.3.0, which the skills check for. Also fixed the two gaps in the worktree check of `/wf-design` that
+WF-16 left.
+
 ## WF-20 Project profiles
 
 **Goal:** a kind of project (for example DDD and hexagonal, or a frontend) is described once, by
@@ -172,7 +176,7 @@ factory refuses to build the repo it runs from.
 - `run-guardrails.py` and `record-token-usage.py` in `phiwer/scripts/`: packed into the factory and also
   called by the skills. They move into the factory, and the skills call `factory` instead.
 - The install and upgrade URL in the skills, the README and `/wf-init`.
-- The version check of the skills (factory 0.2.0 or later since WF-16).
+- The version check of the skills (factory 0.3.0 or later since WF-19).
 - CI, `pyproject.toml`, and keeping the history of `factory/` (`git filter-repo`).
 
 **Decided (2026-12-21):** not a fork of the whole repo, and not during WF-16, which changes both sides at

@@ -47,7 +47,7 @@
         },
         "onFail": {"enum": ["retry", "halt", "continue"], "description": "Default: retry inside forEach, halt outside."},
         "forEach": {"enum": ["chunk"]},
-        "maxAttempts": {"type": "integer", "minimum": 1, "description": "On a forEach group. Default: maxAttempts of .claude/guardrails.json."},
+        "maxAttempts": {"type": "integer", "minimum": 1, "description": "On a forEach group. Default: maxAttempts of .factory/guardrails.json."},
         "steps": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/step"}}
       }
     }

@@ -30,7 +30,7 @@ def _load(name, path):
 crc = _load("check_rule_coverage", SCRIPT)
 rg = _load("run_guardrails_for_coverage", GUARDRAILS)
 
-CONFIG = ".claude/guardrails.json"
+CONFIG = ".factory/guardrails.json"
 
 
 class CoverageCase(unittest.TestCase):

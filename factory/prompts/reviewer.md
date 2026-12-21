@@ -16,7 +16,7 @@ Read `CLAUDE.md` (and nested `**/CLAUDE.md`), **every file matching `.claude/rul
 conventions, architecture, test rules, naming, numbered/agreed rules). Those are authoritative. Label
 project-rule breaches by rule; you may also flag universal code smells, labelled as such.
 
-If `.claude/guardrails.json` exists, read it. Each check may name the rules it enforces in `rules`: a
+If `.factory/guardrails.json` exists, read it. Each check may name the rules it enforces in `rules`: a
 bracketed prose id such as `ARCH-3` (from a list item `- [ARCH-3] …`) or a rule-file path such as
 `docs/adr/0012-aggregate-references.md` (then read that file as a rule too). Note in the rubric which
 check is mapped to which rule. This is information only: keep judging every rule, mapped or not. A

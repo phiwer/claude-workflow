@@ -24,7 +24,7 @@ factory build DEMO-1 --branch demo-1    # build it
 factory close DEMO-1                    # check and complete the close record of a built spec
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.2.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.3.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -196,7 +196,7 @@ Transliteration.
 
 - **The file lines are a permission:** a chunk that changes any other file, or does something else
   with a listed one, fails. A listed file that was not created or deleted fails too.
-- **A criterion names a check,** from `## Checks` or from `.claude/guardrails.json`. With `new` it has to
+- **A criterion names a check,** from `## Checks` or from `.factory/guardrails.json`. With `new` it has to
   fail before the build and runs from the last chunk that covers it. With `unchanged` it has to pass
   all the time. `manual` is for a person, after the build.
 - **A `removed` name** under Impact may not be left in any file except those under `keep`.
@@ -226,7 +226,7 @@ To add a linter to every chunk, put `{"id": "lint", "run": "npm run lint"}` afte
   group may write. So no workflow can commit unchecked work. The build report is not a step: every
   run that gets past `preflight` writes one.
 
-Paths are relative to the workflow file. The checks themselves are in `.claude/guardrails.json`,
+Paths are relative to the workflow file. The checks themselves are in `.factory/guardrails.json`,
 see the main README; a build needs that file committed.
 
 ### 3. Workers

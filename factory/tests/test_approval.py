@@ -166,7 +166,7 @@ class ApproveTest(FixtureCase):
 
     def test_option_yes_shows_the_same_and_asks_nothing(self):
         self.edit(("## Open questions", "## Rollout\nSlowly.\n\n## Open questions"))
-        self.write(".claude/guardrails.json", self.read(".claude/guardrails.json").replace(
+        self.write(".factory/guardrails.json", self.read(".factory/guardrails.json").replace(
             '"version": 1', '"version": 1, "protectedPaths": ["CHANGE*"]'))
         self.commit("settings")
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
@@ -269,7 +269,7 @@ class CompareTest(FixtureCase):
         self.edit(("[unchanged: test]", "[unchanged: tests]"), ("- rename-tests:", "- tests:"),
                   ("[new: rename-tests]", "[manual]"))
         self.one("tests is also the name of a check")
-        git(self.root, "rm", "-q", "--cached", ".claude/guardrails.json")
+        git(self.root, "rm", "-q", "--cached", ".factory/guardrails.json")
         git(self.root, "commit", "-q", "-m", "x")
         self.one("commit it first")
 

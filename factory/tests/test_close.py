@@ -230,7 +230,7 @@ class CompleteTest(CloseCase):
         self.assertIn("- commits after the build: None\n", text)
 
     def test_the_project_checks_changed(self):
-        self.write(".claude/guardrails.json", json.dumps(dict(GUARDRAILS, maxAttempts=1)))
+        self.write(".factory/guardrails.json", json.dumps(dict(GUARDRAILS, maxAttempts=1)))
         self.commit("other checks")
         self.report()
         self.record()

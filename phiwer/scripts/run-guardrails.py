@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic guardrails for one chunk of a build.
 
-Reads `.claude/guardrails.json` from a commit (never from the working tree), judges the
+Reads `.factory/guardrails.json` from a commit (never from the working tree), judges the
 uncommitted change in the working tree (spec untouched, protected paths, shrink-only paths,
 scope) and runs the configured check commands. The scope file, JSON written by the caller, says
 what the chunk may change. The same tree, config, scope file and check output always give the
@@ -29,7 +29,7 @@ import sys
 import tempfile
 import time
 
-CONFIG_PATH = ".claude/guardrails.json"
+CONFIG_PATH = ".factory/guardrails.json"
 DROPPED_PREFIXES = (".claude/workflow/", ".claude/worktrees/")
 GIT_TIMEOUT = 60
 DEFAULT_TIMEOUT_SEC = 600

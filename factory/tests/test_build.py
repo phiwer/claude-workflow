@@ -335,7 +335,7 @@ class FixtureBuildTest(FixtureCase):
     @unittest.skipUnless(os.name == "posix", "process groups")
     def test_ctrl_c_during_a_chunks_checks_stops_the_check(self):
         started, ended = (os.path.join(self.tmp, name) for name in ("started", "ended"))
-        self.write(".claude/guardrails.json", json.dumps({"version": 1, "checks": [
+        self.write(".factory/guardrails.json", json.dumps({"version": 1, "checks": [
             {"id": "slow", "run": f"touch {started}; sleep 2; touch {ended}"}]}))
         self.commit("slow check")
 

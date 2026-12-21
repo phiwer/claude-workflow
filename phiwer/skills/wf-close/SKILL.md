@@ -54,7 +54,7 @@ in it, `EnterWorktree` it. It may be missing, for example on a second close; go 
 - Command missing: print the install lines and stop:
   `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv
   warns about the `PATH`.
-- Version below 0.2.0: print `uv tool upgrade phiwer-factory` and stop.
+- Version below 0.3.0: print `uv tool upgrade phiwer-factory` and stop.
 - A close format other than 1: say that this skill was written for close format 1, and stop.
 
 **Jira state.** Read the context's `jira` object (prefer the worktree copy). Jira is **active** only
@@ -70,7 +70,7 @@ merge. (A rebase after the build is fine.) It never commits and never asks.
 
 **Long check runs.** It runs the checks again when the branch was rebased or has commits after the
 build. So before each run, let `T` be the sum of the `timeoutSec` of every project check in
-`.claude/guardrails.json` and every check in the spec (600 each when not given) plus 60 seconds. If `T`
+`.factory/guardrails.json` and every check in the spec (600 each when not given) plus 60 seconds. If `T`
 is 540 or less, run it in the foreground with the Bash `timeout` set to `T` seconds (`T × 1000` ms);
 otherwise use `run_in_background` and wait for the completion notice, without polling.
 
@@ -227,12 +227,12 @@ gone, so commit it even if it was untracked. Skip the commit if neither file cha
    `--archive-dir "{archiveDir}"`. If specs are still under `{legacyDocDir}`, run it a second time with
    `--design-dir "{legacyDocDir}"` and merge the counts. Never-cited rules are candidates for the user
    to reconsider, not automatic deletions.
-3. If `.claude/guardrails.json` exists, check rule coverage (see
+3. If `.factory/guardrails.json` exists, check rule coverage (see
    `{SKILL_DIR}/../../references/guardrails.md`), from the repo root:
    ```bash
    CR="{SKILL_DIR}/../../scripts/check-rule-coverage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
    if [ -f "$CR" ]; then
-     python3 "$CR" --rules CLAUDE.md '.claude/rules/*.md' --config .claude/guardrails.json
+     python3 "$CR" --rules CLAUDE.md '.claude/rules/*.md' --config .factory/guardrails.json
    else
      echo "check-rule-coverage: script not found, skipping (best-effort)"
    fi

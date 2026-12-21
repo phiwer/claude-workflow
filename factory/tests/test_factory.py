@@ -169,7 +169,7 @@ class RepoCase(unittest.TestCase):
         fake = {"adapter": "command", "command": [sys.executable, os.path.join(HERE, "fake_worker.py")]}
         self.write(".factory/config.json", json.dumps(
             {"version": 1, "workers": {"fake": fake}, "roles": {"builder": "fake", "reviewer": "fake"}}))
-        self.write(".claude/guardrails.json", json.dumps(GUARDRAILS))
+        self.write(".factory/guardrails.json", json.dumps(GUARDRAILS))
         self.commit("start")
         git(self.root, "config", "user.name", "t")      # approve records it
         self.approved(SPEC)
@@ -414,7 +414,7 @@ class BuildTest(RepoCase):
         self.assertIn("stray.txt", self.output)
         os.remove("stray.txt")
         git(self.root, "switch", "-q", "main")
-        git(self.root, "rm", "-q", ".claude/guardrails.json")
+        git(self.root, "rm", "-q", ".factory/guardrails.json")
         git(self.root, "commit", "-q", "-m", "no guardrails")
         self.assertEqual(self.build(args=("--branch", "other")), 2)
         self.assertIn("guardrails.json is not in HEAD", self.output)
@@ -471,7 +471,7 @@ class ReportTest(RepoCase):
 
     def test_a_failed_run(self):
         # Passes per chunk and fails once both files are committed.
-        self.write(".claude/guardrails.json", json.dumps(dict(GUARDRAILS, checks=[
+        self.write(".factory/guardrails.json", json.dumps(dict(GUARDRAILS, checks=[
             *GUARDRAILS["checks"], {"id": "late", "run": "! git cat-file -e HEAD:b.txt 2>/dev/null"}])))
         self.commit("late check")
         self.assertEqual(self.build(done(a="1"), done(b="2")), 1, self.output)

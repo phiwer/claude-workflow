@@ -63,7 +63,7 @@ class RepoCase(unittest.TestCase):
         for name in ("a", "b", "c", "d"):
             self.write(f"src/{name}.py", f"{name} = 1\n")
         self.write(DOC, "# Spec\n")
-        self.write(".claude/guardrails.json", json.dumps(config()))
+        self.write(".factory/guardrails.json", json.dumps(config()))
         self.commit()
 
     def tearDown(self):
@@ -85,7 +85,7 @@ class RepoCase(unittest.TestCase):
         os.remove(os.path.join(self.repo, path))
 
     def set_config(self, data, commit=True):
-        self.write(".claude/guardrails.json", json.dumps(data))
+        self.write(".factory/guardrails.json", json.dumps(data))
         if commit:
             self.commit()
 
@@ -171,14 +171,14 @@ class ChunkModeTests(RepoCase):
                         commit=False)
         code, _, report = self.chunk(base=base)
         self.assertEqual(code, 1)
-        self.assertIn(("protected", ".claude/guardrails.json"), self.kinds(report))
+        self.assertIn(("protected", ".factory/guardrails.json"), self.kinds(report))
         # newly created: the config is read from the base, so "new" means removed from the
         # index and present as an untracked file
-        self.git("checkout", "--", ".claude/guardrails.json")
-        self.git("rm", "-q", "--cached", ".claude/guardrails.json")
+        self.git("checkout", "--", ".factory/guardrails.json")
+        self.git("rm", "-q", "--cached", ".factory/guardrails.json")
         code, _, report = self.chunk(base=base)
         self.assertEqual(code, 1)
-        self.assertIn(("protected", ".claude/guardrails.json"), self.kinds(report))
+        self.assertIn(("protected", ".factory/guardrails.json"), self.kinds(report))
 
     def test_05_shrink_only(self):
         self.write("store/base.txt", "one\ntwo\nthree\n")
@@ -263,7 +263,7 @@ class ChunkModeTests(RepoCase):
         self._expect_error(contains="duplicate")
         self.set_config(config(maxAttempts=0))
         self._expect_error(contains="maxAttempts")
-        self.git("rm", "-q", ".claude/guardrails.json")
+        self.git("rm", "-q", ".factory/guardrails.json")
         self.commit()
         self._expect_error(contains="not found")
 
@@ -312,7 +312,7 @@ class ChunkModeTests(RepoCase):
         self.write("src/a.py", "a = 2\n")
         self.git("add", "src/a.py")
         self.git("commit", "-q", "-m", "sneaky")
-        self.git("checkout", "--", ".claude/guardrails.json")
+        self.git("checkout", "--", ".factory/guardrails.json")
         code, _, report = self.chunk(base=base)
         self.assertEqual(code, 1)
         self.assertEqual(report["failures"], [{"kind": "unexpected-commit", "head": self.head()}])
@@ -448,13 +448,13 @@ class ChunkModeTests(RepoCase):
         self.set_config(config([]), commit=False)
         code, _, report = self.chunk()
         self.assertEqual(code, 1)
-        self.assertIn(("protected", ".claude/guardrails.json"), self.kinds(report))
+        self.assertIn(("protected", ".factory/guardrails.json"), self.kinds(report))
         # protected stops before checks; with the edit gone, the committed check still fails
-        self.git("checkout", "--", ".claude/guardrails.json")
+        self.git("checkout", "--", ".factory/guardrails.json")
         code, _, report = self.chunk()
         self.assertEqual(self.kinds(report), [("check", "bad")])
         # config only in the working tree
-        self.git("rm", "-q", "--cached", ".claude/guardrails.json")
+        self.git("rm", "-q", "--cached", ".factory/guardrails.json")
         self.git("commit", "-q", "-m", "untrack config")
         code, _, report = self.chunk()
         self.assertEqual(code, 2)
@@ -637,8 +637,8 @@ class ScopeTests(RepoCase):
         self.assertEqual(self.kinds(report), [("doc-edited", DOC)])
         self.reset()
         self.set_config(config([]), commit=False)
-        _, _, report = self.scope([("change", ".claude/guardrails.json")])
-        self.assertEqual(self.kinds(report), [("protected", ".claude/guardrails.json")])
+        _, _, report = self.scope([("change", ".factory/guardrails.json")])
+        self.assertEqual(self.kinds(report), [("protected", ".factory/guardrails.json")])
 
     def test_doc_is_not_read(self):
         code, out, report = self.scope(doc="docs/absent.md")
@@ -827,7 +827,7 @@ class PathTokenTests(unittest.TestCase):
     def test_invalid_tokens(self):
         for token, reason in (("", "empty"), ("/src/a.py", "starts with /"), ("a\\b.py", "backslash"),
                               ("a b.py", "whitespace"), ("src/../a.py", ".."), ("../x", ".."),
-                              (".claude/guardrails.json", "never be authorized")):
+                              (".factory/guardrails.json", "never be authorized")):
             with self.subTest(token=token):
                 self.assertIn(reason, rg._invalid_token(token))
         for token in ("a/x.py", "b/*.py", "c.md", "a..b/c"):

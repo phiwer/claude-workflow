@@ -73,7 +73,7 @@ half (a description predating a format change, a critic lens no agent claims) is
 never edited**. Files that were not generated from the template are skipped untouched.
 
 The upgrade never resets paths you chose in `project-config.json`. It may remove retired keys and add
-`lensFile` or `jira`, each only with your consent. It also offers to write `.claude/guardrails.json`
+`lensFile` or `jira`, each only with your consent. It also offers to write `.factory/guardrails.json`
 and `.factory/config.json` when a build would need them, and stops at the start if the factory is
 missing or too old. The context excerpts are regenerated, as they are on any run.
 
@@ -87,18 +87,18 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
    design doc that is not built yet is written again: after the upgrade, `/wf-design <TICKET>` reads the
    old doc as input for a new spec. Docs that are closed already stay as they are.
 2. **Install the factory**, or upgrade it: `uv tool install git+https://github.com/phiwer/claude-workflow`,
-   or `uv tool upgrade phiwer-factory`. `factory --version` has to show 0.2.0 or later.
+   or `uv tool upgrade phiwer-factory`. `factory --version` has to show 0.3.0 or later.
 3. **Update the plugin**, as under [Install](#install).
 4. **In each project, run `/phiwer:wf-init`** and choose "Upgrade agents to current template". Besides
    the agents, it deals with these, and asks before each change to the config:
    - `designTemplate` is retired and removed. The questions of the `frontend` and `ddd-hexagonal`
      templates are bundled [critic lenses](#critic-lenses) now. For a template of your own, it drafts a
      lens file from the template's sections and sets `lensFile`.
-   - `.claude/guardrails.json` is needed for a build. If the project has none, it proposes one.
+   - `.factory/guardrails.json` is needed for a build. If the project has none, it proposes one.
    - `.factory/config.json` is needed when `specDir` is not `docs/specs`.
    - In a local-only setup, `specDir` may no longer be in `.git/info/exclude`, because the factory
      refuses to build a spec that git ignores.
-5. **Commit `.claude/guardrails.json`**, and `.factory/config.json` and the lens file if there are any.
+5. **Commit `.factory/guardrails.json`**, and `.factory/config.json` and the lens file if there are any.
    Without check commands, `{"version": 1, "checks": []}` is enough.
 
 `deleteSpecOnClose` still works, but removes the spec in a commit of its own after the close.
@@ -106,7 +106,7 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 ### What to commit vs. ignore
 
 - **Commit** `.claude/agents/` and `.claude/context/` — the domain agents are project-shared, so the whole team gets the same specialists.
-- **Commit** `.claude/guardrails.json`, which a build needs, and `.factory/config.json` and the [lens file](#critic-lenses) if the project has them.
+- **Commit** `.factory/guardrails.json`, which a build needs, and `.factory/config.json` and the [lens file](#critic-lenses) if the project has them.
 - **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and transient per-feature state (`{FEATURE-ID}-context.json`) that should not be shared. Add this to your project's `.gitignore`:
 
   ```gitignore
@@ -171,7 +171,7 @@ state of each acceptance criterion. When a chunk keeps failing, or the builder f
 not fit, the build stops and says how to go on.
 
 The steps are defined in a file you can change, the LLM can be any vendor's, and every step can be
-tested on its own with evals. It needs a committed `.claude/guardrails.json`, and does not post to Jira.
+tested on its own with evals. It needs a committed `.factory/guardrails.json`, and does not post to Jira.
 See [factory/README.md](factory/README.md).
 
 **Factory config.** The factory reads `.factory/config.json`, which is committed, not
@@ -257,7 +257,7 @@ The factory has a config of its own, `.factory/config.json`; see [Factory](#fact
 
 Guardrails are deterministic checks (compile, architecture tests, unit tests) that `factory build`
 runs on every chunk before it commits, so the same code always gets the same pass or fail instead of a
-language model's judgment. They live in `.claude/guardrails.json`, which, unlike
+language model's judgment. They live in `.factory/guardrails.json`, which, unlike
 `project-config.json`, is **committed** and shared with the team. The factory needs the file:
 `factory check`, `approve` and `build` refuse while it is not in `HEAD`. `/wf-init` offers to write it
 (it proposes checks from `CLAUDE.md` and never overwrites an existing file), or create it by hand from
@@ -305,7 +305,7 @@ ignored.
   There is no negation and there are no character classes, and a pattern without `/` matches
   only a file in the repo root. `src/*.java` matches `src/A.java` but not `src/a/B.java`;
   `**/pom.xml` matches `pom.xml` and `a/b/pom.xml`.
-- **Protected paths.** `.claude/guardrails.json` is always protected, listed or not. Any other
+- **Protected paths.** `.factory/guardrails.json` is always protected, listed or not. Any other
   protected file is allowed only when the approved spec lists that exact path (not a glob) for the
   chunk; `factory approve` shows every such authorization before it asks you.
   A path that also matches `shrinkOnlyPaths` is exempt from `protectedPaths`.
@@ -357,7 +357,7 @@ id only.`; ticket tags stay in parentheses). `/wf-close` runs
 candidates for a check. Reviewers still judge every rule.
 
 ```
-python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' --config .claude/guardrails.json
+python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' --config .factory/guardrails.json
 ```
 
 | Option | Meaning |

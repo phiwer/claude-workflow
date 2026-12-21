@@ -81,7 +81,7 @@ confirms it and before Step 2b, or at once when resuming a spec that is not appr
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.2.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.3.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -215,18 +215,23 @@ For medium and large:
    `! sed -i 's|<predicted>|<actual>|' .claude/workflow/{TICKET}-context.json`
 
    Then check that the worktree has the factory's files. It may start from the remote's default branch
-   (`worktree.baseRef`), which lacks commits that were never pushed. In the worktree, run
-   `git cat-file -e HEAD:.claude/guardrails.json`, and, when `specDir` is not `docs/specs`,
-   `git show HEAD:.factory/config.json`, which must name the same `specDir`. If one is missing or differs,
-   look for its commit with `git -C {GIT_MAIN_ROOT} log -1 --format='%h %s' -- <file>`:
+   (`worktree.baseRef`), which lacks commits that were never pushed. In the worktree, check both, always:
+   - `git cat-file -e HEAD:.factory/guardrails.json` succeeds.
+   - The `specDir` in `git show HEAD:.factory/config.json` is the `specDir` of Step 0. Without the file or
+     the key it is `docs/specs`. Check this also when Step 0's `specDir` is `docs/specs`: the worktree may
+     still have an older config that names another one.
+
+   If one fails, look for a commit that the worktree lacks, with
+   `git log -1 --format='%h %s' HEAD..{the branch of GIT_MAIN_ROOT} -- <file>` in the worktree:
    - There is one: tell the user that this commit is not in the worktree, and offer to run
      `git merge {the branch of GIT_MAIN_ROOT}` in the worktree, which also brings that branch's other
      unpushed commits.
-   - There is none for `.claude/guardrails.json`: go on; Step 4 offers to write it.
+   - There is none for `.factory/guardrails.json`: go on; Step 4 offers to write it.
    - There is none for `.factory/config.json`: offer to write it in the worktree as in Step 0, for the
      user to commit there.
 
-   Do not write the spec before `.factory/config.json` is right.
+   Do not write the spec before the `.factory/config.json` in the worktree's `HEAD` is right: being right
+   only in the working tree is not enough, because the build refuses an uncommitted config.
 3. Run `factory template` and read all of it, once: its questions and "How to write it" are the
    rules of the format. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.v1.md` from the
    template inside its one fence of four backticks marked `markdown`, without the comments and with
@@ -316,7 +321,7 @@ How to behave while planning:
   check on its own. Its file lines are a permission, so list every file it creates, changes or
   deletes; the builder can change nothing else. `covers:` names its criteria, and its title is the
   commit subject. Tests live in the same chunk as the code they cover.
-- **Give every criterion a check.** It names one from `## Checks` or `.claude/guardrails.json`, or
+- **Give every criterion a check.** It names one from `## Checks` or `.factory/guardrails.json`, or
   is `manual`. The check of a `new` criterion must fail before the build.
 - **Find the impact by searching.** Search the repo for every name that is removed or redefined:
   code, tests, scripts, docs. Each mention is in a chunk, or has a reason to stay under Impact.
@@ -324,13 +329,13 @@ How to behave while planning:
   `factory check {TICKET} --run-checks` from the root of the repo or worktree, show the user the
   problems, and fix the spec. Gate 5 passes only when it exits 0. The command runs the spec's own
   checks without asking, so show the user new check commands first. It needs a committed
-  `.claude/guardrails.json`; if there is none, offer to write one
+  `.factory/guardrails.json`; if there is none, offer to write one
   (`{"version": 1, "checks": []}` when the project has no check commands) for the user to commit.
 - **Jira: `design-chosen`.** If Jira is active, once gates 3 and 4 are met post `design-chosen`
   (the approach and one line per rejected alternative). Skip if already in `jira.commented`; after posting, record the key there.
 
 **Long check runs.** Before `factory check --run-checks`, let `T` be the sum of the `timeoutSec` of
-every project check in `.claude/guardrails.json` and every spec check (600 each when not given) plus
+every project check in `.factory/guardrails.json` and every spec check (600 each when not given) plus
 60 seconds. If `T` is 540 or less, run it in the foreground with the Bash `timeout` set to `T`
 seconds (`T × 1000` ms); otherwise use `run_in_background` and wait for the completion notice,
 without polling.

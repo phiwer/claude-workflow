@@ -201,7 +201,7 @@ def leftovers(root, spec, config, chunk=None):
 # --- checks --------------------------------------------------------------------------------
 
 def project_config(root):
-    """The committed .claude/guardrails.json."""
+    """The committed .factory/guardrails.json."""
     try:
         return guardrails.load_config(root, "HEAD")
     except guardrails.GuardrailError as exc:

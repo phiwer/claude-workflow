@@ -215,7 +215,7 @@ class RuleTest(ContractCase):
         self.one("there twice", (new, "- delete `report.py`: x\n" + new), at="- change `report.py`")
         self.one("there twice", (new, "- change `a/*`: x\n- change `a/*`: y\n" + new), at="- change `a/*`: y")
         self.accepted((new, "- change `a/*`: x\n- create `a/*`: y\n" + new))
-        for path in ("/etc/x", "a\\b", "a b", "../x", ".claude/guardrails.json", DOC,
+        for path in ("/etc/x", "a\\b", "a b", "../x", ".factory/guardrails.json", DOC,
                      DOC[:-3] + ".approval.json"):
             with self.subTest(path):
                 self.one(path, (new, f"- change `{path}`: x\n" + new), at=f"- change `{path}`")

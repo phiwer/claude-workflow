@@ -47,7 +47,7 @@ criteria change. What it cannot judge also holds:
 - **Chunks:** each is one commit that passes every check on its own. Its file lines name every
   file it creates, changes or deletes, tests and docs included, with a concrete change. They are a
   permission: the builder can change nothing else. `covers:` names the chunk's criteria.
-- **Checks:** the commands that prove the criteria, beyond those in `.claude/guardrails.json`.
+- **Checks:** the commands that prove the criteria, beyond those in `.factory/guardrails.json`.
 - **Acceptance criteria:** one observable behaviour each, with concrete values, including what must
   not change. Each names a check or is `manual`. The check of a `new` one fails before the build,
   because the behaviour is missing.

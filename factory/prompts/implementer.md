@@ -75,7 +75,7 @@ attempt's change; you fix forward.
   - `step`: another step of the build failed; `reason` and `output` say how
 - Revert your own edits to protected files and to the spec. Revert a file with a `scope` failure too,
   unless the chunk plainly needs it (then see below).
-- Never change a check, a baseline or `.claude/guardrails.json` to get a pass.
+- Never change a check, a baseline or `.factory/guardrails.json` to get a pass.
 - If the guardrail itself looks wrong (for example a `scope` failure on a file the chunk plainly
   needs), or the failing check looks unrelated to the chunk's change (a flaky test), answer `STOPPED`
   and explain; do not change the check or the test.

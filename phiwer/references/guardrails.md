@@ -13,8 +13,8 @@ README.
 
 ## When guardrails are active
 
-Exactly when `.claude/guardrails.json` exists in `HEAD`:
-`git cat-file -e HEAD:.claude/guardrails.json` succeeds. `factory build` needs the file; a project
+Exactly when `.factory/guardrails.json` exists in `HEAD`:
+`git cat-file -e HEAD:.factory/guardrails.json` succeeds. `factory build` needs the file; a project
 without check commands commits `{"version": 1, "checks": []}`. A newly written config takes effect once
 it is committed.
 
@@ -23,7 +23,7 @@ it is committed.
 CI, running the same check commands and protecting the same paths (for example with CODEOWNERS), stays
 the authority for merged code.
 
-## Config: `.claude/guardrails.json`
+## Config: `.factory/guardrails.json`
 
 Committed and shared with the team; machine-local `project-config.json` is not used for this.
 The path is fixed (the script has no `--config` argument).
@@ -76,7 +76,7 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   `a/b/pom.xml`; `CLAUDE.md` does not match `docs/CLAUDE.md`.
 - **Read from a commit**, never from the working tree: at `--base` in chunk mode, at `HEAD` in
   `--all`. A builder can neither edit nor delete it to change its verdict.
-- **Fixed rules.** `.claude/guardrails.json` is always protected and can never be authorized. A
+- **Fixed rules.** `.factory/guardrails.json` is always protected and can never be authorized. A
   path matching `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still
   judged as shrink-only. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
 - **Authorized protected paths.** The approved spec is the maintainer's authorization: a changed

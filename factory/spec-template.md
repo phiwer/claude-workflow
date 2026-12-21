@@ -102,7 +102,7 @@ version: 1
 - <for example: a test outside the chunk fails>
 
 ## Checks
-<!-- Optional. Commands that prove criteria. Exit code 0 passes. Names from .claude/guardrails.json
+<!-- Optional. Commands that prove criteria. Exit code 0 passes. Names from .factory/guardrails.json
      can be used below without repeating them here. New behaviour needs a check of its own, since it
      has to fail before the build. A command cannot contain a backtick; use $(...). The timeout is in
      seconds, 600 unless given. -->

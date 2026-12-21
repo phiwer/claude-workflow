@@ -54,12 +54,12 @@ only the keys named there, each with the user's consent.
 ### Step 0b: Check the Factory
 
 Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
-0.2.0 or later is needed.
+0.3.0 or later is needed.
 - **Command missing:** print the install lines, `uv tool install
   git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
   `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
   and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
-- **Version below 0.2.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
+- **Version below 0.3.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
 
@@ -329,13 +329,13 @@ Then ask about guardrails (in `upgradeOnly` mode, Step 4U decides whether to ask
 deterministic checks that `factory build` runs on every chunk before it commits; the rules are in
 `{SKILL_DIR}/../../references/guardrails.md` (read it first if the user says yes).
 
-If `.claude/guardrails.json` already exists, do not ask: say it exists, leave it untouched, count its
+If `.factory/guardrails.json` already exists, do not ask: say it exists, leave it untouched, count its
 `checks` for Step 7, and if it is not in `HEAD`
-(`git cat-file -e HEAD:.claude/guardrails.json` fails), tell the user to commit it.
+(`git cat-file -e HEAD:.factory/guardrails.json` fails), tell the user to commit it.
 Otherwise use AskUserQuestion:
 - header: "Guardrails?"
-- question: "Write .claude/guardrails.json? factory build needs this file committed and does not run without it. It lists check commands (compile, architecture tests, tests) and protected paths. The factory runs the checks on every chunk, tries a failing chunk again up to maxAttempts times, and commits only what passes."
-- option1: label="Yes — write .claude/guardrails.json (Recommended)", description="Shared with the team; active once committed. The list of checks may be empty."
+- question: "Write .factory/guardrails.json? factory build needs this file committed and does not run without it. It lists check commands (compile, architecture tests, tests) and protected paths. The factory runs the checks on every chunk, tries a failing chunk again up to maxAttempts times, and commits only what passes."
+- option1: label="Yes — write .factory/guardrails.json (Recommended)", description="Shared with the team; active once committed. The list of checks may be empty."
 - option2: label="No — skip", description="factory check, approve and build refuse until the file is committed"
 
 On yes:
@@ -347,7 +347,7 @@ On yes:
 2. Show the proposed `checks` to the user and let them confirm or edit the list
    (AskUserQuestion, header "Guardrail checks": "Use these checks?" with options "Use them" and
    "Edit them"; on edit, take the user's list).
-3. Write `.claude/guardrails.json` (never overwrite an existing file):
+3. Write `.factory/guardrails.json` (never overwrite an existing file):
    ```json
    {
      "version": 1,
@@ -360,9 +360,9 @@ On yes:
    run the same commands and protect the same paths.
 
 Remember `guardrailChecks` (the number of checks written, or "not configured") for Step 7; in
-`upgradeOnly` mode take it from an existing `.claude/guardrails.json`, if any. Do
+`upgradeOnly` mode take it from an existing `.factory/guardrails.json`, if any. Do
 not store anything about guardrails in `project-config.json`. In `localOnly` mode,
-`.claude/guardrails.json` is not added to the exclude file: it only takes effect when committed. The
+`.factory/guardrails.json` is not added to the exclude file: it only takes effect when committed. The
 same holds for `.factory/config.json`.
 
 Then ask whether the workflow files are shared with the team:
@@ -474,7 +474,7 @@ not apply. Items 1 and 2 need `project-config.json`; if it is missing, say so an
    that the template's own questions are not asked any more.
 2. **The factory's `specDir`** differs from the config's `specDir` (default `docs/specs`): make the offer
    under "The factory's `specDir`" in Step 4.
-3. **`.claude/guardrails.json` is not in `HEAD`** (`git cat-file -e HEAD:.claude/guardrails.json`
+3. **`.factory/guardrails.json` is not in `HEAD`** (`git cat-file -e HEAD:.factory/guardrails.json`
    fails): go through the guardrails part of Step 4. For its proposal, find the build tool as in
    Step 1.
 4. **The exclude file** (`git rev-parse --git-path info/exclude`) has a line for `{specDir}/`, from an
@@ -623,7 +623,7 @@ Otherwise display:
 - Specs on close: {removed by /wf-close in a commit after the close | kept}
 - Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
 - Factory: {version | not installed: `uv tool install git+https://github.com/phiwer/claude-workflow`}
-- Guardrails: {configured (.claude/guardrails.json, {N} checks; commit it before a build) | not configured: `factory build` refuses until it is committed}
+- Guardrails: {configured (.factory/guardrails.json, {N} checks; commit it before a build) | not configured: `factory build` refuses until it is committed}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by

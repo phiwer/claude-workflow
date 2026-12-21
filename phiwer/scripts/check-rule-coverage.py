@@ -8,13 +8,13 @@ A rule comes from one of two sources:
 - a rule file (an ADR), one rule per file matched by the config's `ruleFiles` globs, with its
   repo-relative path as id. ADRs whose status is superseded, deprecated or rejected are left out.
 
-A check in `.claude/guardrails.json` names the rules it enforces in `rules`: an entry with a `/`
+A check in `.factory/guardrails.json` names the rules it enforces in `rules`: an entry with a `/`
 is a rule-file path, anything else a bracketed id. The script prints a Markdown table
 `| Rule | Text | Enforced by |`, one row per active rule sorted by id, then any stale mappings.
 
 Usage:
     python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' \
-        --config .claude/guardrails.json
+        --config .factory/guardrails.json
 
 Run it from the repo root. The config is read from the working tree and may be absent (then
 every prose rule is `prose only`). Exit codes: 0 no stale mapping, 1 a check names an unknown
@@ -258,7 +258,7 @@ def main(argv=None):
     parser.add_argument("--rules", nargs="+", default=[],
                         help="prose rule files or globs (expanded by the script)")
     parser.add_argument("--config", required=True,
-                        help="path to .claude/guardrails.json (may be absent)")
+                        help="path to .factory/guardrails.json (may be absent)")
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
