@@ -122,9 +122,11 @@ Find the spec: `docPath` in the context file if that is a new-format spec, else 
 - **No new-format spec here, but one on another branch.** `factory build --branch` commits the spec on the
   build's branch, so look there before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
-  If it prints a commit, list its branches with `git branch -a --contains <commit>`, tell the user which
-  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop. Do not
-  start a second spec.
+  If it prints a commit, check that `git ls-tree -r --name-only <commit> -- {specDir}/{prefix}/` lists the
+  spec. If so, list the commit's branches with `git branch -a --contains <commit>`, tell the user which
+  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop. If not,
+  the spec was removed there after its close (`deleteSpecOnClose`): say so and stop. Do not start a second
+  spec.
 - **Only an old-format doc exists** (see Step 0). Tell the user, read it as input, like a
   discovery, and go on with Step 2 to write a new-format spec. Ask the user before deleting the old
   file.
@@ -214,13 +216,17 @@ For medium and large:
 
    Then check that the worktree has the factory's files. It may start from the remote's default branch
    (`worktree.baseRef`), which lacks commits that were never pushed. In the worktree, run
-   `git cat-file -e HEAD:.claude/guardrails.json`, and `git show HEAD:.factory/config.json` when Step 0
-   needed that file; it must name the same `specDir`. If one is missing or differs, look for its commit
-   with `git -C {GIT_MAIN_ROOT} log -1 --format='%h %s' -- <file>`:
+   `git cat-file -e HEAD:.claude/guardrails.json`, and, when `specDir` is not `docs/specs`,
+   `git show HEAD:.factory/config.json`, which must name the same `specDir`. If one is missing or differs,
+   look for its commit with `git -C {GIT_MAIN_ROOT} log -1 --format='%h %s' -- <file>`:
    - There is one: tell the user that this commit is not in the worktree, and offer to run
      `git merge {the branch of GIT_MAIN_ROOT}` in the worktree, which also brings that branch's other
-     unpushed commits. Do not write the spec before `.factory/config.json` is right.
-   - There is none: the project has no committed guardrails yet. Go on; Step 4 offers to write them.
+     unpushed commits.
+   - There is none for `.claude/guardrails.json`: go on; Step 4 offers to write it.
+   - There is none for `.factory/config.json`: offer to write it in the worktree as in Step 0, for the
+     user to commit there.
+
+   Do not write the spec before `.factory/config.json` is right.
 3. Run `factory template` and read all of it, once: its questions and "How to write it" are the
    rules of the format. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.v1.md` from the
    template inside its one fence of four backticks marked `markdown`, without the comments and with

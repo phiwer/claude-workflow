@@ -40,8 +40,10 @@ in it, `EnterWorktree` it. It may be missing, for example on a second close; go 
 - No new-format spec here: `factory build --branch` commits the spec on the build's branch, so look there
   before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
-  If it prints a commit, list its branches with `git branch -a --contains <commit>`, tell the user which
-  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop.
+  If it prints a commit, check that `git ls-tree -r --name-only <commit> -- {specDir}/{prefix}/` lists the
+  spec. If so, list the commit's branches with `git branch -a --contains <commit>`, tell the user which
+  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop. If not,
+  the spec was removed there after its close (`deleteSpecOnClose`): say so and stop.
 - Only an old-format doc exists (`{specDir}/{prefix}/{ticket-lower}-*.md` without `.v<n>.md` and
   `.close.md`, or `{legacyDocDir}/{ticket-lower}-*.md`; a file there without `spec_format:`): say that
   closing old-format docs is no longer supported since 3.0.0, and stop.
