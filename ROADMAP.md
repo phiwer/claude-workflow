@@ -129,6 +129,10 @@ this is steps 10 to 12: write a change request, park the chunk, fix the code or 
 
 **Depends on:** WF-16. Suggested tier: medium.
 
+**Status:** done, built and closed 2026-12-22:
+[docs/specs/wf/wf-18-way-back.v1.md](docs/specs/wf/wf-18-way-back.v1.md), with its
+[close record](docs/specs/wf/wf-18-way-back.v1.close.md). Factory 0.4.0 (`factory status`), plugin 3.2.0.
+
 ## WF-19 The project's checks in `.factory/guardrails.json`
 
 **Goal:** the factory reads a project's checks from `.factory/guardrails.json`, next to its other settings,
