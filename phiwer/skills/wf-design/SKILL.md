@@ -2,7 +2,7 @@
 name: wf-design
 description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a spec as the source of truth, while fresh-context subagents research the codebase, test that the spec stands on its own (goldfish), and critique it. Ends with a checked spec that the user approves with `factory approve` and builds with `factory build`. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", resumes a doc in the design directory, or wants to go on after a stopped `factory build` or change an approved spec.
 argument-hint: [TICKET-ID] [what the change should do]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, ToolSearch
 model: opus
 ---
 
@@ -32,22 +32,28 @@ $ARGUMENTS
 
 The arguments hold the ticket ID and the user's description of the change, plus any attached
 images. Treat the description as the primary definition of the work. If no ticket ID is given,
-ask for one (it names the doc, the worktree, the ledger row and the commit prefix). When
+ask for one (it names the doc, the ticket's branch, the ledger row and the commit prefix). When
 `jira.enabled` (Step 0) and no ID is given, do not ask here: Step 2b handles it (create a Jira
 ticket, or ask for a non-Jira ID).
 
 ## Step 0: Config
 
-Read `.claude/workflow/project-config.json` (defaults if absent):
+Find two folders first:
+- `ROOT`: the session's repo root, `git rev-parse --show-toplevel`. The spec, the ledger, the reports
+  and the context file are read and written under `ROOT`.
+- `GIT_MAIN_ROOT`: the main checkout, the parent folder of
+  `git rev-parse --path-format=absolute --git-common-dir`. It is used only to read the config below,
+  which a worktree lacks, because `.claude/workflow/` is git-ignored. If reading it there is refused,
+  tell the user to add the main checkout with `/add-dir {GIT_MAIN_ROOT}`.
+
+Read `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (defaults if absent):
 - `specDir` = `docs/specs`
 - `lensFile` = unset. Optional: a path from the repo root to the project's own critic lenses, see
   Step 5.
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
   an issue tracker. Unset means no roadmap is read.
-- `worktreesEnabled` = `false`
 - `jira` = unset. When `jira.enabled` is true, Steps 2b-7 have Jira branches. Each one first
-  checks `jira.enabled` and that the ticket's context `jira` object (both locations, see below)
-  has neither `noIssue` nor `disabled`; if the check fails, behave exactly as without Jira. Every
+  checks `jira.enabled` and that the ticket's context `jira` object has neither `noIssue` nor `disabled`; if the check fails, behave exactly as without Jira. Every
   Jira branch follows `{SKILL_DIR}/../../references/jira.md` (read it once, when the first Jira
   branch runs): sections `Tool loading`, `Failure policy`, `Transition by name`, `Comments`,
   `Milestone keys`, `Ticket state`. Only this session calls Jira; subagents never do.
@@ -57,8 +63,7 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 If `designTemplate` is still set, say in one line that it was retired in 3.0.0 and that `/wf-init`
 in upgrade mode moves its questions to a lens file. Otherwise ignore it.
 
-Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. The
-context file is `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`.
+The context file is `{ROOT}/.claude/workflow/{TICKET}-context.json`.
 
 **Spec layout.** Specs are grouped by ticket prefix, so each team's specs share a folder:
 `{prefix}` is the ticket ID's part before the first `-`, lowercased (`TRA-1544` → `tra`), and the
@@ -81,35 +86,44 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.4.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.5.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
    `docs/specs`), not from `project-config.json`. If it differs from the `specDir` above, stop and
    offer to write `.factory/config.json` as `{"version": 1, "specDir": "<the skills' specDir>"}`,
-   or to add the key to the existing file. The user commits it at once, before any worktree is
-   created: the build refuses an uncommitted file that is not design output, and a worktree would
-   not have it. Go on once it is committed.
+   or to add the key to the existing file. The user commits it at once, before the ticket's home is
+   made: `factory start` refuses an uncommitted `.factory/config.json`, because the new worktree would
+   not have it, and the build refuses an uncommitted file that is not design output. Go on once it is
+   committed.
 
-**Worktree isolation.** Once a session has called `EnterWorktree`, Claude Code refuses every
-write outside that worktree — including to `{GIT_MAIN_ROOT}`. Both the Write tool and a Bash
-heredoc are blocked. So the context file must be written *before* entering a worktree (Step 3),
-and any later update from inside one falls back to the worktree's own
-`.claude/workflow/{TICKET}-context.json`. Readers therefore check both locations.
+**The ticket's home (medium and large only).** A ticket is designed, approved, built and closed on its
+own branch (`{ticket-lower}`, from version 2 on `{ticket-lower}-v<n>`), in its own checkout: the
+**home**. Go there once the tier is confirmed and the factory is checked (Step 2), and at once on
+resume (Step 1). If the ticket ID only comes from Step 2b, go there right after Step 2b.
+1. Run `factory start {TICKET}`. It prints the home's path on standard output, and creates the branch
+   and a worktree beside the main checkout when the ticket has no home yet. On exit 2, show its message
+   and stop.
+2. Compare the path with `ROOT`, both through `cd "<dir>" && pwd -P`.
+   - The same: go on here.
+   - Different: write the context file in the home, `{home}/.claude/workflow/{TICKET}-context.json`,
+     as in Step 3 (with the tier, and the Jira state if Step 2b ran; keep the keys of a file that is
+     there already). Tell the user to run `cd "{home}"`, start Claude Code there, and run
+     `/wf-design {TICKET}`, which goes on from the context file. Then stop: this session writes
+     nothing more.
 
 If `roadmapFile` is set, the file exists and it has an entry for the ticket, use it to supplement (never
 override) the user's description.
 
 ## Step 1: Resume or start
 
-If `worktreePath` is set in the context file and you are not in it, `EnterWorktree` it first.
 Find the spec with the glob `{specDir}/{prefix}/{ticket-lower}-*.v*.md`, without names that end in
 `.close.md`: the highest version, compared as a number. `docPath` in the context file is only
 information.
 
 - **A spec exists and has a close record** (`<spec without .md>.close.md`): say that the ticket is closed.
-- **A spec exists without a close record.** Check the factory (Step 0), then run
-  `factory status {TICKET}` in the repo or worktree you are in. It changes nothing. Go by its exit code
+- **A spec exists without a close record.** Check the factory and go to the ticket's home (Step 0),
+  then run `factory status {TICKET}` in `ROOT`. It changes nothing. Go by its exit code
   and by what it prints; the first of these that applies decides:
   1. It exits with 2. If the spec has no approval file and the message is about the spec itself, the
      spec is half written: resume the design (below). If it has one and does not parse, see "The
@@ -144,18 +158,20 @@ information.
     has it. Then run `factory status {TICKET}` again. If it says that a new version needs another branch
     or a clean tree, follow "Correct the plan" in `references/stopped-build.md`; else go to "Write the
     new version" there.
-- **No new-format spec here, but one on another branch.** `factory build --branch` commits the spec on the
-  build's branch, so look there before the next two cases. Run
+- **No new-format spec here, but one on another branch.** A spec lives on the ticket's branch, in its
+  home, so look there before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
   If it prints a commit, check that `git ls-tree -r --name-only <commit> -- {specDir}/{prefix}/` lists the
-  spec. If so, list the commit's branches with `git branch -a --contains <commit>`, tell the user which
-  branch to switch to (or which worktree has it checked out, see `git worktree list`), and stop. If not,
-  the spec was removed there after its close (`deleteSpecOnClose`): say so and stop. Do not start a second
-  spec.
+  spec. If so, check the factory and go to the ticket's home (Step 0), which sends the user there. If the
+  home is `ROOT` all the same, list the commit's branches with `git branch -a --contains <commit>`, tell the
+  user which branch has the spec, and stop. If `ls-tree` does not list it, the spec was removed there after
+  its close (`deleteSpecOnClose`): say so and stop. Do not start a second spec.
 - **Only an old-format doc exists** (see Step 0). Tell the user, read it as input, like a
   discovery, and go on with Step 2 to write a new-format spec. Ask the user before deleting the old
   file.
-- **Nothing exists on any branch:** start at Step 2.
+- **Nothing exists on any branch:** start at Step 2. If the context file has a `tier` already (a
+  session before this one went to the home), the tier is confirmed: check the factory and go on with
+  Step 2b, or with Step 3 when Step 2b ran then (the context file has a `jira` object).
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -170,7 +186,8 @@ Read `references/tiers.md`. Propose small, medium or large with a one-line reaso
 user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
 small work; that is how a process gets abandoned.
 
-For **medium** and **large**: check the factory now (Step 0), then go on with Step 2b.
+For **medium** and **large**: check the factory now (Step 0), go to the ticket's home (Step 0), then go
+on with Step 2b.
 
 For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
 and why (if Jira is active, also post a one-line comment on what will change; see Comments in
@@ -207,17 +224,10 @@ Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed
 
 For medium and large:
 
-1. **Write the context file first, before any `EnterWorktree`**, at the absolute path
-   `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` from Step 0. This ordering is the
-   whole point: after `EnterWorktree` the write is refused, and a relative
-   `.claude/workflow/` path would land inside the worktree. `/wf-close` looks in
-   `{GIT_MAIN_ROOT}` first, and this phase's token usage is recorded against this file. If the
-   file already exists, update the keys below and keep the others, such as `tokenUsage`.
-
-   If `worktreesEnabled`, fill `worktreePath` and `branchName` with the values
-   `EnterWorktree` is about to produce for name `{ticket-lower}`:
-   `{GIT_MAIN_ROOT}/.claude/worktrees/{ticket-lower}` and branch `worktree-{ticket-lower}`.
-   Otherwise leave both out.
+1. **Write the context file** at `{ROOT}/.claude/workflow/{TICKET}-context.json` (Step 0), in the
+   ticket's home. This phase's token usage is recorded against this file, and `/wf-close` reads it
+   there. If the file already exists, update the keys below and keep the others, such as
+   `tokenUsage`.
    ```json
    {
      "featureId": "{TICKET}",
@@ -225,38 +235,29 @@ For medium and large:
      "specDir": "{specDir}",
      "tier": "medium | large",
      "lastPhase": "wf-design",
-     "worktreePath": "{if any}",
-     "branchName": "{if any}",
      "jira": {"commented": [], "skipped": [], "disabled": false, "noIssue": false}
    }
    ```
    The `jira` object is written only when `jira.enabled`; fill it from the Jira state held in
    memory since Step 2b (`commented` includes `started` and any `description-updated-start`;
    `statuses` only if an override was saved). See `Ticket state` in `jira.md`.
-2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
-   born on the feature branch. Read back the path and branch, and compare them with what you
-   predicted in step 1. If either differs, say so to the user and give them the one-line fix
-   (you can no longer correct the file yourself):
-   `! sed -i 's|<predicted>|<actual>|' .claude/workflow/{TICKET}-context.json`
-
-   Then check that the worktree has the factory's files. It may start from the remote's default branch
-   (`worktree.baseRef`), which lacks commits that were never pushed. In the worktree, check both, always:
+2. Check that the home has the factory's files in `HEAD`, both, always. A branch that existed before
+   (on `origin`, for example) may lack commits that the main checkout has:
    - `git cat-file -e HEAD:.factory/guardrails.json` succeeds.
    - The `specDir` in `git show HEAD:.factory/config.json` is the `specDir` of Step 0. Without the file or
-     the key it is `docs/specs`. Check this also when Step 0's `specDir` is `docs/specs`: the worktree may
+     the key it is `docs/specs`. Check this also when Step 0's `specDir` is `docs/specs`: the branch may
      still have an older config that names another one.
 
-   If one fails, look for a commit that the worktree lacks, with
-   `git log -1 --format='%h %s' HEAD..{the branch of GIT_MAIN_ROOT} -- <file>` in the worktree:
-   - There is one: tell the user that this commit is not in the worktree, and offer to run
-     `git merge {the branch of GIT_MAIN_ROOT}` in the worktree, which also brings that branch's other
-     unpushed commits.
+   If one fails, ask the user which branch has the file (usually the default branch), and look for its
+   commit with `git log -1 --format='%h %s' HEAD..<that branch> -- <file>` in `ROOT`:
+   - There is one: tell the user that this commit is not on the ticket's branch, and offer to run
+     `git merge <that branch>` in `ROOT`, which also brings that branch's other commits.
    - There is none for `.factory/guardrails.json`: go on; Step 4 offers to write it.
-   - There is none for `.factory/config.json`: offer to write it in the worktree as in Step 0, for the
-     user to commit there.
+   - There is none for `.factory/config.json`: offer to write it in `ROOT` as in Step 0, for the user
+     to commit there.
 
-   Do not write the spec before the `.factory/config.json` in the worktree's `HEAD` is right: being right
-   only in the working tree is not enough, because the build refuses an uncommitted config.
+   Do not write the spec before the `.factory/config.json` in `HEAD` is right: being right only in the
+   working tree is not enough, because the build refuses an uncommitted config.
 3. Run `factory template` and read all of it, once: its questions and "How to write it" are the
    rules of the format. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.v1.md` from the
    template inside its one fence of four backticks marked `markdown`, without the comments and with
@@ -306,6 +307,17 @@ Update the spec whenever a decision is made, an assumption is settled or an alte
 rejected, and note it in the Decisions log. A decision that lives only in the conversation is lost
 at compaction. The test: if this session died now, could a fresh one resume from the spec?
 
+**Drafts are commits.** Before every hand-over (Step 8), and before you suggest that the user goes on in
+a fresh session, commit the ticket's changed design output, so that others can read the draft on the
+branch. The paths are the spec, its assets folder `{specDir}/{prefix}/{ticket-lower}-assets/` and the
+ledger `{specDir}/token-ledger/{TICKET}.csv`, those of them that exist. If
+`git status --porcelain -- <paths>` prints nothing, there is no commit. Otherwise, in `ROOT`:
+```bash
+git add -- <paths> && git commit -m "{TICKET} Draft version {n}" -- <paths>
+```
+`{n}` is the spec's `version`. Commit only those paths, nothing else that is uncommitted. Never push:
+the user pushes the branch to share a draft.
+
 ## Step 4: Plan toward the gates
 
 Read `references/gates.md`. The gates are exit criteria, not a script: work on them in
@@ -351,7 +363,7 @@ How to behave while planning:
 - **Find the impact by searching.** Search the repo for every name that is removed or redefined:
   code, tests, scripts, docs. Each mention is in a chunk, or has a reason to stay under Impact.
 - **Let the factory check the spec (gate 5).** Whenever the chunks, checks or criteria change, run
-  `factory check {TICKET} --run-checks` from the root of the repo or worktree, show the user the
+  `factory check {TICKET} --run-checks` in `ROOT`, show the user the
   problems, and fix the spec. Gate 5 passes only when it exits 0. The command runs the spec's own
   checks without asking, so show the user new check commands first. It needs a committed
   `.factory/guardrails.json`; if there is none, offer to write one
@@ -462,28 +474,21 @@ to match the approved scope (`jira.md` "Refreshing an existing ticket", key
    ```bash
    TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
    if [ -f "$TU" ]; then
-     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
+     python3 "$TU" --phase {phase-key} --context "{ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{ROOT}/{specDir}/token-ledger" --ticket "{TICKET}"
    else
      echo "token-usage: script not found, skipping (best-effort)"
    fi
    ```
-   Also do this before suggesting the user continue planning in a fresh session.
-2. Work out where the build runs. `{dir}` is the absolute path of the ticket's worktree when the
-   context file has `worktreePath`, else of the repo root. `{branch}` is that worktree's branch when
-   there is one, else `{ticket-lower}`; never some other branch that happens to be checked out.
-   From version 2 on, `{branch}` is instead the branch that is checked out in `{dir}`, if it is named
-   `{ticket-lower}-v<n>` or the tree has a build report of an earlier version
-   (`{reportDir}/{ticket-lower}-v<earlier>-*.md`, `reportDir` from `.factory/config.json`, default
-   `docs/builds`). If no earlier version was ever built, nothing changes.
-3. Run `git status --porcelain` in `{dir}`. The spec, its approval, its assets and the ledger may
-   stay uncommitted, because the build commits them; files under `.claude/workflow/` and
-   `.claude/worktrees/` don't matter. Any other uncommitted file makes the build refuse: list those
-   and ask the user to commit or stash them first.
-4. Display:
-   > Spec ready: `{path}`. In a terminal, in `{dir}`:
-   > `factory approve {TICKET}` (it runs the checks and asks you), then
-   > `factory build {TICKET} --branch {branch}`. After the build, run `/wf-close {TICKET}` on that
-   > branch.
+   Also do this, and commit the draft, before suggesting the user continue planning in a fresh
+   session.
+2. Commit the draft ("Drafts are commits" in Step 3).
+3. Run `git status --porcelain` in `ROOT`. Design output that is still uncommitted is committed by
+   `factory approve`; files under `.claude/workflow/` and `.claude/worktrees/` don't matter. Any other
+   uncommitted file makes the build refuse: list those and ask the user to commit or stash them first.
+4. Display, with `{branch}` the branch that is checked out in `ROOT`:
+   > Spec ready: `{path}`, committed on `{branch}`. In a terminal, in `{ROOT}`:
+   > `factory approve {TICKET}` (it runs the checks, asks you and commits the approval), then
+   > `factory build {TICKET}`. After the build, run `/wf-close {TICKET}` in a session in `{ROOT}`.
    >
    > The builder's model is set in `.factory/config.json`, or for one run with
    > `--worker builder=<name>`.

@@ -1,8 +1,8 @@
 ---
 name: wf-close
-description: Close a ticket built with `factory build` - on the build's branch, before the merge. Triages the build's review and any commits made after it, goes through the manual criteria with the user, writes a short retrospective, and records it all in a close record beside the spec, which `factory close` checks and completes. Then feeds project-general lessons into CLAUDE.md / .claude/rules. Never edits a spec. Use after `factory build` has passed.
+description: Close a ticket built with `factory build` - in the ticket's home, on the build's branch, before the merge. Triages the build's review and any commits made after it, goes through the manual criteria with the user, writes a short retrospective, and records it all in a close record beside the spec, which `factory close` checks and completes. Then feeds project-general lessons into CLAUDE.md / .claude/rules. Never edits a spec. Use after `factory build` has passed.
 argument-hint: [TICKET-ID or spec path]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, ToolSearch
 model: sonnet
 ---
 
@@ -24,21 +24,38 @@ $ARGUMENTS
 
 ## Step 1: Find the spec
 
-**Config.** Read `.claude/workflow/project-config.json` (defaults if absent): `specDir` =
+**Folders.** `ROOT` is the session's repo root, `git rev-parse --show-toplevel`; the spec, the ledger,
+the reports and the context file are read and written under it. `GIT_MAIN_ROOT` is the main checkout, the
+parent folder of `git rev-parse --path-format=absolute --git-common-dir`; it is used only to read the
+config, which a worktree lacks. If reading it there is refused, tell the user to add the main checkout
+with `/add-dir {GIT_MAIN_ROOT}`.
+
+**Config.** Read `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (defaults if absent): `specDir` =
 `docs/specs`, `deleteSpecOnClose` = `false`, `roadmapFile` and `jira` unset. `{reportDir}` is
-`reportDir` from `.factory/config.json`, default `docs/builds`. Run
-`git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. `{prefix}` is the
+`reportDir` from `.factory/config.json`, default `docs/builds`. `{prefix}` is the
 ticket ID's part before the first `-`, lowercased; `{legacyDocDir}` is the config's `designDir` if set,
 else `docs/design`.
 
-**Context file.** Look for `{TICKET}-context.json` in both `{GIT_MAIN_ROOT}/.claude/workflow/` and
-`{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/`. If it records a `worktreePath` and you are not
-in it, `EnterWorktree` it. It may be missing, for example on a second close; go on without it.
+**Factory.** Run `factory --version`, which prints
+`factory <x.y.z> (<commit>), spec format <n>, close format <m>`.
+- Command missing: print the install lines and stop:
+  `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv
+  warns about the `PATH`.
+- Version below 0.5.0: print `uv tool upgrade phiwer-factory` and stop.
+- A close format other than 1: say that this skill was written for close format 1, and stop.
+
+**The ticket's home.** The ticket was built on its own branch, in its own checkout. Run
+`factory start {TICKET}`, which prints that checkout's path (on exit 2, show its message and stop), and
+compare it with `ROOT`, both through `cd "<dir>" && pwd -P`. If they differ, tell the user to run
+`cd "{home}"`, start Claude Code there and run `/wf-close {TICKET}`, and stop.
+
+**Context file.** `{ROOT}/.claude/workflow/{TICKET}-context.json`. It may be missing, for example on a
+second close; go on without it.
 
 **Spec.** The glob `{specDir}/{prefix}/{ticket-lower}-*.v*.md`, without names that end in `.close.md`. Take
 the highest version, compared as a number: `{v}`. The lower ones are the ticket's **earlier versions**, whose
 builds stopped or were given up; they are not closed themselves.
-- No new-format spec here: `factory build --branch` commits the spec on the build's branch, so look there
+- No new-format spec here: the spec is committed on the ticket's branch, so look at the other branches
   before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
   If it prints a commit, check that `git ls-tree -r --name-only <commit> -- {specDir}/{prefix}/` lists the
@@ -50,15 +67,7 @@ builds stopped or were given up; they are not closed themselves.
   closing old-format docs is no longer supported since 3.0.0, and stop.
 - No spec on any branch: point at `/wf-design` and stop.
 
-**Factory.** Run `factory --version`, which prints
-`factory <x.y.z> (<commit>), spec format <n>, close format <m>`.
-- Command missing: print the install lines and stop:
-  `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv
-  warns about the `PATH`.
-- Version below 0.4.0: print `uv tool upgrade phiwer-factory` and stop.
-- A close format other than 1: say that this skill was written for close format 1, and stop.
-
-**Jira state.** Read the context's `jira` object (prefer the worktree copy). Jira is **active** only
+**Jira state.** Read the context's `jira` object. Jira is **active** only
 when `jira.enabled` is true in the config and that object has neither `noIssue` nor `disabled`. When it
 is not active, skip Step 12. When it is, Step 12 follows `{SKILL_DIR}/../../references/jira.md`. Only this
 session calls Jira; subagents never do. If `jira.enabled` is true but there is no context file, nothing
@@ -66,8 +75,7 @@ shows what was posted already: ask the user before posting.
 
 ## Step 2: Run `factory close`
 
-Run `factory close {TICKET}` from the root of the repo or worktree, on the build's branch, before the
-merge. (A rebase after the build is fine.) It never commits and never asks.
+Run `factory close {TICKET}` in `ROOT`, on the build's branch, before the merge. (A rebase after the build is fine.) It never commits and never asks.
 
 **Long check runs.** It runs the checks again when the branch was rebased or has commits after the
 build. So before each run, let `T` be the sum of the `timeoutSec` of every project check in
@@ -186,7 +194,7 @@ totals of the session, so a second one would count it twice.
 ```bash
 TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
 if [ -f "$TU" ]; then
-  python3 "$TU" --phase wf-close --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
+  python3 "$TU" --phase wf-close --context "{ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{ROOT}/{specDir}/token-ledger" --ticket "{TICKET}"
 else
   echo "token-usage: script not found, skipping (best-effort)"
 fi
@@ -286,37 +294,24 @@ follow `Failure policy`.
 
 ## Step 13: Clean up
 
-1. Delete the context file from **both** locations it may exist in:
-   `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` and
-   `{worktreePath}/.claude/workflow/{TICKET}-context.json`. If you are inside the worktree, the first
-   delete is refused by worktree isolation: remove the worktree copy, then give the user the one-liner
-   for the other: `! rm .claude/workflow/{TICKET}-context.json`
-2. If a `worktreePath` is recorded, keep the worktree: its branch is not merged yet. Print the command
-   for after the merge: `git worktree remove {worktreePath}`.
-3. **Left over from earlier versions.** Look for both, also when `{v}` is 1, since a stash can be left from
-   starting a chunk over. **Delete nothing yourself**: name what you find, with the commands for the user.
-   - Stashes: the lines of `git stash list` whose message is `{TICKET} v<n>, unfinished`. Print one
-     `git stash drop 'stash@{<i>}'` per stash, from the highest number to the lowest, because the numbers
-     above a dropped one shift.
-   - Old branches, only if `{v}` is 2 or higher: every local branch, other than the current one and the
-     default branch, that has chunk commits of an earlier version. `{earlier}` is the lower version
-     numbers, joined with `|`:
-     ```bash
-     d=$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^[^/]*/||')
-     [ -n "$d" ] || for n in main master; do git rev-parse -q --verify "refs/heads/$n" >/dev/null && { d=$n; break; }; done
-     c=$(git branch --show-current)
-     git for-each-ref --format='%(refname:short)' refs/heads | while read -r b; do
-       [ "$b" = "$c" ] && continue
-       [ -n "$(git log -1 -E --grep='^Factory-Chunk: {TICKET} v({earlier}) chunk ' --format=%h "$b" --)" ] || continue
-       if [ "$b" = "$d" ]; then echo "default: $b"; else echo "$b"; fi
-     done
-     ```
-     Print `git branch -D <branch>` for each line without `default: `, and say that it also deletes the
-     commits that stayed behind there. It prints none when the new version was written on the earlier
-     version's own branch. A line `default: <branch>` means that chunks of an earlier version were built
-     or merged on the default branch: name it, say that it stays, and print no command for it.
+1. Delete the context file in `ROOT` only: `{ROOT}/.claude/workflow/{TICKET}-context.json`.
+2. **Clean-up after the merge.** Keep the home and its branch now: the branch is not merged yet. Print
+   the commands for after the merge, to run in the main checkout:
+   - `git worktree remove "{ROOT}"`, when the home is not the main checkout (in `ROOT`,
+     `git rev-parse --path-format=absolute --git-dir` and `... --git-common-dir` print different paths). When it is the main checkout, say that it
+     has to be switched to another branch first, such as the one the ticket was merged into.
+   - `git branch -d {branch}`, for the branch that is checked out in `ROOT`.
+   - `git branch -D <branch>` for each earlier version branch of the ticket: every other line of
+     `git branch --list '{ticket-lower}' '{ticket-lower}-v*'`. Say that these are not merged, and that
+     `-D` also deletes the commits that stayed behind there.
+3. **Left over from earlier versions.** Look for stashes, also when `{v}` is 1, since a stash can be left
+   from starting a chunk over. **Delete nothing yourself**: name what you find, with the commands for the
+   user. The stashes are the lines of `git stash list` whose message is `{TICKET} v<n>, unfinished`. Print
+   one `git stash drop 'stash@{<i>}'` per stash, from the highest number to the lowest, because the numbers
+   above a dropped one shift.
 4. Display: the build (result, review, cost), the manual criteria with their status, rule changes and
    never-cited rules, the token total from the close record, the `jira.skipped` entries if any,
-   "spec removed" if it was, and what is left over from earlier versions, with the commands. Then:
+   "spec removed" if it was, the clean-up after the merge and what is left over from earlier versions,
+   with the commands. Then:
    > **{TICKET}** is closed on `{branch}`, ready to merge. A commit made after this needs another
    > `/wf-close {TICKET}` before the merge.

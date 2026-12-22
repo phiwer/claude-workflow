@@ -18,14 +18,15 @@ factory does not support).
 Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM has only been run on Linux.
 
 ```bash
+factory start DEMO-1                    # give the ticket its branch and worktree; prints its folder
 factory check DEMO-1                    # validate the spec, show the steps and workers
-factory approve DEMO-1                  # run its checks, show a summary, ask, record the approval
-factory build DEMO-1 --branch demo-1    # build it
+factory approve DEMO-1                  # run its checks, show a summary, ask, record and commit the approval
+factory build DEMO-1                    # build it, in the ticket's worktree
 factory status DEMO-1                   # show where it stands and how to go on; changes nothing
 factory close DEMO-1                    # check and complete the close record of a built spec
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.4.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.5.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -42,8 +43,28 @@ and the `results.json` of an eval.
 `status` exits with 0 whatever it has to tell, also when the spec is not approved or its last build failed.
 It exits with 2 when it cannot tell: there is no such spec, or the spec or a build report cannot be read.
 `check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
+`start` exits with 0 and prints only the folder on standard output, or with 2 when it refuses.
 `close` exits with 0 when the close record is complete, 1 when a person has something to do, and 2 when
 it cannot close at all.
+
+## Where a ticket is worked on
+
+Each ticket has its own checkout, its **home**, on its own branch: `demo-1` for version 1, `demo-1-v<n>`
+for a later version n. `factory start DEMO-1` makes it: a git worktree at
+`<parent of the main checkout>/<name of the main checkout>.worktrees/demo-1`, on the ticket's highest
+version branch, local or on `origin` (it does not fetch), else on a new branch `demo-1` at the `HEAD` of
+the checkout it runs in. It refuses while `.factory/config.json` or `.factory/guardrails.json` has
+uncommitted changes, because the worktree would not have them, and when that folder exists but is not a
+worktree of the repo. It prints the folder on standard output and what it did on standard error, so
+`cd "$(factory start DEMO-1)"` works. Run again, it creates nothing and prints the same folder.
+
+Nothing records the home: every command finds it in `git worktree list`, as the checkout that has one of
+the ticket's branches (that may be the main checkout, as in CI), else the worktree at the folder above.
+Two checkouts with the ticket's branches are an error. `check`, `approve`, `build`, `status` and `close`
+work in the home wherever they are run; a path to a spec counts only for its ID. Without a home, `check`,
+`status` and `close` work in the checkout they are run in, and `approve` and `build` refuse and name
+`factory start DEMO-1`. `approve` and `build` also refuse when the home is on another branch or on a
+detached `HEAD`. Your own checkout is never switched.
 
 ## From spec to build
 
@@ -52,10 +73,14 @@ it cannot close at all.
    mention of a removed or changed name covered, do the checks for new behaviour fail now and do all
    others pass? It asks before it runs the spec's own commands and again before it approves. `--yes`
    skips both questions, for scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
-   the text (after CRLF becomes LF).
-3. **Build.** The spec is never edited again, by anyone. If its text differs from the approved one, or
-   the repo has moved on so that it no longer fits, the build refuses before any LLM call. If nothing
-   else is uncommitted, it commits the spec and its approval for you.
+   the text (after CRLF becomes LF), and it is committed with the spec and the rest of the ticket's
+   uncommitted design output as `DEMO-1 Approve version 1: <title>`. It first checks that git can commit
+   (`user.name` and `user.email`). Run on a text that is approved already, it asks nothing and commits
+   what is left uncommitted, such as an approval whose commit was interrupted.
+3. **Build.** In the home, on the ticket's branch, with no branch option. The spec is never edited again,
+   by anyone. If its text differs from the approved one, or the repo has moved on so that it no longer
+   fits, the build refuses before any LLM call. If the spec's design output is all that is uncommitted,
+   it commits it for you.
 4. **Close.** On the build's branch, before the merge, `/wf-close` or a person fills in
    [the close record](#5-the-close-record), and `close` checks and completes it. After a rebase, a merge
    or commits that followed the build, it runs every check again and searches for removed names.
@@ -85,14 +110,17 @@ files and the stashes. If another branch has a newer version or a newer build, i
 
 | What was wrong | Way on |
 |---|---|
-| Neither the code nor the plan, for example a cost limit or a crashed worker | Run it again: with `--resume` if a chunk's work is uncommitted, else without. Or stash that work and start the chunk over. |
-| The code | Fix it in the files that the chunk lists, then build with `--resume`. When every chunk is committed, for example after a failed `verify`, commit the fix and build without it: that goes straight to `verify`. |
-| The plan | Run the printed git commands, then write version 2. |
+| Neither the code nor the plan, for example a cost limit or a crashed worker | Run it again. Or stash the chunk's uncommitted work and start the chunk over. |
+| The code | Fix it in the files that the chunk lists, then build again. When every chunk is committed, for example after a failed `verify`, commit the fix and build: that goes straight to `verify`. |
+| The plan | Run the printed git commands in the home, then write version 2. |
 
-**`--resume`** checks the uncommitted work first, and it goes to a worker only if it fails. The commit still
-lists the deviations that the earlier run's worker reported, as long as that run's folder exists. It refuses
-when the spec's own records, such as its token ledger, are uncommitted and the chunk does not list them:
-commit or restore them first.
+**Going on with a chunk** needs no option. When a build of this version got past `preflight` before, a
+chunk is open, and every uncommitted file is one that the open chunk lists, the build checks that work first,
+and it goes to a worker only if it fails. The commit still lists the deviations that the earlier run's worker
+reported, as long as that run's folder exists. Any other uncommitted file is refused, with a pointer to
+`factory status DEMO-1`; so are the spec's own records, such as its token ledger, when they are uncommitted
+and the chunk does not list them: commit or restore them first. When `status` runs outside the home, its
+ways on start with `In <home>:`, because their git commands run there.
 
 **Where version 2 starts:**
 
@@ -356,5 +384,6 @@ refuses to build the repo it runs from. After the merge, update the install with
 `uv tool upgrade phiwer-factory`.
 
 ```bash
-factory build WF-20 --branch wf-20
+cd "$(factory start WF-20)"
+factory build WF-20
 ```
