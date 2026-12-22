@@ -233,7 +233,7 @@ class OtherCasesTest(StatusCase):
     def test_a_running_build(self):
         self.write(".factory/runs/lock", "1")
         text = self.status()
-        self.contains(text, "A build is running", os.path.join(self.root, ".factory/runs/lock"))
+        self.contains(text, "A build is running", os.path.join(self.root, ".factory", "runs", "lock"))
         self.lacks(text, "Branch:", "factory build")
 
     def test_no_usable_spec(self):
