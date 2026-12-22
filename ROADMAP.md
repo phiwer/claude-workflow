@@ -195,9 +195,18 @@ names one. A workspace can be a folder in a code repo, so a project moves in wit
 can become a repo of its own that holds the work of several repos and teams.
 
 **Decided (2026-12-22):**
-- The Claude Code marketplace goes. The factory ships the skills and agents and starts Claude Code with
-  them (`--plugin-dir`), so the skills and the factory have one version, and the version check of the
-  skills goes.
+- The Claude Code marketplace goes. The factory ships the design prompts and the reviewers' prompts, so
+  they and the factory have one version, and the version check of the skills goes.
+- Design is vendor-neutral, split along the line the factory already has (decided 2026-12-22):
+  - The fresh-context reviews (goldfish, critic and its lenses, researcher, outsider) are factory steps,
+    run through the worker adapters as the build's workers are: `factory review <ID>` runs the goldfish
+    and the critics, in parallel, with the configured vendor. Their reports are files keyed by the spec's
+    hash, so `approve` can require a clean goldfish report for exactly the text it approves: gate 6
+    becomes a check, not a box ticked in a chat.
+  - The design session (the Elephant) is a plain markdown prompt, started through an interactive adapter
+    (Claude Code first, any agentic CLI later). It needs only to read and write files, run `factory`
+    commands and talk with the developer. Claude-only conveniences (multiple-choice questions, subagents
+    run by the session itself) are used when the adapter has them and are not required.
 - A workspace holds what is worth reading a year later: the knowledge base, as content and not links,
   the specs, approvals, build reports, token totals and close records. Run state, clones and worktrees
   are local and never committed.
@@ -230,15 +239,15 @@ can become a repo of its own that holds the work of several repos and teams.
 - Design and build run in a worktree outside the repo's folder. The factory never switches branches in
   the developer's checkout.
 - `factory design <ID>` finds the workspace and the ticket folder, and earlier versions of the spec (after
-  a parked build it starts version 2, as in WF-18). It creates the ticket branch and worktree and starts
-  an interactive Claude Code session with the bundled skills, allowed to write only in the ticket folder.
+  a parked build it starts version 2, as in WF-18). It runs `factory start` (WF-23) and starts the
+  configured interactive agent in the ticket's worktree with the design prompt, allowed to write only in
+  the ticket folder.
   When the session ends, it runs `factory check` and prints the next command or the problems, commits the
   draft and pushes. Run again, it goes on from the draft, not from the chat. It never approves.
 - `gate` and `close` become two commands; today `/wf-close` does both.
 - No migration and no fallback for other projects. This repo and delta-report are moved by hand.
 
 **To settle:**
-- Where worktrees live: next to the repo folder, or in a folder per user.
 - How version 2 fits one branch and one pull request, when WF-18 builds version 2 on a branch without
   version 1's chunks.
 - What `gate` judges and what `close` keeps. Proposed: gate takes the review findings and the manual
@@ -249,7 +258,9 @@ can become a repo of its own that holds the work of several repos and teams.
 - The permission rules that keep the design session writing only in the ticket folder.
 - What becomes of `/wf-init`, `/wf-clear-context`, `.claude/workflow/project-config.json` and its Jira
   settings. Probably the workspace's config.
-- How design stays vendor-neutral: through an adapter, as the build workers do.
+- The interactive adapter's contract: how the prompt is passed, how a session is resumed, and what the
+  agent is allowed to write, per vendor.
+- Whether `factory review` also runs during the session (the Elephant calls it) or only at its end.
 - Several repos: chunks that name their repo, paths qualified with it, an approval that pins the base
   commit of each repo, a merge order section, and an optional check across repos at verify. A new spec
   format. Each repo keeps its own `.factory/guardrails.json`.
@@ -260,8 +271,12 @@ can become a repo of its own that holds the work of several repos and teams.
 There is no separate plugin left to depend on it.
 
 **Split (proposed):** too large for one spec. In this order:
-1. Ticket branch and worktree from the ID, in one repo. This is WF-23.
-2. The factory ships the skills: `factory design` and `factory discover`. The marketplace goes.
+1. Ticket branch and worktree from the ID, in one repo: `factory start`, drafts committed on the
+   ticket branch, approve commits. This is WF-23.
+2. Vendor-neutral design: `factory review` runs the reviewers through worker adapters, with reports keyed
+   by the spec's hash that `approve` requires; `factory design` and `factory discover` start the design
+   or discovery prompt through an interactive adapter, commit the draft and push it. The factory ships
+   the prompts and the marketplace goes. Possibly two tickets: the reviews first, then the session.
 3. The ticket folder, with the workspace configurable inside a code repo. delta-report moves in.
 4. `gate` and `close` apart.
 5. Several repos, with the new spec format.
