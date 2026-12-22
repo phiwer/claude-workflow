@@ -298,15 +298,23 @@ follow `Failure policy`.
    - Stashes: the lines of `git stash list` whose message is `{TICKET} v<n>, unfinished`. Print one
      `git stash drop 'stash@{<i>}'` per stash, from the highest number to the lowest, because the numbers
      above a dropped one shift.
-   - Old branches, only if `{v}` is 2 or higher: every local branch, other than the current one, that has
-     chunk commits of an earlier version. `{earlier}` is the lower version numbers, joined with `|`:
+   - Old branches, only if `{v}` is 2 or higher: every local branch, other than the current one and the
+     default branch, that has chunk commits of an earlier version. `{earlier}` is the lower version
+     numbers, joined with `|`:
      ```bash
+     d=$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^[^/]*/||')
+     [ -n "$d" ] || for n in main master; do git rev-parse -q --verify "refs/heads/$n" >/dev/null && { d=$n; break; }; done
+     c=$(git branch --show-current)
      git for-each-ref --format='%(refname:short)' refs/heads | while read -r b; do
-       [ -n "$(git log -1 -E --grep='^Factory-Chunk: {TICKET} v({earlier}) chunk ' --format=%h "$b" --)" ] && echo "$b"
+       [ "$b" = "$c" ] && continue
+       [ -n "$(git log -1 -E --grep='^Factory-Chunk: {TICKET} v({earlier}) chunk ' --format=%h "$b" --)" ] || continue
+       if [ "$b" = "$d" ]; then echo "default: $b"; else echo "$b"; fi
      done
      ```
-     Print `git branch -D <branch>` for each, and say that it also deletes the commits that stayed behind
-     there. It prints none when the new version was written on the earlier version's own branch.
+     Print `git branch -D <branch>` for each line without `default: `, and say that it also deletes the
+     commits that stayed behind there. It prints none when the new version was written on the earlier
+     version's own branch. A line `default: <branch>` means that chunks of an earlier version were built
+     or merged on the default branch: name it, say that it stays, and print no command for it.
 4. Display: the build (result, review, cost), the manual criteria with their status, rule changes and
    never-cited rules, the token total from the close record, the `jira.skipped` entries if any,
    "spec removed" if it was, and what is left over from earlier versions, with the commands. Then:

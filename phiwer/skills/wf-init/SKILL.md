@@ -524,6 +524,7 @@ each of these entries to the `allow` array if not already present:
 "Skill(wf-clear-context)"
 "Bash(factory template:*)"
 "Bash(factory close:*)"
+"Bash(factory status:*)"
 "Bash(factory --version)"
 ```
 
