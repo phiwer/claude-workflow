@@ -1,0 +1,5 @@
+timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total,scope,agent_type,effort,dispatches,outcomes,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens
+2026-12-22T16:27:58+00:00,WF-23,wf-design,Philip Werner,claude-opus-5-5,14773627,1375456,4,16149083,phase,,,,,,,,
+2026-12-22T16:27:58+00:00,WF-23,wf-design,Philip Werner,claude-opus-5-5,,,,,main,,high,,,262,148720,14461995,312785
+2026-12-22T16:27:58+00:00,WF-23,wf-design,Philip Werner,claude-opus-5-5,,,,,subagent,phiwer:critic,high,1,,38,32942,1047045,101696
+2026-12-22T16:27:58+00:00,WF-23,wf-design,Philip Werner,claude-sonnet-5-5,,,,,subagent,phiwer:goldfish,medium,3,,22,12232,115502,65979

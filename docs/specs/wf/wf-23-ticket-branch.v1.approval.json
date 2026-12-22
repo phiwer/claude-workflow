@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-23",
+    "version": 1,
+    "file": "wf-23-ticket-branch.v1.md",
+    "sha256": "4e32d5820ab931cb413095b7150fb0e327e08dbd41c553ba7212e7d25a013b12"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-22T16:36:25+00:00",
+  "confirmedBy": "prompt",
+  "commit": "606b0b8e8026b2f019b34533a0958741188c3ed6",
+  "baseline": {
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "start-worktree": "fail",
+    "approve-commit": "fail",
+    "build-worktree": "fail",
+    "status-worktree": "fail",
+    "find-home": "fail",
+    "old-names-gone": "fail"
+  }
+}
