@@ -276,6 +276,110 @@ class ApproveTest(TicketCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, APPROVAL)))
 
 
+class HomeCase(TicketCase):
+    """A ticket that is started and approved in its worktree; the commands run in the main checkout."""
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.start(), 0, self.err)
+        self.write_in(self.home, DOC, SPEC)
+        self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
+
+    def report(self):
+        name = git(self.home, "ls-files", "docs/builds").stdout.split()[-1]
+        with open(os.path.join(self.home, name), encoding="utf-8") as handle:
+            return handle.read()
+
+    def park(self):
+        """A build that parks chunk 1 with its work uncommitted in the home."""
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(done(a="BAD"), done(a="BAD"))), 1, self.output)
+        self.assertEqual(git(self.home, "status", "--porcelain").stdout, "?? a.txt\n")
+
+
+class BuildTest(HomeCase):
+    def test_from_the_main_checkout(self):
+        before = self.state(self.root)
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(done(a="1"), done(b="2"), review())), 0,
+                         self.output)
+        self.assertEqual(git(self.home, "log", "--format=%s", "-3").stdout.splitlines(),
+                         ["DEMO-1 Record build result", "DEMO-1 Add b", "DEMO-1 Add a"])
+        self.assertEqual(git(self.home, "branch", "--show-current").stdout.strip(), "demo-1")
+        self.assertIn("\nresult: passed\n", self.report())
+        self.assertEqual(self.state(self.root), before)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "a.txt")))
+
+    def test_the_removed_options(self):
+        for option in (("--branch", "x"), ("--resume",), ("--allow-default-branch",)):
+            with self.subTest(option), contextlib.redirect_stderr(io.StringIO()) as err, \
+                    self.assertRaises(SystemExit) as caught:
+                cli.main(["build", "DEMO-1", *option])
+            self.assertEqual(caught.exception.code, 2)
+            self.assertIn("unrecognized arguments", err.getvalue())
+
+    def test_parked_work_is_checked_first(self):
+        self.park()
+        self.write_in(self.home, "a.txt", "fixed by hand")
+        with mock.patch("factory.against_repo.baseline", side_effect=AssertionError("a baseline ran")):
+            self.assertEqual(self.factory("build", "DEMO-1", calls=(done(b="2"), review())), 0, self.output)
+        self.assertEqual(self.left, [])
+        self.assertIn("| 1 | Add a | 1 resumed |", self.report())
+
+    def test_parked_work_with_a_file_that_the_chunk_does_not_list(self):
+        self.park()
+        self.write_in(self.home, "notes.txt", "mine")
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(done(a="1"),)), 2, self.output)
+        self.assertEqual(len(self.left), 1)     # no worker ran
+        self.assertIn("  - notes.txt\n", self.output)
+        self.assertIn("factory status DEMO-1", self.output)
+
+    def test_without_a_home(self):
+        shutil.rmtree(os.path.join(self.tmp, "repo.worktrees"))
+        git(self.root, "worktree", "prune")
+        self.assertEqual(self.factory("build", "DEMO-1"), 2)
+        self.assertIn("factory start DEMO-1", self.output)
+
+    def test_a_home_on_another_branch(self):
+        git(self.home, "switch", "-q", "-c", "other")
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(done(a="1"),)), 2)
+        self.assertIn("on branch other", self.output)
+        self.assertEqual(len(self.left), 1)
+        git(self.home, "switch", "-q", "--detach")
+        self.assertEqual(self.factory("build", "DEMO-1"), 2)
+        self.assertIn("detached", self.output)
+
+
+class StatusTest(HomeCase):
+    def home_line(self, text):
+        line = next(l for l in text.splitlines() if l.startswith("Home: "))
+        self.assertSamePath(line[len("Home: "):], self.home)
+
+    def test_from_the_main_checkout(self):
+        self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
+        self.home_line(self.output)
+        self.assertIn("\nBranch: demo-1\nHome: ", self.output)
+        self.assertIn("\n  factory build DEMO-1\n", self.output)
+
+    def test_the_ways_on_name_the_home(self):
+        self.park()
+        self.assertIn(f"\nIn {self.out.strip()}:\nWays on.", self.output)       # as the build printed them
+        self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
+        self.home_line(self.output)
+        self.assertIn(f"\nIn {self.out.strip()}:\nWays on.", self.output)
+        self.assertEqual(self.output.count("\nIn "), 1)
+        self.assertIn("\n     factory build DEMO-1\n", self.output)
+        self.assertNotRegex(self.output, r"factory build DEMO-1 ")
+        self.assertEqual(self.run_in(self.home, "status", "DEMO-1"), 0, self.output)
+        self.home_line(self.output)
+        self.assertNotIn("\nIn ", self.output)
+
+    def test_without_a_home(self):
+        shutil.rmtree(os.path.join(self.tmp, "repo.worktrees"))
+        git(self.root, "worktree", "prune")
+        git(self.root, "merge", "-q", "--ff-only", "demo-1")       # main has the approved spec
+        self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
+        self.assertNotIn("Home:", self.output)
+        self.assertIn("\n  factory start DEMO-1 && factory build DEMO-1\n", self.output)
+
+
 class FindTest(TicketCase):
     def test_the_branch_in_the_main_checkout(self):
         git(self.root, "switch", "-q", "-c", "demo-1")

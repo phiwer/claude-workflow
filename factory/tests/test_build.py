@@ -48,7 +48,6 @@ class SlugifyTest(unittest.TestCase):
         self.assertRaises(ValueError, slugify, "!")
 '''
 REPORT = "from textkit import shortened\n\ndef report_line(title):\n    return \"* \" + shortened(title, 10)\n"
-RESUME = ("DEMO-2", "--resume")
 
 
 def call(files, shell="", **answer):
@@ -217,7 +216,7 @@ class FixtureBuildTest(BuildCase):
         git(self.root, "stash", "push", "-q", "-u")
         tree = git(self.root, "rev-parse", "HEAD^{tree}").stdout.strip()
         lost = git(self.root, "commit-tree", tree, "-p", "main", "-m", "squashed").stdout.strip()
-        git(self.root, "switch", "-q", "-c", "lost", lost)
+        git(self.root, "reset", "-q", "--hard", lost)     # the build needs the ticket's branch
         self.refused("there is no such file", "git commit --allow-empty")
         command = next(l for l in self.output.splitlines() if "--allow-empty" in l and "chunk 1 " in l)
         subprocess.run(["sh", "-c", command], cwd=self.root, check=True, capture_output=True)
@@ -228,7 +227,7 @@ class FixtureBuildTest(BuildCase):
         """A1 cites legacy.py, which chunk 1 deletes."""
         self.assertEqual(self.build(chunk_1(deviations=["early"]), chunk_2(**STOP)), 1)
         one = git(self.root, "rev-parse", "HEAD~1").stdout.strip()
-        self.assertEqual(self.build(REVIEW, args=RESUME), 0, self.output)
+        self.assertEqual(self.build(REVIEW), 0, self.output)
         self.assertIn("You review an implementation", self.prompts[0])
         text = self.report()
         self.assertIn(f"| 1 | Rename shorten to shortened | commit {one[:10]}, earlier run |", text)
@@ -245,10 +244,10 @@ class FixtureBuildTest(BuildCase):
         self.assertEqual(self.build(chunk_1(files=bad, deviations=["first"], docGaps=["tabs"],
                                             status="STOPPED")), 1)
         # A resumed run that a worker continues and that parks again.
-        self.assertEqual(self.build(chunk_1(files=bad, deviations=["second"], status="STOPPED"),
-                                    args=RESUME), 1, self.output)
+        self.assertEqual(self.build(chunk_1(files=bad, deviations=["second"], status="STOPPED")), 1,
+                         self.output)
         self.write("textkit.py", TEXTKIT)
-        self.assertEqual(self.build(chunk_2(), REVIEW, args=RESUME), 0, self.output)
+        self.assertEqual(self.build(chunk_2(), REVIEW), 0, self.output)
         text = git(self.root, "log", "--format=%B", "--grep=chunk 1 sha256").stdout
         self.assertIn("\n\n- Deviation: first\n- Deviation: second\n- Spec gap: tabs\n\nFactory-Chunk", text)
         self.assertIn("Factory-Worker: fake (unknown)", text)
@@ -268,7 +267,7 @@ class FixtureBuildTest(BuildCase):
             raise KeyboardInterrupt
         with mock.patch.object(steps, "call", side_effect=interrupted):
             self.build(chunk_1())
-        self.assertEqual(self.build(chunk_2(), REVIEW, args=RESUME), 0, self.output)
+        self.assertEqual(self.build(chunk_2(), REVIEW), 0, self.output)
         text = git(self.root, "log", "--format=%B", "--grep=chunk 1 sha256").stdout
         self.assertIn("Factory-Chunk", text)
         self.assertNotIn("old", text)
@@ -278,12 +277,12 @@ class FixtureBuildTest(BuildCase):
         self.write("other.py", "from textkit import shorten\n")
         git(self.root, "add", "other.py")
         git(self.root, "commit", "-q", "-m", "other", "--", "other.py")
-        self.refused("other.py", "git switch -c demo-2-v2", args=RESUME)
+        self.refused("other.py", "git switch -c demo-2-v2")
 
     def test_resume_on_the_first_chunk_needs_no_baseline(self):
         self.commit("design")
         self.assertEqual(self.build(chunk_1(**STOP)), 1)
-        self.assertEqual(self.build(chunk_2(), REVIEW, args=RESUME), 0, self.output)
+        self.assertEqual(self.build(chunk_2(), REVIEW), 0, self.output)
 
     def test_a_mention_that_stays_is_retried(self):
         old = self.read("report.py").replace("import shorten\n", "import shortened as shorten\n")
@@ -315,7 +314,7 @@ class FixtureBuildTest(BuildCase):
         self.assertIn("| AC1 | new | slug-tests | fail | pass |", self.report())
         os.remove(os.path.join(self.root, ".git", "late"))
         self.write("new.py", "from report import report_line\n")     # a `changed` name
-        self.refused("every chunk is finished", args=RESUME)
+        self.refused("new.py", "factory status DEMO-2")
         self.commit("fix")
         self.assertEqual(self.build(REVIEW), 0, self.output)
 

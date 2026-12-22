@@ -31,11 +31,10 @@ def decide(verdict, on_fail, attempt, max_attempts):
 class Run:
     """One run's settings and records. Nothing here outlives the run except the files it writes."""
 
-    def __init__(self, root, spec, flow, config, overrides=None,
-                 allow_default_branch=False, resume=False, log=print):
+    def __init__(self, root, spec, flow, config, overrides=None, log=print):
         self.root, self.spec, self.flow, self.config = root, spec, flow, config
         self.overrides = overrides or {}
-        self.allow_default_branch, self.resume = allow_default_branch, resume
+        self.resume = False     # set by preflight: the tree holds work on the open chunk
         self.log = log
         self.finished, self.approval = {}, None     # {chunk: commit}; both set by preflight
         self.results, self.resumed_chunk, self.ledgered = [], None, False
@@ -138,11 +137,13 @@ def _chunk(run, group, number, resumed):
 def _walk(run):
     """Run the steps. Returns how the run ended and why."""
     try:
-        resumed = run.resume
+        resumed = None      # preflight, the first step, works it out
         for step in run.flow["steps"]:
             if workflow.kind(step) != "forEach":
                 _step(run, step)
                 continue
+            if resumed is None:
+                resumed = run.resume
             for chunk in run.spec["chunks"]:
                 if chunk["number"] not in run.finished:
                     _chunk(run, step, chunk["number"], resumed)

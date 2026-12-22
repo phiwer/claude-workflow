@@ -5,8 +5,7 @@ import os
 import sys
 
 from . import against_repo, approval, close, contract, evals, progress, status, ticket, workflow
-from .common import (HERE, FactoryError, git, identity, read_json, refuse_own_repo, repo_root,
-                     write_text)
+from .common import HERE, FactoryError, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
 
@@ -140,21 +139,13 @@ def cmd_template(args):
 
 
 def cmd_build(args):
-    root = _home(args)     # before a switch to --branch
+    here = repo_root(os.getcwd())
+    root = ticket.require_home(here, args.spec)
     refuse_own_repo(root)
     root, config, flow, overrides = _setup(args, root)
-    target = ticket.target_in(root, args.spec)
-    known = args.branch and git(root, "rev-parse", "-q", "--verify", f"refs/heads/{args.branch}",
-                                check=False).returncode == 0
-    if known:  # its commits are the progress, so switch before reading
-        git(root, "switch", "-q", args.branch)
-        config = workflow.load_config(root)
-        flow = workflow.load(args.workflow or workflow.default_path(root))
-    spec = approval.load(root, approval.find(root, config, target))
+    spec = approval.load(root, approval.find(root, config, ticket.target_in(root, args.spec)))
     _plan(spec, flow, config, overrides)
-    if args.branch and not known:
-        git(root, "switch", "-q", "-c", args.branch)
-    run = Run(root, spec, flow, config, overrides, args.allow_default_branch, args.resume)
+    run = Run(root, spec, flow, config, overrides)
     print(f"Building {spec['id']} version {spec['version']}: {spec['title']}", flush=True)
     result, message = build(run)
     print(f"\n{result.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
@@ -166,7 +157,7 @@ def cmd_build(args):
         print(message)
     if result != "passed" and run.results and run.results[0]["verdict"] == "pass":    # it got past preflight
         try:
-            text = status.ways_on(root, spec, config, progress.read(root, spec, config))
+            text = status.ways_on(root, spec, config, progress.read(root, spec, config), here)
         except FactoryError as exc:
             text = str(exc)     # the build's own result stays the exit code
         print(f"\n{text}")
@@ -174,8 +165,9 @@ def cmd_build(args):
 
 
 def cmd_status(args):
-    root = _home(args)
-    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec)))
+    here = repo_root(os.getcwd())
+    root = ticket.home(here, args.spec)
+    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec), here))
     return 0
 
 
@@ -236,11 +228,8 @@ def main(argv=None):
     approve.set_defaults(run=cmd_approve)
 
     run = commands.add_parser("build", parents=[common], help="build an approved spec")
-    run.add_argument("spec", help="ticket ID or path of the spec")
-    run.add_argument("--branch", help="build on this branch; created if it does not exist")
-    run.add_argument("--allow-default-branch", action="store_true", help="allow building on main")
-    run.add_argument("--resume", action="store_true",
-                     help="the uncommitted changes are work on the next chunk: check them first")
+    run.add_argument("spec", help="ticket ID or path of the spec; builds in the ticket's home, on its "
+                     "branch, and checks the open chunk's uncommitted work first")
     run.set_defaults(run=cmd_build)
 
     state = commands.add_parser("status", help="show where a spec stands and how to go on; changes nothing")
