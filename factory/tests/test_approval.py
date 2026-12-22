@@ -60,7 +60,7 @@ class FixtureCase(unittest.TestCase):
         os.chdir(self.root)
         git(self.root, "init", "-q", "-b", "main")
         self.commit("start")
-        git(self.root, "switch", "-q", "-c", "work")
+        git(self.root, "switch", "-q", "-c", "demo-2")
         self.config = workflow.load_config(self.root)
 
     def write(self, path, text):
@@ -119,6 +119,7 @@ class ApproveTest(FixtureCase):
 
     def test_yes_to_both_questions(self):
         terminal = Terminal("y", "YES")
+        before = head(self.root)
         self.assertEqual(self.approve(stdin=terminal), 0, self.err)
         self.assertEqual(terminal.asked, 2)
         self.assertLess(self.out.index(f"slug-tests    {SLUG_TEST}"), self.out.index("Run them now? [y/N]"))
@@ -136,12 +137,14 @@ class ApproveTest(FixtureCase):
         found = read_json(os.path.join(self.root, APPROVAL))
         self.assertEqual(found.pop("approvedAt")[-6:], "+00:00")
         self.assertEqual(found, {
-            "version": 1, "approvedBy": "Ada", "confirmedBy": "prompt", "commit": head(self.root),
+            "version": 1, "approvedBy": "Ada", "confirmedBy": "prompt", "commit": before,
             "spec": {"id": "DEMO-2", "version": 1, "file": "demo-2-slugs.v1.md",
                      "sha256": self.spec()["sha256"]},
             "baseline": {"tests": "pass", "slug-tests": "fail", "rename-tests": "fail"}})
         self.assertEqual(approval.verify(self.root, self.spec())["approvedBy"], "Ada")
-        self.assertEqual(list(changed_files(self.root)), [APPROVAL])
+        self.assertEqual(list(changed_files(self.root)), [])     # approve committed it
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=%s", "HEAD").stdout.split(),
+                         "DEMO-2 Approve version 1: Rename shorten and add slugs".split() + [APPROVAL])
 
     def test_no_to_the_first_question_runs_nothing(self):
         log = self.count_runs()
@@ -463,7 +466,7 @@ class ProgressTest(FixtureCase):
         git(self.root, "switch", "-q", "main")
         self.write("x.txt", "x")
         self.commit("x")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         git(self.root, "rebase", "-q", "main")
         self.assertEqual(self.finished(), {1: head(self.root)})
 
@@ -472,7 +475,7 @@ class ProgressTest(FixtureCase):
             self.write(f"{number}.txt", "x")
             self.chunk(number)
         git(self.root, "switch", "-q", "main")
-        git(self.root, "merge", "-q", "--squash", "work")
+        git(self.root, "merge", "-q", "--squash", "demo-2")
         git(self.root, "commit", "-q", "--no-edit")
         self.assertEqual(self.finished(), {1: head(self.root), 2: head(self.root)})
 
@@ -498,7 +501,7 @@ class ProgressTest(FixtureCase):
     def test_advice_when_chunks_are_merged(self):
         self.chunk(1)
         git(self.root, "switch", "-q", "main")
-        git(self.root, "merge", "-q", "--ff-only", "work")
+        git(self.root, "merge", "-q", "--ff-only", "demo-2")
         self.version_2()
         self.refused("version 1 is merged; use a new ticket ID", doc=DOC2)
 
@@ -524,16 +527,16 @@ class ProgressTest(FixtureCase):
         self.assertTrue(text.endswith("\n\nThen write version 2 here."), text)
         self.assertNotIn("git switch", text)
         self.run_commands(text)
-        self.assertEqual(self.branch(), "work")
+        self.assertEqual(self.branch(), "demo-2")
         self.assertEqual(git(self.root, "stash", "list", "--format=%s").stdout.strip(),
-                         "On work: DEMO-2 v1, unfinished")
+                         "On demo-2: DEMO-2 v1, unfinished")
         self.assertEqual(list(changed_files(self.root)), [DOC2])
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
 
     def test_new_version_keeps_commits_before_the_first_chunk(self):
         for default in (True, False):
             with self.subTest(default=default):
-                git(self.root, "switch", "-q", "-C", "work", "main" if default else "keep")
+                git(self.root, "switch", "-q", "-C", "demo-2", "main" if default else "keep")
                 if default:
                     git(self.root, "branch", "keep")
                 else:
@@ -549,7 +552,7 @@ class ProgressTest(FixtureCase):
 
     def test_new_version_without_a_commit_to_start_from(self):
         git(self.root, "switch", "-q", "--orphan", "alone")
-        git(self.root, "checkout", "work", "--", ".")
+        git(self.root, "checkout", "demo-2", "--", ".")
         first = self.chunk(1)
         text = self.advice()
         self.assertIn(f"the first chunk commit, {first[:10]}, has no parent", text)
@@ -570,7 +573,7 @@ class ProgressTest(FixtureCase):
         self.assertEqual(git(self.root, "rev-parse", "HEAD~1").stdout.strip(), start)
         self.assertNotIn("squashed", self.read("textkit.py"))
         self.assertEqual(self.finished(), {})
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         git(self.root, "branch", "-q", "-D", "main", "demo-2-v2")
         self.version_2()
         self.refused("no default branch", first[:10], doc=DOC2)
@@ -579,7 +582,7 @@ class ProgressTest(FixtureCase):
         git(self.root, "switch", "-q", "-c", "side")
         self.write("side.py", "x = 1\n")
         self.commit("side")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         self.built_chunk()
         self.write("other.py", "x = 1\n")
         other = self.commit("it's the other one")
@@ -627,7 +630,7 @@ class ProgressTest(FixtureCase):
         git(self.root, "switch", "-q", "-c", "demo-2-v2")
         self.write(LEDGER, "newer\n")
         self.commit("newer")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         self.built_chunk()
         self.write(LEDGER, "older\n")
         self.write("docs/builds/demo-2-v1-run.md", "report\n")
@@ -649,7 +652,7 @@ class ProgressTest(FixtureCase):
     def test_new_version_on_a_branch_that_exists(self):
         self.existing_branch()
         self.check_existing_branch()
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         self.assertNotIn("git commit", self.advice())     # everything is there now
 
     def test_new_version_on_a_branch_that_only_a_remote_has(self):
@@ -693,7 +696,7 @@ class ProgressTest(FixtureCase):
         self.run_commands(self.err)
         self.assertEqual(git(self.root, "branch", "--show-current").stdout.strip(), "demo-2-v2")
         self.assertEqual(git(self.root, "stash", "list", "--format=%s").stdout.strip(),
-                         "On work: DEMO-2 v1, unfinished")
+                         "On demo-2: DEMO-2 v1, unfinished")
         self.assertEqual(list(changed_files(self.root)), [DOC2])
         for path in (LEDGER, "docs/builds/DEMO-2-v1-run.md", APPROVAL):
             self.assertTrue(self.exists(path), path)

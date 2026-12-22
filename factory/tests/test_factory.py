@@ -172,8 +172,8 @@ class RepoCase(unittest.TestCase):
         self.write(".factory/guardrails.json", json.dumps(GUARDRAILS))
         self.commit("start")
         git(self.root, "config", "user.name", "t")      # approve records it
-        self.approved(SPEC)
-        self.commit("spec")
+        git(self.root, "switch", "-q", "-c", "demo-1")
+        self.approved(SPEC)     # and commits it
 
     def write(self, path, text):
         full = os.path.join(self.root, path)
@@ -197,7 +197,8 @@ class RepoCase(unittest.TestCase):
         git(self.root, "commit", "-q", "-m", message)
 
     def subjects(self):
-        return git(self.root, "log", "--format=%s", "--reverse", "main..HEAD").stdout.splitlines()
+        """What came after the approval."""
+        return git(self.root, "log", "--format=%s", "--reverse", "demo-1..HEAD").stdout.splitlines()
 
     def status(self):
         return git(self.root, "status", "--porcelain").stdout
@@ -275,6 +276,7 @@ class CheckTest(RepoCase):
 
     def test_old_format(self):
         self.write("docs/specs/demo/demo-3-old.md", "---\nticket: DEMO-3\nstatus: approved\n---\n")
+        git(self.root, "switch", "-q", "-c", "demo-3")      # approve needs the ticket's branch
         for command in ("check", "approve", "build"):
             self.assertEqual(self.factory(command, "DEMO-3"), 2)
             self.assertIn("old format", self.output)
@@ -374,6 +376,7 @@ class BuildTest(RepoCase):
     def test_a_worker_that_changes_nothing_is_parked(self):
         self.assertEqual(self.build(done(), done()), 1)
         self.assertIn("missing a.txt", self.output)
+        git(self.root, "switch", "-q", "demo-1")        # approve works on the ticket's branch
         self.write("seed.txt", "x")
         self.approved(SPEC.replace("create `a.txt`", "change `seed.txt`"))
         git(self.root, "switch", "-q", "-c", "other")
@@ -407,6 +410,8 @@ class BuildTest(RepoCase):
         self.assertIn("\nreview: violations\n", self.reports("passed")[0])
 
     def test_where_a_build_may_start(self):
+        git(self.root, "switch", "-q", "main")
+        git(self.root, "merge", "-q", "--ff-only", "demo-1")
         self.assertEqual(self.build(args=()), 2)
         self.assertIn("on main", self.output)
         self.write("stray.txt", "x")
@@ -421,6 +426,7 @@ class BuildTest(RepoCase):
 
     def test_an_uncommitted_spec_is_committed_first(self):
         self.approved(SPEC.replace("More files", "Other files"))
+        git(self.root, "reset", "-q", "--soft", "HEAD~")    # as if the approval were not committed
         self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
         self.assertEqual(self.subjects()[0], "DEMO-1 Add design doc")
 

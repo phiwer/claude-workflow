@@ -72,8 +72,7 @@ class CloseCase(RepoCase):
         self.write("seed.txt", "oldname\n")
         self.commit("seed")
         self.approved(SPEC)
-        self.commit("DEMO-1 Add design doc")
-        git(self.root, "switch", "-q", "-c", "work")
+        git(self.root, "branch", "-f", "main")      # the build's base has the spec; the build goes on demo-1
         self.write("a.txt", "1")
         self.write("seed.txt", "x\n")
         self.commit(f"DEMO-1 Add a\n\nFactory-Run: {RUNS[1]}")
@@ -120,7 +119,7 @@ class CloseCase(RepoCase):
         for name, text in files.items():
             self.write(f"{name}.txt", text)
         self.commit("elsewhere")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-1")
         git(self.root, "rebase", "-q", "main")
 
 
@@ -388,7 +387,7 @@ class AfterTheBuildTest(CloseCase):
         self.report()
         fix = self.commit_file("b.txt", "2", "Fix b")
         # HEAD and work are the newest commit now, but not once the close record is committed.
-        for start, end, names in ((fix + "^", "HEAD", "HEAD"), (fix + "^", "work", "work"),
+        for start, end, names in ((fix + "^", "HEAD", "HEAD"), (fix + "^", "demo-1", "demo-1"),
                                   (fix + "^", "-h", "-h"), ("main", fix, "main"), ("x", "HEAD", "x and HEAD")):
             with self.subTest(names):
                 self.record(after=f"- review {start}..{end}: clean")
@@ -411,7 +410,7 @@ class AfterTheBuildTest(CloseCase):
         self.report()
         git(self.root, "switch", "-q", "main")
         self.commit_file("m.txt", "1", "Work of others")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-1")
         git(self.root, "merge", "-q", "--no-ff", "-m", "Merge main", "main")
         merge = self.sha("HEAD")[:10]
         self.record()
@@ -498,13 +497,13 @@ class CannotCloseTest(CloseCase):
     def test_a_merged_branch(self):
         self.report()
         git(self.root, "switch", "-q", "main")
-        git(self.root, "merge", "-q", "--no-ff", "-m", "Merge work", "work")
+        git(self.root, "merge", "-q", "--no-ff", "-m", "Merge demo-1", "demo-1")
         self.refused("close on the build's branch")
 
     def test_a_squash(self):
         self.report()
         git(self.root, "switch", "-q", "main")
-        git(self.root, "merge", "-q", "--squash", "work")
+        git(self.root, "merge", "-q", "--squash", "demo-1")
         self.commit(f"DEMO-1 all of it\n\nFactory-Run: {RUNS[1]}")
         self.refused("close on the build's branch")
 

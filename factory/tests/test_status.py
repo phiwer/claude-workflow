@@ -69,7 +69,7 @@ class WaysOnTest(StatusCase):
         text = self.output
         report = git(self.root, "ls-files", "docs/builds").stdout.strip()
         self.contains(text, "DEMO-2 version 1: Rename shorten and add slugs\n", f"{DOC}, approved by Ada at ",
-                      "\nBranch: work\n", f"\nLast build: parked, {report}\n  > implement chunk 2 attempt 1/3: "
+                      "\nBranch: demo-2\n", f"\nLast build: parked, {report}\n  > implement chunk 2 attempt 1/3: "
                       "the plan is wrong\n", "\nChunks: 1 of 2 finished\n",
                       "\nUnfinished work: CHANGELOG.md, tests/test_slugify.py, textkit.py\n")
         self.lacks(text, "Stashes:", "Uncommitted design output:", "First commit")
@@ -118,6 +118,7 @@ class WaysOnTest(StatusCase):
 
     def test_on_the_default_branch(self):
         git(self.root, "switch", "-q", "main")
+        git(self.root, "merge", "-q", "--ff-only", "demo-2")     # with the approval
         ways = self.stop(chunk_1(**STOP), args=("DEMO-2", "--allow-default-branch"))
         self.contains(ways, "factory build DEMO-2 --resume --allow-default-branch\n",
                       "&& factory build DEMO-2 --allow-default-branch\n")
@@ -148,6 +149,7 @@ class ResumeTest(StatusCase):
                       f"\n\nFirst commit or restore:\n  {LEDGER}\n\nWays on.")
 
     def test_the_spec_itself_comes_first(self):
+        git(self.root, "reset", "-q", "--soft", "HEAD~")    # the approval is not committed
         self.write(LEDGER, "rows\n")
         self.write("textkit.py", "half\n")
         self.refused(f"{APPROVAL} is not the same as in HEAD", args=RESUME)
@@ -201,7 +203,10 @@ class OtherCasesTest(StatusCase):
         git(self.root, "switch", "-q", "main")
         self.contains(self.status(), "\n  factory build DEMO-2 --branch demo-2\n")
         self.version_2()
+        git(self.root, "switch", "-q", "demo-2")       # approve works on the ticket's branch
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+        git(self.root, "switch", "-q", "main")
+        git(self.root, "merge", "-q", "--ff-only", "demo-2")
         self.contains(self.status(), "\n  factory build DEMO-2 --branch demo-2\n")
         git(self.root, "branch", "demo-2-v2")
         self.contains(self.status(), "\n  factory build DEMO-2 --branch demo-2-v2\n")
@@ -267,7 +272,7 @@ class OtherBranchTest(StatusCase):
         git(self.root, "update-ref", "refs/remotes/origin/demo-2-v2", "HEAD")
         git(self.root, "update-ref", "refs/remotes/origin/main", "HEAD")
         git(self.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         self.contains(self.status(), "Version 2 of DEMO-2")
         self.elsewhere("demo-2-v2", "origin/demo-2-v2", "origin/main")
         # Without a spec of this ID in the tree.
@@ -283,7 +288,7 @@ class OtherBranchTest(StatusCase):
         git(self.root, "stash", "push", "-q", "-u")
         git(self.root, "switch", "-q", "early")
         self.contains(self.status(), "A newer build of DEMO-2 version 1")
-        self.elsewhere("work")
+        self.elsewhere("demo-2")
 
     def test_a_branch_that_is_behind_its_remote_one(self):
         self.commit("design")

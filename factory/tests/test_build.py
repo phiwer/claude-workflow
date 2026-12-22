@@ -128,7 +128,8 @@ class FixtureBuildTest(BuildCase):
         self.assertEqual((self.read(DOC), self.read(APPROVAL)), before)
         self.assertEqual(changed_files(self.root), {})
         self.assertEqual(git(self.root, "log", "--format=%s", "--reverse", "main..").stdout.splitlines(), [
-            "DEMO-2 Add design doc", "DEMO-2 Rename shorten to shortened", "DEMO-2 Add slugify",
+            "DEMO-2 Approve version 1: Rename shorten and add slugs", "DEMO-2 Rename shorten to shortened",
+            "DEMO-2 Add slugify",
             "DEMO-2 Record build result"])
 
         # What each worker was told.
@@ -170,6 +171,7 @@ class FixtureBuildTest(BuildCase):
 
     def test_an_approval_that_git_ignores(self):
         self.write(".gitignore", "__pycache__/\n*.approval.json\n")
+        git(self.root, "rm", "-q", "--cached", APPROVAL)     # approve committed it
         self.commit("ignore")
         self.refused(f"{APPROVAL} is not the same as in HEAD")
 
