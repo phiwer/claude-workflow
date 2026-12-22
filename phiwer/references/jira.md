@@ -113,7 +113,8 @@ silently continue.
   no restating the spec, no process narration (which subagents ran, how many rounds).
   Phase label is `Design`, `Build` or `Close`.
 - Say what changed for the user or the system and why it matters; not what was typed.
-- Never paste the spec, never include secrets. The spec's path appears once, in `approved`.
+- Never paste the spec, never include secrets. The spec's path appears once, in `approved`
+  (and that of a later version in `approved-v<n>`).
 - A milestone with nothing to say is not posted.
 - After posting, append the milestone key to `jira.commented`.
 
@@ -125,6 +126,7 @@ silently continue.
 | `design-chosen` | design | the chosen approach in one or two sentences and the main alternative rejected, with why, once gates 3 and 4 are met |
 | `design-round-<n>` | design | one line: what the review found that changed the design; `n` is a global counter across goldfish and critic rounds; posted only when the round changed the design, not for wording fixes or clean rounds |
 | `approved` | design | that the design was agreed in the session, with `factory approve` and the build to follow; one line on the approach, the chunk titles as a short list, the spec's path |
+| `approved-v<n>` | design | the same moment for version `n` of the spec, from version 2 on, since `approved` was posted for version 1: what the build found and what changed, in two or three lines, and the path of the new version |
 | `description-updated-start` | design | one line: what changed in the title or description at ticket setup (`/wf-design` Step 2b) |
 | `description-updated-approved` | design | one line: what changed in the title or description just before `approved` |
 | `build-reported` | close | `Build:` label. Who approved the spec and when (from the approval file); the build's result, the number of chunks and attempts, and the review (from the build report), in two or three lines |

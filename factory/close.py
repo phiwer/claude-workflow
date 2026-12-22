@@ -48,8 +48,8 @@ def close(root, config, target):
     spec = approval.load(root, contract.find(root, config["specDir"], target))
     approved = approval.verify(root, spec)
     path = record_path(spec["doc"])
-    reports = _reports(root, spec, config)
-    report, later = _passed_report(reports, spec, config)
+    built = reports(root, spec["id"], config["reportDir"])
+    report, later = _passed_report(built, spec, config)
     report_commit = _report_commit(root, spec, config, report)
     rebased = git(root, "merge-base", "--is-ancestor", report["head"], "HEAD", check=False).returncode != 0
     after, same_code = _after_the_build(root, spec, config, path, report_commit)
@@ -83,6 +83,7 @@ def close(root, config, target):
         f"  {report['base'][:SHORT]}..{report['head'][:SHORT]}",
         "- later runs that did not pass: " +
         (", ".join(f"{r['run']} ({r.get('result', 'no result')})" for r in later) or "None"),
+        "- earlier versions:" + (_earlier_versions(root, spec, config, built) or " None"),
         "- criteria: " + ", ".join(f"{sum(c['kind'] == kind for c in spec['criteria'])} {kind}"
                                    for kind in ("new", "unchanged", "manual")),
         "- commits after the build:" + (_listed(after) or " None"),
@@ -90,7 +91,7 @@ def close(root, config, target):
                          if rebased else "no"),
         f"- verified again: {verified}",
         f"- project checks changed since approval: {_checks_changed(root, approved)}",
-        f"- build cost: {sum(r['cost'] for r in reports):.2f} USD over {len(reports)} runs",
+        f"- build cost: {sum(r['cost'] for r in built):.2f} USD over {len(built)} runs",
         f"- closed: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
         "", *_tokens(root, spec, config)]) + "\n"
     if old is None or _undated(old) != _undated(new):
@@ -100,12 +101,12 @@ def close(root, config, target):
 
 # --- the build -----------------------------------------------------------------------------
 
-def _reports(root, spec, config):
-    """The frontmatter of every build report of this ID, sorted by version and run, with `path`, `run`,
-    `number` (the spec version) and `cost`."""
-    folder = posixpath.normpath(config["reportDir"])
+def reports(root, spec_id, folder):
+    """The frontmatter of every build report of this ID in a folder of the repo, sorted by version and
+    run, with `path`, `run`, `number` (the spec version) and `cost`."""
+    folder = posixpath.normpath(folder)
     full = os.path.join(root, folder)
-    pattern = re.compile(rf"{re.escape(spec['id'].lower())}-v(\d+)-({RUN_ID})\.md")
+    pattern = re.compile(rf"{re.escape(spec_id.lower())}-v(\d+)-({RUN_ID})\.md")
     found = []
     for name in os.listdir(full) if os.path.isdir(full) else []:
         match = pattern.fullmatch(name)
@@ -140,32 +141,27 @@ def _passed_report(reports, spec, config):
     return report, [r for r in own if r["run"] > report["run"] and r.get("result") != "passed"]
 
 
-def _log(root, rev, *args):
-    """The commits on the first-parent line, newest first."""
-    out = git(root, "log", "-z", "--first-parent", "--no-show-signature", "--no-color", "--encoding=UTF-8",
-              "--format=%H%n%P%n%s%n%B", *args, rev, "--").stdout
-    commits = []
-    for record in out.split("\0"):
-        if record:
-            sha, parents, subject, message = record.split("\n", 3)
-            commits.append({
-                "sha": sha, "merge": len(parents.split()) > 1, "lines": message.split("\n"),
-                # A message may hold bytes that are no UTF-8, which cannot be written to the record.
-                "subject": subject.encode("utf-8", "replace").decode("utf-8")})
-    return commits
-
-
-def _files_of(root, sha):
-    """What a commit changes; nothing for a merge."""
-    out = git(root, "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", sha).stdout
-    return [path for path in out.split("\0") if path]
+def _earlier_versions(root, spec, config, built):
+    """One line for each version below this one that has a spec file or a build report, lowest first."""
+    numbers = {*contract.versions(root, config["specDir"], spec["id"]), *(r["number"] for r in built)}
+    lines = ""
+    for number in sorted(n for n in numbers if n < spec["version"]):
+        runs = [r for r in built if r["number"] == number]
+        lines += f"\n  - version {number}: "
+        if runs:
+            lines += (f"{len(runs)} run{'s' if len(runs) > 1 else ''} "
+                      f"({', '.join(r.get('result', 'no result') for r in runs)}), "
+                      f"{sum(r['cost'] for r in runs):.2f} USD, last report `{runs[-1]['path']}`")
+        else:
+            lines += "no build report"
+    return lines
 
 
 def _report_commit(root, spec, config, report):
     line = f"Factory-Run: {report['run']}"
-    for commit in _log(root, "HEAD", "--fixed-strings", f"--grep={line}"):
+    for commit in progress.log(root, "HEAD", "--fixed-strings", f"--grep={line}"):
         # Chunk commits have the line too, and so does a squash of the whole branch.
-        files = _files_of(root, commit["sha"]) if line in commit["lines"] else []
+        files = progress.files_of(root, commit["sha"]) if line in commit["lines"] else []
         if files and all(progress.is_design_output(path, spec["id"], config) for path in files):
             return commit["sha"]
     raise FactoryError(f"no commit on this branch records the build of {report['path']} ({line}); close on "
@@ -177,12 +173,12 @@ def _after_the_build(root, spec, config, record, report_commit):
     same as HEAD's, because only commits that do not count came after them)."""
     own = f"Factory-Close: {spec['id']} v{spec['version']}"
     after, same_code = [], []
-    for commit in _log(root, f"{report_commit}..HEAD"):
+    for commit in progress.log(root, f"{report_commit}..HEAD"):
         if not after:
             same_code.append(commit["sha"])
         if commit["merge"] or own not in commit["lines"] and not all(
                 path == record or progress.is_design_output(path, spec["id"], config)
-                for path in _files_of(root, commit["sha"])):
+                for path in progress.files_of(root, commit["sha"])):
             after.insert(0, commit)
     return after, same_code if after else same_code + [report_commit]
 

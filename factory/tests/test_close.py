@@ -80,7 +80,8 @@ class CloseCase(RepoCase):
 
     def report(self, run=RUNS[1], result="passed", review="clean", version=1, cost="1.25", commit=True):
         """The report of a build of what is in HEAD."""
-        digest = read_json(APPROVAL)["spec"]["sha256"]
+        approved = APPROVAL.replace(".v1.", f".v{version}.")
+        digest = read_json(approved if os.path.exists(approved) else APPROVAL)["spec"]["sha256"]
         path = f"docs/builds/demo-1-v{version}-{run}.md"
         self.write(path, f'---\ntype: Build Report\nid: DEMO-1\nversion: {version}\nsha256: "{digest}"\n'
                          f'result: {result}\nreview: {review}\nchecks: pass\nbase: "{self.sha("main")}"\n'
@@ -173,6 +174,7 @@ class CompleteTest(CloseCase):
 - build: `{path}`, run {RUNS[1]}, result passed, review clean, checks pass,
   {self.sha('main')[:10]}..{self.sha('HEAD~1')[:10]}
 - later runs that did not pass: None
+- earlier versions: None
 - criteria: 1 new, 1 unchanged, 2 manual
 - commits after the build: None
 - rebased: no
@@ -236,6 +238,58 @@ class CompleteTest(CloseCase):
         self.record()
         self.close(0)
         self.assertIn("- project checks changed since approval: yes\n", self.read(RECORD))
+
+
+class EarlierVersionsTest(CloseCase):
+    def later_version(self, number):
+        """Approves this version on the branch, and imitates its build, which adds v<number>.txt."""
+        doc = DOC.replace(".v1.", f".v{number}.")
+        self.write(doc, SPEC.replace("version: 1", f"version: {number}")
+                   .replace("# A thing: small\n", f"# A thing: small\n\nChanged from version {number - 1}: more.\n")
+                   .replace("a.txt", f"v{number}.txt").replace("- change `seed.txt`: drop the name\n", "")
+                   .replace("- removed `oldname`", "None"))
+        self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
+        self.write(f"v{number}.txt", "1")
+        self.commit(f"DEMO-1 Build version {number}")
+
+    def closed(self, number):
+        """The generated part of the close record of this version."""
+        record = RECORD.replace(".v1.", f".v{number}.")
+        self.record()
+        os.rename(RECORD, record)
+        self.write(record, self.read(record).replace("version: 1\n", f"version: {number}\n"))
+        self.close(0)
+        return self.read(record)
+
+    def test_earlier_versions_with_their_runs(self):
+        # Written newest first: the order comes from the run ids.
+        last = self.report(run=RUNS[1], result="failed", cost="2.70")
+        self.report(run=RUNS[0], result="parked", cost="0.50")
+        self.later_version(2)
+        self.report(run=RUNS[2], result="parked", version=2)
+        self.report(run=RUNS[3], version=2)
+        self.assertIn(f"- later runs that did not pass: None\n- earlier versions:\n"
+                      f"  - version 1: 2 runs (parked, failed), 3.20 USD, last report `{last}`\n- criteria: ",
+                      self.closed(2))
+
+    def test_earlier_versions_without_a_report_or_a_spec(self):
+        self.later_version(2)
+        path = self.report(run=RUNS[2], result="error", version=2, cost="1")
+        self.later_version(3)
+        os.remove(DOC.replace(".v1.", ".v2."))
+        os.remove(APPROVAL.replace(".v1.", ".v2."))
+        self.commit("without the spec of version 2")
+        self.report(run=RUNS[3], version=3)
+        self.assertIn(f"- earlier versions:\n  - version 1: no build report\n"
+                      f"  - version 2: 1 run (error), 1.00 USD, last report `{path}`\n- criteria: ",
+                      self.closed(3))
+
+    def test_earlier_versions_do_not_include_a_later_one(self):
+        self.report()
+        self.report(run=RUNS[2], result="parked", version=2)
+        self.record()
+        self.close(0)
+        self.assertIn("- earlier versions: None\n", self.read(RECORD))
 
 
 class PersonsPartsTest(CloseCase):

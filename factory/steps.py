@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, contract, progress
+from . import against_repo, approval, contract, progress, status
 from .common import (FactoryError, changed_files, commit_paths, default_branch, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -201,6 +201,13 @@ def _settle_tree(run):
         # Not in HEAD and not dirty either: git ignores it.
         if path in dirty or git(root, "cat-file", "-e", f"HEAD:{path}", check=False).returncode:
             return Outcome("error", f"{path} is not the same as in HEAD: commit or restore it first")
+    if run.resume:
+        chunk = status.open_chunk(spec, run.finished)
+        _, design = status.split_changes(root, spec, run.config, chunk)
+        if design:     # it would fail the chunk's scope check, whatever a builder does
+            return Outcome("error", f"--resume checks work on chunk {chunk['number']}, which does not list these "
+                                    "files. Commit or restore them first:\n" +
+                           "\n".join(f"  - {p}" for p in design), {"dirtyFiles": design})
     return None
 
 

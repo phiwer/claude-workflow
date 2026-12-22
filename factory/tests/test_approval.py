@@ -502,11 +502,180 @@ class ProgressTest(FixtureCase):
         self.version_2()
         self.refused("version 1 is merged; use a new ticket ID", doc=DOC2)
 
-    def test_advice_without_a_default_branch(self):
-        git(self.root, "branch", "-q", "-D", "main")
+    def advice(self, doc=DOC):
+        return progress.advice(self.root, self.spec(doc), self.config)
+
+    def branch(self):
+        return git(self.root, "branch", "--show-current").stdout.strip()
+
+    def built_chunk(self, number=1):
+        """A chunk commit that changes a file, as a build makes it."""
+        self.write(f"built_{number}.py", "x = 1\n")
+        return self.chunk(number)
+
+    def test_new_version_after_unfinished_work_and_no_chunk(self):
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+        self.commit("design")
+        self.write("tests/test_slugify.py", "half\n")     # AC1's file, so version 2 cannot be approved
+        git(self.root, "rm", "-q", "legacy.py")
+        self.version_2()
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 2)
+        text = self.advice()
+        self.assertTrue(text.endswith("\n\nThen write version 2 here."), text)
+        self.assertNotIn("git switch", text)
+        self.run_commands(text)
+        self.assertEqual(self.branch(), "work")
+        self.assertEqual(git(self.root, "stash", "list", "--format=%s").stdout.strip(),
+                         "On work: DEMO-2 v1, unfinished")
+        self.assertEqual(list(changed_files(self.root)), [DOC2])
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+
+    def test_new_version_keeps_commits_before_the_first_chunk(self):
+        for default in (True, False):
+            with self.subTest(default=default):
+                git(self.root, "switch", "-q", "-C", "work", "main" if default else "keep")
+                if default:
+                    git(self.root, "branch", "keep")
+                else:
+                    git(self.root, "branch", "-q", "-D", "main", "demo-2-v2")
+                self.write("setup.cfg", "[x]\n")
+                before = self.commit("settings")
+                self.built_chunk()
+                self.run_commands(self.advice())
+                self.assertEqual(self.branch(), "demo-2-v2")
+                self.assertEqual(head(self.root), before)     # nothing to bring over, so no commit
+                self.assertTrue(self.exists("setup.cfg"))
+                self.assertEqual(self.finished(), {})
+
+    def test_new_version_without_a_commit_to_start_from(self):
+        git(self.root, "switch", "-q", "--orphan", "alone")
+        git(self.root, "checkout", "work", "--", ".")
         first = self.chunk(1)
+        text = self.advice()
+        self.assertIn(f"the first chunk commit, {first[:10]}, has no parent", text)
+        self.assertNotIn("git switch", text)
+
+    def test_new_version_after_a_recorded_chunk(self):
+        start = head(self.root)
+        self.write("textkit.py", "squashed\n")
+        squash = self.commit("squashed")
+        subprocess.run(["sh", "-c", progress.record_command(self.spec(), 1)], check=True,
+                       capture_output=True)
+        first = head(self.root)
+        self.built_chunk(2)
+        text = self.advice()
+        self.assertIn(f"\n  {squash[:10]} squashed", text)
+        self.run_commands(text)
+        self.assertEqual(self.branch(), "demo-2-v2")
+        self.assertEqual(git(self.root, "rev-parse", "HEAD~1").stdout.strip(), start)
+        self.assertNotIn("squashed", self.read("textkit.py"))
+        self.assertEqual(self.finished(), {})
+        git(self.root, "switch", "-q", "work")
+        git(self.root, "branch", "-q", "-D", "main", "demo-2-v2")
         self.version_2()
         self.refused("no default branch", first[:10], doc=DOC2)
+
+    def test_new_version_names_the_commits_that_stay_behind(self):
+        git(self.root, "switch", "-q", "-c", "side")
+        self.write("side.py", "x = 1\n")
+        self.commit("side")
+        git(self.root, "switch", "-q", "work")
+        self.built_chunk()
+        self.write("other.py", "x = 1\n")
+        other = self.commit("it's the other one")
+        self.write(LEDGER, "rows\n")
+        ledger = self.commit("ledger")
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge side", "side")
+        merge = head(self.root)
+        self.built_chunk(2)
+        self.version_2()
+        git(self.root, "add", DOC2)     # must not end up in the commit of the records
+        text = self.advice(DOC2)
+        lines = [f"{other[:10]} it's the other one", f"{merge[:10]} merge side"]
+        after = text.split("\n\nThen approve version 2 there.\n")[1]
+        self.assertEqual([line.strip() for line in after.splitlines()[1:]], lines)
+        self.assertIn("git merge", after)
+        self.assertNotIn(ledger[:10], text)
+        self.run_commands(text)
+        self.assertEqual(git(self.root, "status", "--porcelain").stdout, f"?? {DOC2}\n")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%B").stdout.strip(),
+                         "DEMO-2 Bring over the records of version 1\n\n" + "\n".join(lines))
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=").stdout.split(), [LEDGER])
+        git(self.root, "cherry-pick", other)
+        self.assertTrue(self.exists("other.py"))
+
+    def test_new_version_keeps_the_list_without_records(self):
+        self.built_chunk()
+        self.write("other.py", "x = 1\n")
+        other = self.commit("other")
+        text = self.advice()
+        self.assertNotIn("git checkout", text)
+        self.run_commands(text)
+        self.assertEqual(git(self.root, "log", "-1", "--format=%b").stdout.strip(), f"{other[:10]} other")
+
+    def test_new_version_from_a_detached_head(self):
+        self.built_chunk()
+        self.write("docs/builds/demo-2-v1-run.md", "report\n")
+        self.commit("report")
+        git(self.root, "switch", "-q", "--detach")
+        self.run_commands(self.advice())
+        self.assertEqual(self.branch(), "demo-2-v2")
+        self.assertTrue(self.exists("docs/builds/demo-2-v1-run.md"))
+
+    def existing_branch(self):
+        """demo-2-v2 has a ledger of its own; work has another one and a report. Returns the text."""
+        git(self.root, "switch", "-q", "-c", "demo-2-v2")
+        self.write(LEDGER, "newer\n")
+        self.commit("newer")
+        git(self.root, "switch", "-q", "work")
+        self.built_chunk()
+        self.write(LEDGER, "older\n")
+        self.write("docs/builds/demo-2-v1-run.md", "report\n")
+        self.commit("records")
+        self.write("textkit.py", "half\n")
+
+    def check_existing_branch(self):
+        text = self.advice()
+        self.assertNotIn("git switch -c", text)
+        self.assertIn("\n\nThen run factory status DEMO-2 there.", text)
+        self.run_commands(text)
+        self.assertEqual(self.branch(), "demo-2-v2")
+        self.assertEqual(self.read(LEDGER), "newer\n")
+        self.assertEqual(git(self.root, "show", "--name-only", "--format=").stdout.split(),
+                         ["docs/builds/demo-2-v1-run.md"])
+        self.assertEqual(changed_files(self.root), {})
+        self.assertIn("DEMO-2 v1, unfinished", git(self.root, "stash", "list").stdout)
+
+    def test_new_version_on_a_branch_that_exists(self):
+        self.existing_branch()
+        self.check_existing_branch()
+        git(self.root, "switch", "-q", "work")
+        self.assertNotIn("git commit", self.advice())     # everything is there now
+
+    def test_new_version_on_a_branch_that_only_a_remote_has(self):
+        self.existing_branch()
+        remote = os.path.join(self.tmp, "remote.git")
+        git(self.root, "init", "-q", "--bare", remote)
+        git(self.root, "remote", "add", "origin", remote)
+        git(self.root, "push", "-q", "origin", "demo-2-v2")
+        git(self.root, "branch", "-q", "-D", "demo-2-v2")
+        self.check_existing_branch()
+
+    def test_new_version_in_another_worktree(self):
+        self.built_chunk()
+        folder = os.path.join(self.tmp, "other tree")
+        git(self.root, "worktree", "add", "-q", "-b", "demo-2-v2", folder, "main")
+        text = self.advice()
+        self.assertIn("other tree", text)
+        self.assertNotIn("Run:", text)
+        self.assertNotIn("git ", text)
+
+    def test_new_version_when_this_branch_has_its_name(self):
+        self.built_chunk()
+        git(self.root, "branch", "-q", "-m", "demo-2-v2")
+        text = self.advice()
+        self.assertIn("Rename this branch first", text)
+        self.assertNotIn("git ", text)
 
     def test_the_commands_lead_to_an_approved_version_2(self):
         self.write(LEDGER, "rows\n")
@@ -525,10 +694,9 @@ class ProgressTest(FixtureCase):
         self.assertEqual(git(self.root, "branch", "--show-current").stdout.strip(), "demo-2-v2")
         self.assertEqual(git(self.root, "stash", "list", "--format=%s").stdout.strip(),
                          "On work: DEMO-2 v1, unfinished")
-        self.assertEqual(sorted(changed_files(self.root)), sorted([
-            LEDGER, "docs/builds/DEMO-2-v1-run.md", APPROVAL, DOC2]))
-        self.assertTrue(all(progress.is_design_output(p, "DEMO-2", self.config)
-                            for p in changed_files(self.root)))
+        self.assertEqual(list(changed_files(self.root)), [DOC2])
+        for path in (LEDGER, "docs/builds/DEMO-2-v1-run.md", APPROVAL):
+            self.assertTrue(self.exists(path), path)
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
 
     def test_uncommitted_ledger_rows_are_not_put_at_risk(self):
