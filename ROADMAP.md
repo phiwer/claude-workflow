@@ -185,3 +185,87 @@ factory refuses to build the repo it runs from.
 
 **Decided (2026-12-21):** not a fork of the whole repo, and not during WF-16, which changes both sides at
 once. **Depends on:** WF-16, WF-19. Suggested tier: medium.
+
+## WF-22 The workspace: one folder per ticket, from notes to close
+
+**Goal:** the factory is the only thing to install. Everything about a ticket, from the first notes to the
+close record, is in one folder of a workspace, and the developer runs five commands: `factory design`,
+`approve`, `build`, `gate` and `close`. Branches and worktrees follow from the ticket ID, and nobody
+names one. A workspace can be a folder in a code repo, so a project moves in without a new repo. Later it
+can become a repo of its own that holds the work of several repos and teams.
+
+**Decided (2026-12-22):**
+- The Claude Code marketplace goes. The factory ships the skills and agents and starts Claude Code with
+  them (`--plugin-dir`), so the skills and the factory have one version, and the version check of the
+  skills goes.
+- A workspace holds what is worth reading a year later: the knowledge base, as content and not links,
+  the specs, approvals, build reports, token totals and close records. Run state, clones and worktrees
+  are local and never committed.
+- No status file. Status follows from which files exist (approval, build report, close record), so
+  teams that share a workspace never edit the same file. `factory status` reads them, also for a whole
+  project key.
+- One folder per ticket, under its project key. Build reports and the token ledger move into it, out of
+  `reportDir` and `<specDir>/token-ledger`:
+
+  ```
+  <workspace>/
+    tra/                                  one folder per project key; CODEOWNERS per team
+      tra-1700/
+        kb/                               notes, transcripts, screenshots, anything
+        tra-1700-<slug>.v1.md             the spec
+        tra-1700-<slug>.v1.approval.json
+        tra-1700-<slug>.v1.close.md
+        builds/v1-<run>.md
+        tokens.json
+  ```
+
+- A workspace can be a folder inside a code repo: the repo's `.factory/config.json` names the folder.
+  delta-report is the first, and moves to a workspace repo of its own when we trust the setup. Every path
+  is relative to the ticket folder, so the move is a `git filter-repo` of one folder.
+- Approval is a local commit. With the workspace inside the code repo, the whole ticket, from draft to
+  close record, is one branch and one pull request.
+- Drafts are shared: `factory design` commits the draft to the ticket branch and pushes it.
+- The branch is the ticket ID in lower case. `--branch`, `--resume` and `--allow-default-branch` go: a
+  build that is run again resumes.
+- Design and build run in a worktree outside the repo's folder. The factory never switches branches in
+  the developer's checkout.
+- `factory design <ID>` finds the workspace and the ticket folder, and earlier versions of the spec (after
+  a parked build it starts version 2, as in WF-18). It creates the ticket branch and worktree and starts
+  an interactive Claude Code session with the bundled skills, allowed to write only in the ticket folder.
+  When the session ends, it runs `factory check` and prints the next command or the problems, commits the
+  draft and pushes. Run again, it goes on from the draft, not from the chat. It never approves.
+- `gate` and `close` become two commands; today `/wf-close` does both.
+- No migration and no fallback for other projects. This repo and delta-report are moved by hand.
+
+**To settle:**
+- Where worktrees live: next to the repo folder, or in a folder per user.
+- How version 2 fits one branch and one pull request, when WF-18 builds version 2 on a branch without
+  version 1's chunks.
+- What `gate` judges and what `close` keeps. Proposed: gate takes the review findings and the manual
+  criteria and ends in accept, fix or a new version. Close writes the retrospective and the lessons,
+  opens the pull request and cleans up.
+- Where a discovery lives before it has tickets. Proposed: `discovery/<slug>/` at the top of the
+  workspace, linked from each ticket's `kb/`.
+- The permission rules that keep the design session writing only in the ticket folder.
+- What becomes of `/wf-init`, `/wf-clear-context`, `.claude/workflow/project-config.json` and its Jira
+  settings. Probably the workspace's config.
+- How design stays vendor-neutral: through an adapter, as the build workers do.
+- Several repos: chunks that name their repo, paths qualified with it, an approval that pins the base
+  commit of each repo, a merge order section, and an optional check across repos at verify. A new spec
+  format. Each repo keeps its own `.factory/guardrails.json`.
+- Several teams in a workspace repo: whether approval stays a local commit when the workspace's main
+  branch is protected.
+
+**Changes WF-21:** this repo becomes the factory, and gets a new name, instead of the factory moving out.
+There is no separate plugin left to depend on it.
+
+**Split (proposed):** too large for one spec. In this order:
+1. Ticket branch and worktree from the ID, in one repo.
+2. The factory ships the skills: `factory design` and `factory discover`. The marketplace goes.
+3. The ticket folder, with the workspace configurable inside a code repo. delta-report moves in.
+4. `gate` and `close` apart.
+5. Several repos, with the new spec format.
+6. The workspace as a repo of its own, with several teams. delta-report moves out.
+
+**Depends on:** WF-18. Replaces the first `/wf-init` upgrade of delta-report, still open since WF-16.
+Tier: large, as the split above.
