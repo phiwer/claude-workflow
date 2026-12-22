@@ -260,7 +260,7 @@ can become a repo of its own that holds the work of several repos and teams.
 There is no separate plugin left to depend on it.
 
 **Split (proposed):** too large for one spec. In this order:
-1. Ticket branch and worktree from the ID, in one repo.
+1. Ticket branch and worktree from the ID, in one repo. This is WF-23.
 2. The factory ships the skills: `factory design` and `factory discover`. The marketplace goes.
 3. The ticket folder, with the workspace configurable inside a code repo. delta-report moves in.
 4. `gate` and `close` apart.
@@ -269,3 +269,38 @@ There is no separate plugin left to depend on it.
 
 **Depends on:** WF-18. Replaces the first `/wf-init` upgrade of delta-report, still open since WF-16.
 Tier: large, as the split above.
+
+## WF-23 A ticket's branch and worktree from its ID
+
+Step 1 of WF-22. Designed in [docs/specs/wf/wf-23-ticket-branch.v1.md](docs/specs/wf/wf-23-ticket-branch.v1.md).
+
+## WF-24 Testing a ticket's work locally
+
+**Goal:** a developer can run, debug and try out a ticket's work in the IDE and local setup they already use,
+without pointing the IDE at another folder, while the factory keeps building in the ticket's worktree.
+
+**Why:** since WF-23 a ticket is built in a worktree in a sibling folder (`<repo>.worktrees/<id>`). The IDE's
+project, run configurations, debugger, indexes and local services are set up for the developer's own checkout.
+Opening each worktree as a project means importing it again (Maven, Gradle, npm), rebuilding indexes, and
+missing the files that git ignores (`.idea/`, `.env`, local settings). Testing a ticket, and fixing a parked
+chunk by hand, should not take more than one command.
+
+**To settle:**
+- Bring the ticket to the IDE: a command that moves the ticket's branch into the developer's checkout (the
+  worktree goes, when it is clean and no build runs) and moves it back afterwards. Since WF-23 finds a ticket by
+  its branch, every factory command then works in the developer's checkout. Refuses when that checkout has
+  uncommitted changes. This breaks WF-22's "the factory never switches the developer's checkout", but only on
+  request.
+- Or look without taking: check out the ticket's commit detached in the developer's checkout, for a test run
+  only; changes made there are not on the branch.
+- Or bring the IDE to the ticket: one fixed path that always points to the ticket being tested (a link such as
+  `<repo>.worktrees/current`), opened once in the IDE. Links on Windows, and IDE caches keyed by path.
+- Files that git ignores and that a run needs: copied into a new worktree from a list (like Claude Code's
+  `.worktreeinclude`), or not needed when the ticket comes to the checkout. WF-23's A5 assumed no check needs
+  them.
+- Where new worktrees go, when not in the sibling folder (left open by WF-23): perhaps here, perhaps with the
+  factory in CI (WF-13).
+- What a fix by hand of a parked chunk looks like in each option, and how `factory status` says where to make
+  it.
+
+**Depends on:** WF-23. Suggested tier: medium.
