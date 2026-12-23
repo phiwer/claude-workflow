@@ -347,3 +347,39 @@ branch out could run `factory build` with nothing else.
 - Whether `--` or another marker is needed to tell an omitted ID from a spec path in the future.
 
 **Depends on:** WF-23. Suggested tier: small to medium.
+
+## WF-26 The branch-name rule as a guardrail check
+
+**Goal:** `[GIT-1]` in `CLAUDE.md` (read a branch name from its full ref, never with `--short` or
+`%(refname:short)`) is enforced by a check in `.factory/guardrails.json`, not only by prose.
+
+**Why:** WF-23 found the same mistake twice, in the factory code and again in its fix to `/wf-close`: with a tag
+of the same name, the short form prints `heads/<name>`. A rule that only lives in prose is read by the builder
+but never checked; `check-rule-coverage.py` lists it as `prose only`.
+
+**Proposed:**
+- Fix the two uses left: `factory/common.py` `default_branch` reads `origin/HEAD` with `symbolic-ref --short`,
+  and `factory/status.py` `_newer_elsewhere` prints other branches through `%(refname:short)`.
+- Add a check that fails on the short forms in code, with `"rules": ["GIT-1"]`, for example
+  `! git grep -n -E 'refname:short|symbolic-ref.*--short|--abbrev-ref' -- 'factory/*.py' 'phiwer/scripts/*.py' ':!**/tests/**'`.
+
+**To settle:** whether the skills' markdown is searched too (`/wf-close` names `refname:short` to warn against
+it), and whether `--abbrev-ref` belongs in the pattern.
+
+**Depends on:** WF-23. Suggested tier: small.
+
+## WF-27 Token rows per phase when phases share a session
+
+**Goal:** each ledger row counts only its own phase's tokens, also when one session runs several phases.
+
+**Why:** `record-token-usage.py` records running totals of the session. In WF-23 the design and the close ran in
+one session, so the `wf-close` row (33.7M) also held the design's 16.1M, and the close record's token total
+counted them twice.
+
+**Proposed:** record the session ID with each row, and subtract the earlier rows of the same session (main and
+per subagent type) before writing a new one.
+
+**To settle:** what to do with the existing ledgers, whose rows have no session ID; and whether a resumed or
+compacted session keeps its ID.
+
+**Suggested tier:** small.
