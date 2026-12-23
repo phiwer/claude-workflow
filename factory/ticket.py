@@ -101,8 +101,10 @@ def target_in(home_path, target):
 
 def require_branch(path, spec_id):
     """Raises unless the checkout at `path` is on one of the ticket's branches."""
-    found = git(path, "symbolic-ref", "-q", "--short", "HEAD", check=False)
-    branch = found.stdout.strip() if found.returncode == 0 else ""
+    # The full name, as in `checkouts`: `--short` gives `heads/<name>` when a tag has the same name.
+    found = git(path, "symbolic-ref", "-q", "HEAD", check=False)
+    ref = found.stdout.strip() if found.returncode == 0 else ""
+    branch = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
     if not branch:
         raise FactoryError(f"{path} has a detached HEAD, not one of the branches of {spec_id}; "
                            f"switch it to {spec_id.lower()}, or {spec_id.lower()}-v<n> of a later version")

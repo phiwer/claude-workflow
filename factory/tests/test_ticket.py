@@ -261,6 +261,11 @@ class ApproveTest(TicketCase):
         self.assertIn("other", self.output)
         self.assertFalse(os.path.exists(os.path.join(self.home, APPROVAL)))
 
+    def test_a_tag_with_the_branchs_name(self):
+        git(self.home, "tag", "demo-1")        # makes `symbolic-ref --short` print heads/demo-1
+        self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
+        self.assertEqual(self.subjects(self.home), [TITLE])
+
     def test_without_a_git_identity(self):
         settings = os.path.join(self.tmp, "gitconfig")
         with open(settings, "w", encoding="utf-8") as handle:
