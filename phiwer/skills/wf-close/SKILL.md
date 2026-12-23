@@ -302,9 +302,10 @@ follow `Failure policy`.
      has to be switched to another branch first, such as the one the ticket was merged into.
    - `git branch -d {branch}`, for the branch that is checked out in `ROOT`.
    - `git branch -D <branch>` for each earlier version branch of the ticket. List the names with
-     `git for-each-ref --format='%(refname:short)' 'refs/heads/{ticket-lower}' 'refs/heads/{ticket-lower}-v*'`
-     and keep only those that are the ticket's: `{ticket-lower}`, or `{ticket-lower}-v<n>` with n of 2 or
-     more and no leading zeros (`^{ticket-lower}(-v[1-9][0-9]*)?$`, without `-v1`). Leave out the branch
+     `git for-each-ref --format='%(refname:lstrip=2)' 'refs/heads/{ticket-lower}' 'refs/heads/{ticket-lower}-v*'`
+     (not `refname:short`, which prints `heads/<name>` when a tag has the same name), and keep only those
+     that are the ticket's: `{ticket-lower}`, or `{ticket-lower}-v<n>` with n of 2 or more and no leading
+     zeros (`^{ticket-lower}(-v([2-9]|[1-9][0-9]+))?$`). Leave out the branch
      checked out in `ROOT`. Any other name the glob matches, such as `{ticket-lower}-vendor-fix`, is not the
      ticket's: never print a delete for it. Say that these are not merged, and that `-D` also deletes the
      commits that stayed behind there.
