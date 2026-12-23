@@ -8,6 +8,9 @@ import sys
 from . import against_repo, approval, contract, progress, status, ticket, workflow
 from .common import FactoryError
 
+# What reading the files that a session left behind can raise.
+READ_ERRORS = (FactoryError, OSError, ValueError)
+
 
 def interactive():
     """Whether standard input and standard output are both a terminal."""
@@ -27,8 +30,11 @@ def command(config, spec_id, description):
 
 
 def _session(argv, home):
-    """Runs the session in the foreground of the terminal; Ctrl-C goes to it, not to the factory."""
-    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    """Runs the session in the foreground of the terminal; Ctrl-C goes to it, not to the factory.
+
+    The handler does nothing, and is not SIG_IGN: a child inherits an ignored signal, but a handler is
+    reset to the default in it, so Ctrl-C also stops a session that does not handle it itself."""
+    previous = signal.signal(signal.SIGINT, lambda signum, frame: None)
     try:
         try:
             child = subprocess.Popen(argv, cwd=home)
@@ -50,7 +56,7 @@ def run(here, spec_id, description, log):
     code = _session(command(config, spec_id, description), home)
     try:
         print(status.describe(home, config, spec_id, here))
-    except FactoryError as exc:
+    except READ_ERRORS as exc:
         print(f"factory: {exc}", file=sys.stderr)
     validate(home, config, spec_id)
     return code
@@ -62,13 +68,16 @@ def validate(home, config, spec_id):
         doc = contract.find(home, config["specDir"], spec_id)
     except FactoryError:
         return      # no spec: the status has said so
+    except READ_ERRORS as exc:
+        print(f"factory: {exc}", file=sys.stderr)
+        return
     if os.path.lexists(os.path.join(home, contract.approval_path(doc))):
         return
     try:
         spec = approval.load(home, doc)
         finished = progress.read(home, spec, config)
         approval.stop_on(doc, against_repo.compare(home, spec, config, finished))
-    except FactoryError as exc:
+    except READ_ERRORS as exc:
         print(f"factory: {exc}", file=sys.stderr)
         return
     print(f"{doc} is a valid build input; its checks run in factory approve")

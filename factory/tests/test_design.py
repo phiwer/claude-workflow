@@ -42,13 +42,15 @@ class DesignCase(TicketCase):
 
     def design(self, *args, cwd=None, env=None, interactive=True):
         """`factory design`; sets self.out (standard output) and self.err."""
-        os.chdir(cwd or self.root)
         out, err = io.TextIOWrapper(io.BytesIO(), write_through=True, newline="\n"), io.StringIO()
         with mock.patch.dict(os.environ, env or {}), \
                 mock.patch("factory.design.interactive", return_value=interactive), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["design", *args])
-        os.chdir(self.root)
+            os.chdir(cwd or self.root)
+            try:
+                code = cli.main(["design", *args])
+            finally:
+                os.chdir(self.root)
         self.out, self.err = out.buffer.getvalue().decode(), err.getvalue()
         return code
 
@@ -132,6 +134,14 @@ class ExitTest(DesignCase):
     def test_exit_killed_by_sigterm(self):
         self.assertEqual(self.design("DEMO-1", env={"FAKE_SESSION_SIGNAL": str(signal.SIGTERM)}), 143)
 
+    def test_exit_with_the_sessions_code_when_files_cannot_be_read(self):
+        self.spec_in_home()
+        for name in ("status.describe", "contract.find", "approval.load"):
+            for error in (OSError("unreadable"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "unreadable")):
+                with self.subTest(name, error=error), mock.patch(f"factory.design.{name}", side_effect=error):
+                    self.assertEqual(self.design("DEMO-1", env={"FAKE_SESSION_EXIT": "3"}), 3, self.err)
+                    self.assertIn(f"factory: {error}", self.err)
+
     def test_exit_without_a_spec(self):
         self.assertEqual(self.design("DEMO-1", env={"FAKE_SESSION_EXIT": "4"}), 4, self.err)
         with self.assertRaises(FactoryError) as caught:
@@ -178,6 +188,11 @@ class SigintTest(DesignCase):
         self.assertIsNotNone(self.session())
         self.assertIn(self.described(), self.out)
         self.assertIs(signal.getsignal(signal.SIGINT), before)
+
+    @unittest.skipUnless(POSIX, "signals")
+    def test_sigint_is_not_ignored_in_the_session(self):
+        self.assertEqual(self.design("DEMO-1"), 0, self.err)
+        self.assertIs(self.session()["sigint_ignored"], False)
 
 
 class ValidateTest(DesignCase):
