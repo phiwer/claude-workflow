@@ -21,12 +21,14 @@ version: 1
   its placeholders, `design.py` in the Code section, and the line on 3.4.0 and 0.6.0.
 
 ## After the build
-- review 2290861^..2290861: clean. The commit, at the user's choice, lets Ctrl-C reach a session that has
+- review 2290861^..38cd3b0: clean. 2290861, at the user's choice, lets Ctrl-C reach a session that has
   no handler of its own (a handler that does nothing, in place of the spec's `SIG_IGN`) and fixes the two
   nits of the build's clean review: read errors after the session, and the test helper's folder. Four nits
   are left, accepted by the user as unlikely or cosmetic: the last `print` in `validate` is outside the
   `try`; a corrupted `run.json` still gives a traceback; a decoding error does not name the file and can
   be printed twice; one docstring line in `fake_session.py` is too long.
+  38cd3b0 fixes the SIGTERM test, which failed in CI on Python 3.10; the second pass, over it only, found
+  nothing. CI passed on 38cd3b0 on Linux, macOS and Windows.
 
 ## Earlier specs
 - changes WF-23: outside the home, `/wf-design` sends the user to `factory design <ID>`, not to `cd` and a
@@ -40,6 +42,9 @@ version: 1
   accepting it, could have caught it.
 - The build's review was clean but had two useful nits, fixed in the same commit.
 - The spec put "Drafts are commits" in Step 4 of `/wf-design`; it is in Step 3. The builder found it.
+- The first CI run failed on Python 3.10: `str(signal.SIGTERM)` is `Signals.SIGTERM` before 3.11. The
+  build and the first close ran the tests only on the local, newer Python. Running them on the oldest
+  supported version as well would have caught it before the push.
 - What to change: when an assumption about the operating system can be tested in a minute, test it during
   the design.
 - CLAUDE.md candidates: none. The signal lesson is too specific, and a test guards it.
@@ -55,11 +60,12 @@ version: 1
 - criteria: 17 new, 2 unchanged, 3 manual
 - commits after the build:
   - 2290861e5e WF-28 Let Ctrl-C reach the design session, and keep its exit code
+  - 38cd3b09d7 WF-28 Pass the signal's number to the stand-in session on Python 3.10
 - rebased: no
-- verified again: on 2290861e5e, 10 checks pass, no mentions of removed names
+- verified again: on 38cd3b09d7, 10 checks pass, no mentions of removed names
 - project checks changed since approval: no
 - build cost: 1.78 USD over 1 runs
-- closed: 2026-12-23T16:58:49Z
+- closed: 2026-12-23T17:20:51Z
 
 | phase | rows | total tokens |
 |-------|-----:|-------------:|
