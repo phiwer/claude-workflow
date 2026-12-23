@@ -18,7 +18,8 @@ def version_of(branch, spec_id):
     return int(match.group(1)) if match and int(match.group(1)) >= 2 else None
 
 
-def _same(a, b):
+def same_path(a, b):
+    """Whether two paths name the same folder, after links and, on Windows, case."""
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
@@ -61,7 +62,7 @@ def find(root, spec_id):
     if mine:
         return mine[0]["path"]
     default = default_path(root, spec_id)
-    listed = next((entry["path"] for entry in entries if _same(entry["path"], default)), None)
+    listed = next((entry["path"] for entry in entries if same_path(entry["path"], default)), None)
     if listed:
         return listed
     if os.path.lexists(default):
