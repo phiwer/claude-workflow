@@ -4,6 +4,7 @@
   "specDir": "docs/specs",
   "reportDir": "docs/builds",
   "maxCostUsdPerRun": 25,
+  "design": {"command": ["claude", "/phiwer:wf-design {ticket} {description}"]},
   "roles": {"builder": "opus", "reviewer": "opus"},
   "workers": {
     "opus": {"adapter": "claude", "model": "claude-opus-5-5", "effort": "medium", "maxCostUsd": 5, "timeoutSec": 3600},

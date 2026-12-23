@@ -39,7 +39,7 @@ uv tool upgrade phiwer-factory
 /reload-plugins
 ```
 
-The skills of 3.3.0 need factory 0.5.0 or later. Coming from 3.2 or earlier, read
+The skills of 3.4.0 need factory 0.6.0 or later. Coming from 3.2 or earlier, read
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
 first.
 
@@ -138,6 +138,7 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 |---|---|---|
 | `/phiwer:wf-discover` | Opus | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
 | `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec early and keeps it current while you plan, argues the design with you toward six gates, dispatches **researchers**, tests the spec with a **goldfish** (fresh subagent given only its path), runs a **critic** for large tier (optional for medium), plus opt-in [lens critics](#critic-lenses) when the design has such risks. It checks the spec with `factory check --run-checks`, asks whether you agree, and prints the next two commands. It never runs them. After a [stopped build](#after-a-stopped-build) it helps you choose how to go on, and writes version 2 if the plan was wrong. |
+| `factory design` | none | In a terminal, anywhere in the repo. Runs `factory start`, then opens the `/wf-design` session in the ticket's worktree, with your description. When the session ends, it prints `factory status` and checks an unapproved draft without running its checks. |
 | `factory start` | none | In a terminal, or run by `/wf-design`. Gives the ticket its own branch and worktree, beside your checkout, and prints its folder. The design, the approval, the build and the close happen there. |
 | `factory approve` | none | In a terminal. Compares the spec with the repo, runs its checks, asks you, records your approval with the hash of the text, and commits it with the spec. From then on nobody edits the spec. |
 | `factory build` | Opus by default, see [Factory](#factory) | In a terminal, in the ticket's worktree. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. If it stops before that, `factory status` shows how to go on. |
@@ -148,13 +149,9 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 ```
 
 ```bash
-# in a terminal
-cd "$(factory start TRA-1)"    # the branch tra-1, in ../<repo>.worktrees/tra-1
-claude
-```
-
-```
-/phiwer:wf-design TRA-1 [description + attach images]    # drafts are commits on tra-1
+# in a terminal, anywhere in the repo
+factory design TRA-1 [description]    # the branch tra-1, in ../<repo>.worktrees/tra-1; opens
+                                      # /phiwer:wf-design there; drafts are commits on tra-1
 ```
 
 ```bash
@@ -169,7 +166,8 @@ factory build TRA-1
 ```
 
 `/wf-design` runs `factory start` itself when you start it in your own checkout, and then sends you to
-the worktree. Then merge the branch. A rebase between the build and the close is fine; a squash is not, because
+`factory design TRA-1`, which goes on in the worktree with the description you gave it (attach any
+images again there). Then merge the branch. A rebase between the build and the close is fine; a squash is not, because
 `factory close` finds the build by its commits.
 
 If the build stops before it is done, run `/phiwer:wf-design TRA-1` again, see
@@ -185,6 +183,7 @@ and no build: `/wf-design` makes the change itself.
 The factory is not part of the plugin, and it needs no Claude Code session:
 
 ```bash
+factory design TRA-1 [description]    # start the ticket, open the design session in its worktree
 factory start TRA-1                   # the ticket's branch and worktree; prints its folder
 factory check TRA-1                   # validate a spec and show the plan
 factory approve TRA-1                 # compare it with the repo, ask you, commit the approval
@@ -605,8 +604,8 @@ never pays for diffs and test output. A build has cost limits, per LLM call and 
 is the dominant cost driver** (far more than generation):
 
 - **Start `/wf-close` in a fresh session**, not in the one that made the design; it has all it needs in
-  the spec, the build report and git. A long design can also go on in a fresh session: `/wf-design`
-  resumes from the spec.
+  the spec, the build report and git. A long design can also go on in a fresh session, started with
+  `factory design TRA-1`: `/wf-design` resumes from the spec.
 - **`/clear` between unrelated ad-hoc tasks**, so you're not re-reading the previous task's
   transcript.
 

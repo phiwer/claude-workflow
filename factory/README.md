@@ -19,6 +19,7 @@ Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM ha
 
 ```bash
 factory start DEMO-1                    # give the ticket its branch and worktree; prints its folder
+factory design DEMO-1 [description]     # start the ticket, and the design session in its worktree
 factory check DEMO-1                    # validate the spec, show the steps and workers
 factory approve DEMO-1                  # run its checks, show a summary, ask, record and commit the approval
 factory build DEMO-1                    # build it, in the ticket's worktree
@@ -26,7 +27,7 @@ factory status DEMO-1                   # show where it stands and how to go on;
 factory close DEMO-1                    # check and complete the close record of a built spec
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.5.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.6.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -44,6 +45,8 @@ and the `results.json` of an eval.
 It exits with 2 when it cannot tell: there is no such spec, or the spec or a build report cannot be read.
 `check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
 `start` exits with 0 and prints only the folder on standard output, or with 2 when it refuses.
+`design` exits with the session's exit code (128 + n when a signal n killed it), or with 2 when it refuses
+before the session: no terminal, an invalid ID or config, or a program that cannot be started.
 `close` exits with 0 when the close record is complete, 1 when a person has something to do, and 2 when
 it cannot close at all.
 
@@ -302,6 +305,21 @@ Built-in defaults, overlaid by `.factory/config.json`. `roles` maps a role to a 
   fits the schema, in `{output_file}` if the command names it, else on stdout. It edits files in
   the current folder. `other-cli` is a placeholder; no second vendor has been tried yet.
 
+`design` is the interactive session that `factory design` starts in the ticket's worktree, sharing the
+terminal. Its `command` is an argv, not a shell string. `{ticket}` becomes the ID in upper case and
+`{description}` the description's words joined by single spaces; an argument with `{description}` is
+stripped of white space around it. A project's `design` replaces the default whole:
+
+```json
+{
+  "version": 1,
+  "design": {"command": ["claude", "--model", "opus", "/phiwer:wf-design {ticket} {description}"]}
+}
+```
+
+After the session, `factory design` prints `factory status` of the ticket and, when the spec is not
+approved, validates it as `factory check` does, without running its checks.
+
 A builder has a shell and is **not sandboxed**. The guardrails judge what it leaves in the repo,
 not what it does elsewhere. Run builds in a container when that matters.
 
@@ -371,7 +389,8 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `report.py` writes the output, `evals.py` runs the evals. For the spec: `contract.py` reads it,
 `against_repo.py` compares it with the repo, `approval.py` writes and verifies the approval,
 `progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
-on, and `close.py` checks and completes the close record.
+on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
+session in the ticket's worktree.
 
 ```bash
 python3 -m unittest discover -s factory/tests    # no LLM calls

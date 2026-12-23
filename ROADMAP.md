@@ -387,3 +387,39 @@ per subagent type) before writing a new one.
 compacted session keeps its ID.
 
 **Suggested tier:** small.
+
+## WF-28 `factory design`: the design session starts in the ticket's home
+
+**Status:** done, built and closed 2026-12-23:
+[docs/specs/wf/wf-28-factory-design.v1.md](docs/specs/wf/wf-28-factory-design.v1.md), with its
+[close record](docs/specs/wf/wf-28-factory-design.v1.close.md). Factory 0.6.0 (`factory design`), plugin 3.4.0.
+
+**Goal:** one command, from anywhere in the repo, starts the design of a ticket in its home:
+`factory design <ID>` runs `factory start <ID>` and starts Claude Code there with `/phiwer:wf-design <ID>`.
+Nobody changes folder or starts a second session.
+
+**Why:** since WF-23, `/wf-design` started outside the ticket's home can only stop and send the developer to a
+new session there. Found on the first real use, WF-26 (2026-12-23): the developer ran `/wf-design`, and was
+asked to `cd`, start Claude Code again and run it again. This is the first piece of WF-22 step 2, without its
+vendor-neutral prompt and `factory review`. Until then, the same by hand:
+`cd "$(factory start <ID>)" && claude "/phiwer:wf-design <ID>"`.
+
+**Proposed:**
+- `factory design <ID> [<description>]`: run `factory start <ID>`, then the interactive command in the home,
+  with the terminal handed over. Exit code is the session's.
+- The command comes from `.factory/config.json`, default Claude Code with `/phiwer:wf-design <ID> <description>`,
+  in a shape that WF-22's interactive adapter can grow from.
+- `/wf-design` run outside the home prints `factory design <ID>` instead of the change of folder and the new
+  session.
+
+**To settle:**
+- Replace the factory's process (`exec`) or run the session as a child; Windows has no `exec`.
+- How the description is passed and quoted, and how a design is taken up again (a new session reading the
+  context file, or the agent's own resume).
+- Whether `/wf-design`, already in a Claude Code session, switches that session into the home instead
+  (Claude Code can enter an existing worktree), and what that does to the session's permissions and token
+  ledger.
+- What runs after the session ends: nothing yet, or `factory check` and the next command (WF-22 step 2 adds
+  the draft commit and push).
+
+**Depends on:** WF-23. Comes before WF-26. Suggested tier: medium.
