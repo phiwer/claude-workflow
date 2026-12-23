@@ -132,7 +132,7 @@ class ExitTest(DesignCase):
 
     @unittest.skipUnless(POSIX, "signals")
     def test_exit_killed_by_sigterm(self):
-        self.assertEqual(self.design("DEMO-1", env={"FAKE_SESSION_SIGNAL": str(signal.SIGTERM)}), 143)
+        self.assertEqual(self.design("DEMO-1", env={"FAKE_SESSION_SIGNAL": str(int(signal.SIGTERM))}), 143)
 
     def test_exit_with_the_sessions_code_when_files_cannot_be_read(self):
         self.spec_in_home()
