@@ -10,10 +10,10 @@ model: sonnet
 Set up the feature workflow for this project by detecting the tech stack, proposing
 appropriate project agents, and creating the necessary config files. The default flow is
 `/wf-design` → `factory approve` → `factory build` → `/wf-close` (design-first,
-Elephant-Goldfish). `factory` is a command-line tool, installed separately, that the user runs in a
-terminal. The plugin ships its own researcher, goldfish, critic and code-reviewer agents, so the
-project agents created here are domain specialists that `/wf-design` can call on for research and
-review.
+Elephant-Goldfish), each ticket on its own branch and in its own worktree from `factory start <ID>`.
+`factory` is a command-line tool, installed separately, that the user runs in a terminal. The plugin
+ships its own researcher, goldfish, critic and code-reviewer agents, so the project agents created
+here are domain specialists that `/wf-design` can call on for research and review.
 
 ## Instructions
 
@@ -54,12 +54,12 @@ only the keys named there, each with the user's consent.
 ### Step 0b: Check the Factory
 
 Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
-0.4.0 or later is needed.
+0.5.0 or later is needed.
 - **Command missing:** print the install lines, `uv tool install
   git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
   `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
   and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
-- **Version below 0.4.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
+- **Version below 0.5.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
 
@@ -111,7 +111,7 @@ is explicitly listed, not hidden behind a vague "Other".
 - AskUserQuestion cannot pre-select; instead put candidates that match detected signals first
   and mark them "(Recommended)"
 - **Ask this agent batch in its own AskUserQuestion call, and nothing else in it.** Never add
-  the spec directory, roadmap, template, worktree, guardrails or sharing questions to it: those
+  the spec directory, roadmap, template, guardrails or sharing questions to it: those
   are asked later (Step 4), one AskUserQuestion call each, only after this one returns. Merged
   calls leave the user with "you haven't answered all questions" for a question they never saw.
 - Answers must not be required: a multi-select left empty means "none of these". If a
@@ -315,16 +315,6 @@ Use AskUserQuestion:
 On yes, set `lensFile` to that path. If the file does not exist, ask what the lenses should check,
 draft the file in the form above, and write it once the user agrees. On no, omit the key.
 
-Then ask about git worktrees:
-
-Use AskUserQuestion:
-- header: "Git worktrees?"
-- question: "Isolate each feature in its own git worktree for parallel development? Uses Claude Code's native worktree mechanism (EnterWorktree) — creates each feature's worktree at .claude/worktrees/{feature-id}/ and blocks accidental edits to the main checkout while working in one. Location and base-branch behavior are configured at the Claude Code level (worktree.baseRef in settings.json, or a WorktreeCreate hook for a custom location), not by this plugin."
-- option1: label="Yes — enable worktrees", description="Each feature gets an isolated native worktree from /wf-design onward"
-- option2: label="No — skip", description="Work on one feature at a time in the main checkout"
-
-Set `worktreesEnabled` to `true` or `false` accordingly.
-
 Then ask about guardrails (in `upgradeOnly` mode, Step 4U decides whether to ask). Guardrails are
 deterministic checks that `factory build` runs on every chunk before it commits; the rules are in
 `{SKILL_DIR}/../../references/guardrails.md` (read it first if the user says yes).
@@ -416,7 +406,6 @@ Write `.claude/workflow/project-config.json`:
   "lensFile": "{path, only if the user chose one; otherwise omit the key}",
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
   "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
-  "worktreesEnabled": {true or false},
   "jira": {the block from Step 4J, in the schema of references/jira.md; omit the key if the user said no}
 }
 ```
@@ -438,9 +427,9 @@ already present:
 - `.claude/workflow/`, `.claude/agents/`, `.claude/context/`
 - `{discoveryDir}/` (`discoveryDir` from the config, default `docs/discovery/`), where
   `/wf-discover` writes its docs and diagrams
-- the lens file's path, if `lensFile` is set and the file is not tracked. With `worktreesEnabled`,
-  suggest committing it instead: a worktree does not have an untracked file, and `/wf-design` then
-  goes on with the bundled lenses only.
+- the lens file's path, if `lensFile` is set and the file is not tracked. Suggest committing it
+  instead: each ticket is designed in its own worktree (`factory start`), which does not have an
+  untracked file, and `/wf-design` then goes on with the bundled lenses only.
 
 Never exclude `{specDir}/`: the factory refuses to build a spec that git ignores. If an earlier version
 of this skill added that line to the exclude file, say so and remove it if the user agrees. Someone who
@@ -454,7 +443,8 @@ repo; only teammates are unaffected.
 ### Step 4U: Upgrade the Config (upgradeOnly only)
 
 Each item is a question of its own (AskUserQuestion), and on no, nothing changes. Skip items that do
-not apply. Items 1 and 2 need `project-config.json`; if it is missing, say so and go on with item 3.
+not apply. Items 1, 2 and 5 need `project-config.json`; if it is missing, say so and go on with items
+3 and 4.
 
 1. **`designTemplate` is set.** It was retired in 3.0.0: `/wf-design` takes the form of a spec from
    `factory template`, and the questions of the design templates are critic lenses now.
@@ -480,6 +470,10 @@ not apply. Items 1 and 2 need `project-config.json`; if it is missing, say so an
 4. **The exclude file** (`git rev-parse --git-path info/exclude`) has a line for `{specDir}/`, from an
    earlier local-only setup: offer to remove that line, since the factory refuses to build a spec that
    git ignores.
+5. **The worktree switch is set**: a key whose name starts with `worktrees`, from before 3.3.0. It is
+   retired: `factory start <ID>` now gives every ticket its own branch and worktree, beside the main
+   checkout, and the skills no longer use Claude Code's worktrees (`.claude/worktrees/`). Offer to
+   remove the key, and say why.
 
 ### Step 4b: Move old specs to the per-prefix layout
 
@@ -491,9 +485,8 @@ lowercased (`TRA-1544` → `tra`). Runs in every mode, including the agent upgra
    exist, or is the same folder as `{specDir}`, skip this step.
 2. Specs are the `{legacyDocDir}/*.md` files whose frontmatter has a `ticket:`. Leave every
    other file (templates, notes) where it is, and list them for the user.
-3. Leave specs of tickets still in flight: those with a context file in (`{GIT_MAIN_ROOT}` =
-   `git worktree list 2>/dev/null | head -1 | awk '{print $1}'`)
-   `{GIT_MAIN_ROOT}/.claude/workflow/` or `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/`.
+3. Leave specs of tickets still in flight: those with a context file in `{ROOT}/.claude/workflow/`
+   (`ROOT` = `git rev-parse --show-toplevel`).
    `/wf-design` finds them where they are and reads them as input for a spec in the new format.
 4. If any specs remain to move, use AskUserQuestion:
    - header: "Move specs"
@@ -633,10 +626,10 @@ Otherwise display:
 ### Available commands
 - /wf-discover          Explore and communicate an idea with diagrams, ending in tasks (optional, before /wf-design)
 - /wf-design            Plan a ticket (default) — spec, goldfish test, critic, your approval
-- factory approve <ID>  In a terminal: check the spec against the repo and record your approval
-- factory build <ID> --branch <branch>
-                        In a terminal: build the approved spec chunk by chunk
-- /wf-close             On the build's branch, before the merge: close record, retrospective, rule updates
+- factory start <ID>    In a terminal: give the ticket its own branch and worktree; /wf-design runs it for you
+- factory approve <ID>  In a terminal: check the spec against the repo, record your approval and commit it
+- factory build <ID>    In a terminal: build the approved spec chunk by chunk, in the ticket's worktree
+- /wf-close             In the ticket's worktree, before the merge: close record, retrospective, rule updates
 - /wf-clear-context     Clear workflow context to start fresh
 ```
 

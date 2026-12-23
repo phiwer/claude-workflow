@@ -289,6 +289,10 @@ Tier: large, as the split above.
 
 Step 1 of WF-22. Designed in [docs/specs/wf/wf-23-ticket-branch.v1.md](docs/specs/wf/wf-23-ticket-branch.v1.md).
 
+**Status:** done, built and closed 2026-12-23, in version 2:
+[docs/specs/wf/wf-23-ticket-branch.v2.md](docs/specs/wf/wf-23-ticket-branch.v2.md), with its
+[close record](docs/specs/wf/wf-23-ticket-branch.v2.close.md). Factory 0.5.0 (`factory start`), plugin 3.3.0.
+
 ## WF-24 Testing a ticket's work locally
 
 **Goal:** a developer can run, debug and try out a ticket's work in the IDE and local setup they already use,

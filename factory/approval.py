@@ -4,7 +4,8 @@ import os
 import sys
 
 from . import against_repo, contract, progress
-from .common import FactoryError, git, head, read_json, utc_now, validate, write_json
+from .common import (FactoryError, changed_files, commit_paths, git, head, read_json, utc_now, validate,
+                     write_json)
 
 SCHEMA = "approval.schema.json"
 
@@ -132,12 +133,27 @@ def _yes(question):
     return sys.stdin.readline().strip().lower() in ("y", "yes")
 
 
+def _commit(root, config, spec):
+    """Commits the ticket's uncommitted design output, the approval among it, if there is any."""
+    paths = [path for path in sorted(changed_files(root))
+             if progress.is_design_output(path, spec["id"], config)]
+    if not paths:
+        return
+    sha = commit_paths(root, paths, f"{spec['id']} Approve version {spec['version']}: {spec['title']}\n")
+    print(f"Committed {len(paths)} file{'' if len(paths) == 1 else 's'} as {sha[:10]} in {root}")
+
+
 def approve(root, config, target, yes=False):
     """Returns the exit code: 0 approved, 1 a person said no. Problems raise FactoryError."""
+    if git(root, "var", "GIT_COMMITTER_IDENT", check=False).returncode != 0:
+        raise FactoryError("approve commits the approval, but git cannot commit here: user.name and "
+                           "user.email are missing. Set them with: git config --global user.name "
+                           '"<your name>" and git config --global user.email "<your email>"')
     doc = find(root, config, target)
     # Before reading the spec: an edit of an approved text may well have broken it.
     if _compare(root, doc, contract.spec_hash(_read_bytes(root, doc))):
         print(f"{doc} is already approved and unchanged")
+        _commit(root, config, load(root, doc))
         return 0
     spec = load(root, doc)
     if progress.read(root, spec, config):
@@ -177,4 +193,5 @@ def approve(root, config, target, yes=False):
     validate(approval, SCHEMA, path)
     write_json(os.path.join(root, path), approval)
     print(f"Approved: {path}")
+    _commit(root, config, spec)
     return 0

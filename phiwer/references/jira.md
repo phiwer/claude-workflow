@@ -37,9 +37,9 @@ during a build nothing is posted, and `/wf-close` reports on the build afterward
 
 ## Ticket state
 
-Per-ticket Jira bookkeeping lives in the context file
-`{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` as one nested object. The spec stays
-the source of truth for the design; this is only bookkeeping.
+Per-ticket Jira bookkeeping lives in the context file `{ROOT}/.claude/workflow/{TICKET}-context.json`
+(`ROOT` is the session's repo root, the ticket's home) as one nested object. The spec stays the source
+of truth for the design; this is only bookkeeping.
 
 ```json
 "jira": { "commented": ["started","design-chosen","approved"], "skipped": ["<text of an update the user skipped>"],

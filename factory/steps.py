@@ -7,8 +7,8 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, contract, progress, status
-from .common import (FactoryError, changed_files, commit_paths, default_branch, git, guardrails, head,
+from . import against_repo, approval, close, contract, progress, status
+from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
 from .workers import WorkerError, build_prompt, call
@@ -152,10 +152,6 @@ def _uses(run, step, chunk, attempt, base, feedback, folder):
 def _preflight(run, chunk, attempt, base, folder):
     """Settles that the build starts from an approved, unchanged spec and a repo that fits it."""
     root, spec, config = run.root, run.spec, run.config
-    current = git(root, "branch", "--show-current").stdout.strip()
-    if current == default_branch(root) and not run.allow_default_branch:
-        return Outcome("error", f"on {current}: add --branch <name> to build on a branch, or "
-                                f"--allow-default-branch")
     run.approval = approval.verify(root, spec)
     run.finished = progress.read(root, spec, config)
     problem = _settle_tree(run)
@@ -179,22 +175,31 @@ def _preflight(run, chunk, attempt, base, folder):
                                 "baseline": results})
 
 
+def _resumes(run):
+    """Whether the uncommitted work is the open chunk's, from an earlier build of this version or a
+    person's fix of it: then the build checks it first. Sets run.resume."""
+    root, spec, config = run.root, run.spec, run.config
+    reports = close.reports(root, spec["id"], config["reportDir"]) + status._kept_reports(root, spec["id"])
+    chunk = status.open_chunk(spec, run.finished)
+    run.resume = False
+    if chunk and status._started(root, spec, run.finished, reports):
+        work, _ = status.split_changes(root, spec, config, chunk)
+        listed = [f["path"] for f in chunk["files"]]
+        run.resume = bool(work) and all(any(guardrails.glob_match(pattern, path) for pattern in listed)
+                                        for path in work)
+    return run.resume
+
+
 def _settle_tree(run):
     """Commits the design output when it is all there is. Returns an Outcome when the build cannot
     start from this tree."""
     root, spec, dirty = run.root, run.spec, sorted(changed_files(run.root))
-    if run.resume:
-        if not dirty:
-            return Outcome("error", "--resume checks uncommitted work, but the tree is clean: "
-                                    "run without --resume")
-        if len(run.finished) == len(spec["chunks"]):
-            return Outcome("error", "--resume checks work on the next chunk, but every chunk is "
-                                    "finished: commit the changes and run without --resume")
-    elif dirty:
+    if dirty and not _resumes(run):
         if run.finished or not all(progress.is_design_output(p, spec["id"], run.config) for p in dirty):
-            return Outcome("error", "uncommitted changes:\n" + "\n".join(f"  - {p}" for p in dirty) +
-                           "\nCommit or remove them, or add --resume if they are work on the next "
-                           "chunk", {"dirtyFiles": dirty})
+            return Outcome("error", "uncommitted changes that are not work on the open chunk:\n" +
+                           "\n".join(f"  - {p}" for p in dirty) +
+                           f"\nCommit or remove them. The ways on: factory status {spec['id']}",
+                           {"dirtyFiles": dirty})
         commit_paths(root, dirty, f"{spec['id']} Add design doc")
         dirty = []
     for path in (spec["doc"], contract.approval_path(spec["doc"])):
@@ -205,8 +210,8 @@ def _settle_tree(run):
         chunk = status.open_chunk(spec, run.finished)
         _, design = status.split_changes(root, spec, run.config, chunk)
         if design:     # it would fail the chunk's scope check, whatever a builder does
-            return Outcome("error", f"--resume checks work on chunk {chunk['number']}, which does not list these "
-                                    "files. Commit or restore them first:\n" +
+            return Outcome("error", f"the uncommitted work on chunk {chunk['number']} is checked first, but "
+                                    "that chunk does not list these files. Commit or restore them first:\n" +
                            "\n".join(f"  - {p}" for p in design), {"dirtyFiles": design})
     return None
 

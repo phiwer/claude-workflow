@@ -7,14 +7,17 @@ import re
 import shlex
 import textwrap
 
-from . import approval, close, contract, progress
-from .common import FactoryError, changed_files, default_branch, git, guardrails, read_json, read_text
+from . import approval, close, contract, progress, ticket
+from .common import FactoryError, changed_files, git, guardrails, read_json, read_text
 
 RUNS = ".factory/runs"
+_FIND = object()     # ways_on: find the home itself
 
 
-def describe(root, config, target):
-    """The text of `factory status`. Raises FactoryError when there is no usable spec to tell about."""
+def describe(root, config, target, here=None):
+    """The text of `factory status`, for the ticket's home or, without one, the checkout `root`; `here`
+    is the checkout the command was started in. Raises FactoryError when there is no usable spec to
+    tell about."""
     if target.endswith(".md") or not contract.SPEC_ID.fullmatch(target.upper()):
         name = contract.FILE_NAME.fullmatch(posixpath.basename(contract.find(root, config["specDir"], target)))
         spec_id = name.group(1).upper() if name else ""
@@ -45,12 +48,14 @@ def describe(root, config, target):
     # Before the first build, a file that a chunk lists is not work on that chunk.
     chunk = open_chunk(spec, finished) if started and finished is not None else None
     work, design = split_changes(root, spec, config, chunk)
-    lines = _header(root, spec, state, branch, reports + kept, finished, work, design)
+    home = _home(root, spec)        # once, so that the header and the commands agree
+    lines = _header(root, spec, state, branch, reports + kept, finished, work, design, home)
     return "\n".join(lines) + "\n\n" + _next(root, spec, config, branch, finished, misfit, refusal, started,
-                                             work, design, reports, kept)
+                                             work, design, reports, kept, here, home)
 
 
-def _next(root, spec, config, branch, finished, misfit, refusal, started, work, design, reports, kept):
+def _next(root, spec, config, branch, finished, misfit, refusal, started, work, design, reports, kept, here,
+          home):
     """What comes after the header: the first case that applies."""
     spec_id = spec["id"]
     unwritten = _unwritten_version(root, spec, branch)
@@ -72,28 +77,33 @@ def _next(root, spec, config, branch, finished, misfit, refusal, started, work, 
     if _passed(kept, spec, config):
         return _obstacles(design) + first + \
             ("A build of this text passed, but its report could not be committed. This goes straight to the "
-             f"checks and writes a new one:\n  {_build(root, spec)}")
+             f"checks and writes a new one:\n  {_build(spec, home)}")
     if not started:
-        return f"{first}Approved and not built yet. Next:\n  {_first_build(root, spec, branch)}"
-    return ways_on(root, spec, config, finished)
+        return f"{first}Approved and not built yet. Next:\n  {_build(spec, home)}"
+    return ways_on(root, spec, config, finished, here, home)
 
 
 # --- the ways on ---------------------------------------------------------------------------
 
-def ways_on(root, spec, config, finished):
+def ways_on(root, spec, config, finished, here=None, home=_FIND):
     """What a person can do after a stopped build. It goes by the state of the tree, not by the result
-    of the build. `finished` is what progress.read returns."""
+    of the build. `finished` is what progress.read returns; `here` is the checkout the command was
+    started in, when that may be another than `root`; `home` is the ticket's home if the caller has
+    found it already (None: it has none)."""
+    if home is _FIND:
+        home = _home(root, spec)
     chunk = open_chunk(spec, finished)
     work, design = split_changes(root, spec, config, chunk)
-    build, resume = _build(root, spec), _build(root, spec, "--resume")
+    build = _build(spec, home)
     put_away = " && ".join([shlex.join(command) for command in
                             progress._reset(root) + [progress._stash(spec["id"], spec["version"], work)]] + [build])
-    lines = ["Ways on. Add the options that you gave the build, such as --worker.", ""]
+    lines = [f"In {home}:"] if home and here and not ticket.same_path(here, home) else []
+    lines += ["Ways on. Add the options that you gave the build, such as --worker.", ""]
 
     again = "1. Neither the code nor the plan is wrong (a cost limit, a crashed worker, a flaky check): "
     if chunk and work:
-        lines += _item(f"{again}run it again.") + [
-            f"     {resume}", f"   Or put the unfinished work away and start chunk {chunk['number']} over:",
+        lines += _item(f"{again}run it again. The work is checked first.") + [
+            f"     {build}", f"   Or put the unfinished work away and start chunk {chunk['number']} over:",
             f"     {put_away}"]
     elif work:
         lines += _item(f"{again}put the uncommitted files away and run it again. It goes straight to the "
@@ -107,7 +117,7 @@ def ways_on(root, spec, config, finished):
         what = f"fix it, only in the files that chunk {number} lists. The work" if work else \
             f"make the change of chunk {number} by hand, only in the files that it lists. It"
         lines += _item(f"2. The code is wrong: {what} is checked first; if it fails, a builder goes on with it.")
-        lines += [f"     {f['op']} {f['path']}" for f in chunk["files"]] + [f"     {resume}"]
+        lines += [f"     {f['op']} {f['path']}" for f in chunk["files"]] + [f"     {build}"]
     else:
         what = "the uncommitted files as the fix" if work else "a fix"
         lines += _item(f"2. The code is wrong: commit {what}, then build. It goes straight to the checks.") + [
@@ -147,20 +157,10 @@ def _listed(lines):
     return "".join(f"\n  {line}" for line in lines)
 
 
-def _build(root, spec, *options):
-    if _on_default_branch(root, _branch(root)):
-        options += ("--allow-default-branch",)
-    return shlex.join(["factory", "build", spec["id"], *options])
-
-
-def _first_build(root, spec, branch):
-    command = ["factory", "build", spec["id"]]
-    if _on_default_branch(root, branch):
-        name = spec["id"].lower()
-        own = f"{name}-v{spec['version']}"
-        exists = git(root, "rev-parse", "-q", "--verify", f"refs/heads/{own}", check=False).returncode == 0
-        command += ["--branch", own if spec["version"] > 1 and exists else name]
-    return shlex.join(command)
+def _build(spec, home):
+    """The build command; without a home, the command that makes one comes first."""
+    command = shlex.join(["factory", "build", spec["id"]])
+    return command if home else f"{shlex.join(['factory', 'start', spec['id']])} && {command}"
 
 
 # --- what the repo says --------------------------------------------------------------------
@@ -170,8 +170,9 @@ def _branch(root):
     return git(root, "branch", "--show-current").stdout.strip()
 
 
-def _on_default_branch(root, branch):
-    return branch == default_branch(root)     # as preflight compares them
+def _home(root, spec):
+    """The ticket's home, or None."""
+    return ticket.find(root, spec["id"])
 
 
 def _state(paths, config, spec_id):
@@ -274,9 +275,11 @@ def _why(root, report):
     return match.group(1).splitlines() if match else []
 
 
-def _header(root, spec, state, branch, reports, finished, work, design):
+def _header(root, spec, state, branch, reports, finished, work, design, home):
     lines = [f"{spec['id']} version {spec['version']}: {spec['title']}", f"{spec['doc']}, {state}",
              f"Branch: {branch or 'none'}"]
+    if home:
+        lines.append(f"Home: {home}")
     own = [report for report in reports if report["number"] == spec["version"]]
     if own:
         last = max(own, key=lambda report: report["run"])

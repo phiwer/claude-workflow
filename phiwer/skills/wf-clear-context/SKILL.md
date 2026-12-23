@@ -16,29 +16,27 @@ $ARGUMENTS
 
 ## Instructions
 
-### Step 0: Find Main Worktree Root
+### Step 0: Find the Repo Root
 
 ```
-Run: git worktree list 2>/dev/null | head -1 | awk '{print $1}'
-Use the result as GIT_MAIN_ROOT. Context files live in two places:
-  {GIT_MAIN_ROOT}/.claude/workflow/*-context.json
-  {GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/*-context.json
+Run: git rev-parse --show-toplevel
+Use the result as ROOT. Context files live in one place:
+  {ROOT}/.claude/workflow/*-context.json
 Falls back to .claude/workflow/ if git command fails.
 ```
 
-A ticket planned from inside a worktree has its context file only in the second location,
-because worktree isolation blocks writes to the main checkout. Always check both, and clear
-both copies for a ticket that has them.
+Each ticket's context file is in the ticket's own checkout (its home), so this clears only the
+tickets of the checkout the session runs in. To clear another ticket's file, run this skill in a
+session in that ticket's checkout.
 
 ### Step 1: Determine Which Context File to Clear
 
 **If a feature ID was provided in arguments** (e.g., `SF-14`):
-- Target files: `{GIT_MAIN_ROOT}/.claude/workflow/{FEATURE-ID}-context.json` and
-  `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/{FEATURE-ID}-context.json`
-- Delete every copy that exists, report if none found
+- Target file: `{ROOT}/.claude/workflow/{FEATURE-ID}-context.json`
+- Delete it if it exists, report if not found
 
 **If no feature ID was provided**:
-1. Glob both paths listed in Step 0
+1. Glob the path listed in Step 0
 2. **If no files found**: report that no context files exist
 3. **If exactly one file found**: delete it and report
 4. **If multiple files found**: use AskUserQuestion:

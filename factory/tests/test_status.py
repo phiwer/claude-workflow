@@ -13,7 +13,7 @@ sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 from factory import status  # noqa: E402
 from factory.common import FactoryError, commit_paths, git  # noqa: E402
 from test_approval import APPROVAL, DOC, DOC2, LEDGER  # noqa: E402
-from test_build import RESUME, REVIEW, STOP, BuildCase, chunk_1, chunk_2  # noqa: E402
+from test_build import REVIEW, STOP, BuildCase, chunk_1, chunk_2  # noqa: E402
 
 BUILD = "\n     factory build DEMO-2\n"
 CLOSE_RECORD = DOC.replace(".md", ".close.md")
@@ -37,6 +37,9 @@ class StatusCase(BuildCase):
     def lacks(self, text, *parts):
         for part in parts:
             self.assertNotIn(part, text)
+
+    def without_options(self, text):
+        self.assertNotRegex(text, r"factory build DEMO-2 ")
 
     def stop(self, *calls, code=1, args=("DEMO-2",)):
         """A build that stops. Returns the ways on that it printed, which status has to repeat."""
@@ -69,18 +72,20 @@ class WaysOnTest(StatusCase):
         text = self.output
         report = git(self.root, "ls-files", "docs/builds").stdout.strip()
         self.contains(text, "DEMO-2 version 1: Rename shorten and add slugs\n", f"{DOC}, approved by Ada at ",
-                      "\nBranch: work\n", f"\nLast build: parked, {report}\n  > implement chunk 2 attempt 1/3: "
+                      "\nBranch: demo-2\n", f"\nLast build: parked, {report}\n  > implement chunk 2 attempt 1/3: "
                       "the plan is wrong\n", "\nChunks: 1 of 2 finished\n",
                       "\nUnfinished work: CHANGELOG.md, tests/test_slugify.py, textkit.py\n")
         self.lacks(text, "Stashes:", "Uncommitted design output:", "First commit")
-        self.contains(ways, "\n1. ", "\n     factory build DEMO-2 --resume\n",
+        self.contains(ways, "\n1. ", BUILD,
                       "\n     git stash push -u -m 'DEMO-2 v1, unfinished' -- CHANGELOG.md tests/test_slugify.py "
                       "textkit.py && factory build DEMO-2\n",
                       "\n2. ", "\n     change textkit.py\n     create tests/test_slugify.py\n     change CHANGELOG.md\n"
-                      "     factory build DEMO-2 --resume\n",
+                      "     factory build DEMO-2\n",
                       "\n3. ", "a file that chunk 2 does not list", "\ngit switch -c demo-2-v2 ",
                       "Then write version 2 there.")
-        self.lacks(ways, "report.py", "--allow-default-branch")
+        self.lacks(ways, "report.py")
+        self.lacks(text, "\nIn ")
+        self.without_options(text)
 
     def test_the_stash_command_leads_to_a_build(self):
         ways = self.stop(chunk_1(), chunk_2(**STOP))
@@ -94,8 +99,9 @@ class WaysOnTest(StatusCase):
         nothing = {"answer": {**chunk_1()["answer"], **STOP}}
         ways = self.stop(nothing)
         self.contains(ways, f"run it again.{BUILD}2. ", "make the change of chunk 1 by hand",
-                      "\n     delete legacy.py\n", "--resume", "write version 2")
-        self.lacks(ways.split("\n2. ")[0], "--resume")
+                      "\n     delete legacy.py\n", "create tests/test_shortened.py\n     factory build DEMO-2\n",
+                      "write version 2")
+        self.without_options(ways)
         self.lacks(self.output, "git stash", "Unfinished work", "uncommitted")
         self.contains(self.output, "Chunks: 0 of 2 finished")
 
@@ -104,23 +110,27 @@ class WaysOnTest(StatusCase):
             ways = self.stop(chunk_1(), chunk_2())
         self.contains(self.output, "Last build: failed", "Chunks: 2 of 2 finished")
         self.contains(ways, "commit a fix", BUILD, "3. The plan is wrong: ")
-        self.lacks(ways, "--resume", "for example because")
+        self.lacks(ways, "for example because")
+        self.without_options(ways)
         self.write("late.py", "")
         text = self.status()
         self.contains(text, "commit the uncommitted files as the fix",
                       "-- late.py && factory build DEMO-2\n")
-        self.lacks(text, "--resume")
+        self.without_options(text)
 
     def test_after_a_worker_error(self):
         ways = self.stop(chunk_1(), dict(chunk_2(), exit=1), code=2)
         self.contains(self.output, "Last build: error")
-        self.contains(ways, "factory build DEMO-2 --resume")
+        self.contains(ways, BUILD)
+        self.without_options(ways)
 
-    def test_on_the_default_branch(self):
-        git(self.root, "switch", "-q", "main")
-        ways = self.stop(chunk_1(**STOP), args=("DEMO-2", "--allow-default-branch"))
-        self.contains(ways, "factory build DEMO-2 --resume --allow-default-branch\n",
-                      "&& factory build DEMO-2 --allow-default-branch\n")
+    def test_without_a_home(self):
+        self.stop(chunk_1(**STOP))
+        git(self.root, "switch", "-q", "-c", "other")      # no checkout has the ticket's branch now
+        text = self.status()
+        self.lacks(text, "Home:", "\nIn ")
+        self.contains(text, "\n     factory start DEMO-2 && factory build DEMO-2\n",
+                      "textkit.py && factory start DEMO-2 && factory build DEMO-2\n")
 
     def test_commits_that_do_not_fit_after_the_build(self):
         """The builder undid a chunk; the build's own exit code stays."""
@@ -134,7 +144,7 @@ class WaysOnTest(StatusCase):
         with mock.patch("factory.engine.report.write"):
             self.assertEqual(self.build(chunk_1(**STOP)), 1)
         text = self.status()
-        self.contains(text, "Ways on.", "--resume")
+        self.contains(text, "Ways on.", BUILD)
         self.lacks(text, "Last build")
 
 
@@ -142,15 +152,17 @@ class ResumeTest(StatusCase):
     def test_uncommitted_design_output(self):
         self.stop(chunk_1(), chunk_2(**STOP))
         self.write(LEDGER, "rows\n")
-        self.refused(f"  - {LEDGER}", "Commit or restore them first", args=RESUME)
+        self.refused(f"  - {LEDGER}", "Commit or restore them first")
         self.lacks(self.output, "  - textkit.py", "Ways on")
         self.contains(self.status(), f"\nUncommitted design output: {LEDGER}\n",
                       f"\n\nFirst commit or restore:\n  {LEDGER}\n\nWays on.")
 
     def test_the_spec_itself_comes_first(self):
+        self.stop(chunk_1(**STOP))
+        git(self.root, "rm", "-q", "--cached", APPROVAL)
+        git(self.root, "commit", "-q", "-m", "the approval is not committed")
         self.write(LEDGER, "rows\n")
-        self.write("textkit.py", "half\n")
-        self.refused(f"{APPROVAL} is not the same as in HEAD", args=RESUME)
+        self.refused(f"{APPROVAL} is not the same as in HEAD")
 
     def test_an_asset_that_the_chunk_lists(self):
         asset = "docs/specs/demo/demo-2-assets/sample.txt"
@@ -163,7 +175,7 @@ class ResumeTest(StatusCase):
         self.stop(chunk_1(), half)
         self.contains(self.output, f"\nUnfinished work: CHANGELOG.md, {asset}, ")
         self.lacks(self.output, "First commit", "Uncommitted design output")
-        self.assertEqual(self.build(REVIEW, args=RESUME), 0, self.output)
+        self.assertEqual(self.build(REVIEW), 0, self.output)
 
 class OtherCasesTest(StatusCase):
     def test_from_the_approval_to_the_close(self):
@@ -193,18 +205,15 @@ class OtherCasesTest(StatusCase):
         self.write("textkit.py", "mine\n")
         self.contains(self.status(), "commit these files or put them away:\n  textkit.py\n",
                       "\n  factory build DEMO-2\n")
-        self.lacks(self.output, "--resume", "git stash")
+        self.lacks(self.output, "git stash")
+        self.without_options(self.output)
 
     def test_not_started_on_the_default_branch(self):
         self.commit("design")
         git(self.root, "branch", "-f", "main")
         git(self.root, "switch", "-q", "main")
-        self.contains(self.status(), "\n  factory build DEMO-2 --branch demo-2\n")
-        self.version_2()
-        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
-        self.contains(self.status(), "\n  factory build DEMO-2 --branch demo-2\n")
-        git(self.root, "branch", "demo-2-v2")
-        self.contains(self.status(), "\n  factory build DEMO-2 --branch demo-2-v2\n")
+        self.contains(self.status(), "\n  factory start DEMO-2 && factory build DEMO-2\n")
+        self.lacks(self.output, "Home:")
 
     def test_a_passed_build_and_a_later_one_that_failed(self):
         self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 0, self.output)
@@ -267,7 +276,7 @@ class OtherBranchTest(StatusCase):
         git(self.root, "update-ref", "refs/remotes/origin/demo-2-v2", "HEAD")
         git(self.root, "update-ref", "refs/remotes/origin/main", "HEAD")
         git(self.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-        git(self.root, "switch", "-q", "work")
+        git(self.root, "switch", "-q", "demo-2")
         self.contains(self.status(), "Version 2 of DEMO-2")
         self.elsewhere("demo-2-v2", "origin/demo-2-v2", "origin/main")
         # Without a spec of this ID in the tree.
@@ -283,7 +292,7 @@ class OtherBranchTest(StatusCase):
         git(self.root, "stash", "push", "-q", "-u")
         git(self.root, "switch", "-q", "early")
         self.contains(self.status(), "A newer build of DEMO-2 version 1")
-        self.elsewhere("work")
+        self.elsewhere("demo-2")
 
     def test_a_branch_that_is_behind_its_remote_one(self):
         self.commit("design")

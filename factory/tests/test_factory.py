@@ -172,8 +172,9 @@ class RepoCase(unittest.TestCase):
         self.write(".factory/guardrails.json", json.dumps(GUARDRAILS))
         self.commit("start")
         git(self.root, "config", "user.name", "t")      # approve records it
-        self.approved(SPEC)
-        self.commit("spec")
+        git(self.root, "switch", "-q", "-c", "demo-1")
+        self.approved(SPEC)     # and commits it
+        self.base = git(self.root, "rev-parse", "HEAD").stdout.strip()
 
     def write(self, path, text):
         full = os.path.join(self.root, path)
@@ -197,7 +198,8 @@ class RepoCase(unittest.TestCase):
         git(self.root, "commit", "-q", "-m", message)
 
     def subjects(self):
-        return git(self.root, "log", "--format=%s", "--reverse", "main..HEAD").stdout.splitlines()
+        """What came after the approval."""
+        return git(self.root, "log", "--format=%s", "--reverse", f"{self.base}..HEAD").stdout.splitlines()
 
     def status(self):
         return git(self.root, "status", "--porcelain").stdout
@@ -223,8 +225,8 @@ class RepoCase(unittest.TestCase):
             self.assertIn("\nrun: " + name[len("docs/builds/demo-1-v1-"):-len(".md")] + "\n", text)
         return texts
 
-    def build(self, *calls, args=("--branch", "work")):
-        return self.factory("build", "DEMO-1", *args, calls=calls)
+    def build(self, *calls):
+        return self.factory("build", "DEMO-1", calls=calls)
 
 
 class OutputTest(RepoCase):
@@ -275,6 +277,7 @@ class CheckTest(RepoCase):
 
     def test_old_format(self):
         self.write("docs/specs/demo/demo-3-old.md", "---\nticket: DEMO-3\nstatus: approved\n---\n")
+        git(self.root, "switch", "-q", "-c", "demo-3")      # approve needs the ticket's branch
         for command in ("check", "approve", "build"):
             self.assertEqual(self.factory(command, "DEMO-3"), 2)
             self.assertIn("old format", self.output)
@@ -321,16 +324,14 @@ class BuildTest(RepoCase):
         self.assertEqual(self.subjects(), ["DEMO-1 Record build result"])
         self.assertEqual(self.status(), "?? a.txt\n")
         self.assertIn("PARKED", self.output)
-        self.assertEqual(self.build(done(a="x")), 2)
-        self.assertIn("uncommitted changes", self.output)
         self.write("a.txt", "fixed by hand")
-        self.assertEqual(self.build(done(b="2"), review(), args=("--branch", "work", "--resume")), 0, self.output)
+        self.assertEqual(self.build(done(b="2"), review()), 0, self.output)
         self.assertIn("| 1 | Add a | 1 resumed |", self.reports("parked", "passed")[1])
 
     def test_resume_with_failing_work_goes_to_a_worker(self):
-        git(self.root, "switch", "-q", "-c", "work")
-        self.write("a.txt", "BAD")
-        self.assertEqual(self.build(done(a="ok"), done(b="2"), review(), args=("--resume",)), 0, self.output)
+        self.assertEqual(self.build(done(a="BAD"), done(a="BAD")), 1)
+        self.assertEqual(self.status(), "?? a.txt\n")
+        self.assertEqual(self.build(done(a="ok"), done(b="2"), review()), 0, self.output)
         self.assertIn("Guardrails: .factory", self.prompts[0])
 
     def test_a_stopped_worker_parks_without_retry(self):
@@ -374,11 +375,11 @@ class BuildTest(RepoCase):
     def test_a_worker_that_changes_nothing_is_parked(self):
         self.assertEqual(self.build(done(), done()), 1)
         self.assertIn("missing a.txt", self.output)
+        git(self.root, "switch", "-q", "demo-1")        # approve works on the ticket's branch
         self.write("seed.txt", "x")
         self.approved(SPEC.replace("create `a.txt`", "change `seed.txt`"))
-        git(self.root, "switch", "-q", "-c", "other")
         self.commit("seed")
-        self.assertEqual(self.build(done(), args=()), 1)
+        self.assertEqual(self.build(done()), 1)
         self.assertIn("changed no file", self.output)
 
     def test_a_listed_change_that_was_not_needed(self):
@@ -407,26 +408,28 @@ class BuildTest(RepoCase):
         self.assertIn("\nreview: violations\n", self.reports("passed")[0])
 
     def test_where_a_build_may_start(self):
-        self.assertEqual(self.build(args=()), 2)
-        self.assertIn("on main", self.output)
+        git(self.root, "switch", "-q", "main")
+        git(self.root, "merge", "-q", "--ff-only", "demo-1")
+        self.assertEqual(self.build(), 2)       # no checkout has the ticket's branch
+        self.assertIn("factory start DEMO-1", self.output)
+        git(self.root, "switch", "-q", "demo-1")
         self.write("stray.txt", "x")
         self.assertEqual(self.build(), 2)
         self.assertIn("stray.txt", self.output)
         os.remove("stray.txt")
-        git(self.root, "switch", "-q", "main")
         git(self.root, "rm", "-q", ".factory/guardrails.json")
         git(self.root, "commit", "-q", "-m", "no guardrails")
-        self.assertEqual(self.build(args=("--branch", "other")), 2)
+        self.assertEqual(self.build(), 2)
         self.assertIn("guardrails.json is not in HEAD", self.output)
 
     def test_an_uncommitted_spec_is_committed_first(self):
         self.approved(SPEC.replace("More files", "Other files"))
+        git(self.root, "reset", "-q", "--soft", "HEAD~")    # as if the approval were not committed
         self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
         self.assertEqual(self.subjects()[0], "DEMO-1 Add design doc")
 
-    def test_an_existing_branch_continues_where_it_was(self):
+    def test_a_build_continues_where_it_stopped(self):
         self.assertEqual(self.build(done(a="1"), {"raw": "x"}), 2)
-        git(self.root, "switch", "-q", "main")
         self.assertEqual(self.build(done(b="2"), review()), 0, self.output)
         self.assertEqual(self.subjects(), ["DEMO-1 Add a", "DEMO-1 Record build result", "DEMO-1 Add b",
                                            "DEMO-1 Record build result"])
@@ -439,8 +442,6 @@ class BuildTest(RepoCase):
 
 
 class ReportTest(RepoCase):
-    RESUME = ("--branch", "work", "--resume")
-
     def hook(self, script):
         path = os.path.join(self.root, ".git", "hooks", "pre-commit")
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -460,10 +461,10 @@ class ReportTest(RepoCase):
         self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
                          git(self.root, "ls-files", "docs/builds").stdout.split())
         self.assertEqual(self.status(), f" M {DOC}\n?? a.txt\n")
-        self.assertEqual(self.build(args=self.RESUME), 2)
+        self.assertEqual(self.build(), 2)
         self.assertIn("approved with another text", self.output)
         git(self.root, "checkout", "-q", "--", DOC)
-        self.assertEqual(self.build(done(b="2"), review(), args=self.RESUME), 0, self.output)
+        self.assertEqual(self.build(done(b="2"), review()), 0, self.output)
         _, text = self.reports("parked", "passed")
         self.assertNotIn("Why it stopped", text)
         self.assertIn("| 1 | Add a | 1 resumed |", text)
@@ -513,7 +514,7 @@ class ReportTest(RepoCase):
             self.assertIn(f"Build report: {kept}", self.output)
             self.assertIn("\nresult: parked\n", self.read(kept))
             self.write("a.txt", "ok")
-            self.assertEqual(self.build(done(b="2"), review(), args=self.RESUME), 0, self.output)
+            self.assertEqual(self.build(done(b="2"), review()), 0, self.output)
         self.reports("passed")
         # The first run's calls were in no committed ledger yet, so they are now.
         self.assertEqual(self.read(ledger).splitlines()[1].split(",")[5:10], ["0", "40", "4", "40", "phase"])
@@ -572,7 +573,7 @@ class LedgerTest(RepoCase):
         with mock.patch.object(steps, "call", with_usage):
             self.assertEqual(self.build(done(a="BAD"), done(a="BAD")), 1)
             self.write("a.txt", "ok")
-            self.assertEqual(self.build(done(b="1"), review(), args=("--resume",)), 0, self.output)
+            self.assertEqual(self.build(done(b="1"), review()), 0, self.output)
         rows = [l.split(",") for l in self.read("docs/specs/token-ledger/DEMO-1.csv").splitlines()]
         self.assertEqual([r[5:10] for r in rows if r[9] == "phase"], [["0", "20", "2", "20", "phase"]] * 2)
         self.assertEqual([r[10:14] for r in rows if r[10] == "factory:implement"],

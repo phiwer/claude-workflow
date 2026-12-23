@@ -4,9 +4,8 @@ import json
 import os
 import sys
 
-from . import against_repo, approval, close, contract, evals, progress, status, workflow
-from .common import (HERE, FactoryError, git, identity, read_json, refuse_own_repo, repo_root,
-                     write_text)
+from . import against_repo, approval, close, contract, evals, progress, status, ticket, workflow
+from .common import HERE, FactoryError, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
 
@@ -21,8 +20,12 @@ def _overrides(pairs, config):
     return found
 
 
-def _setup(args):
-    root = repo_root(os.getcwd())
+def _home(args):
+    """The ticket's home when it has one, else the checkout the command was started in."""
+    return ticket.home(repo_root(os.getcwd()), args.spec)
+
+
+def _setup(args, root):
     config = workflow.load_config(root)
     flow = workflow.load(args.workflow or workflow.default_path(root))
     return root, config, flow, _overrides(args.worker, config)
@@ -52,8 +55,8 @@ def _plan(spec, flow, config, overrides, finished=()):
 
 
 def cmd_check(args):
-    root, config, flow, overrides = _setup(args)
-    spec = approval.load(root, contract.find(root, config["specDir"], args.spec))
+    root, config, flow, overrides = _setup(args, _home(args))
+    spec = approval.load(root, contract.find(root, config["specDir"], ticket.target_in(root, args.spec)))
     finished = progress.read(root, spec, config)
     approval.stop_on(spec["doc"], against_repo.compare(root, spec, config, finished))
     plan = _plan(spec, flow, config, overrides, finished)
@@ -85,10 +88,18 @@ def _run_checks(root, spec, finished, out):
     approval.stop_on(spec["doc"], problems)
 
 
+def cmd_start(args):
+    spec_id = args.id.upper()
+    if not contract.SPEC_ID.fullmatch(spec_id):
+        raise FactoryError(f"{args.id} is not an ID like WF-14")
+    print(ticket.start(repo_root(os.getcwd()), spec_id, lambda text: print(text, file=sys.stderr, flush=True)))
+    return 0
+
+
 def cmd_approve(args):
-    root = repo_root(os.getcwd())
+    root = ticket.require_home(repo_root(os.getcwd()), args.spec)
     try:
-        return approval.approve(root, workflow.load_config(root), args.spec, args.yes)
+        return approval.approve(root, workflow.load_config(root), ticket.target_in(root, args.spec), args.yes)
     except KeyboardInterrupt:
         print("\ninterrupted; the spec is not approved", file=sys.stderr)
         return 1
@@ -96,9 +107,9 @@ def cmd_approve(args):
 
 def cmd_close(args):
     """1 means that a person has something to do, so whatever else goes wrong is a FactoryError: 2."""
-    root = repo_root(os.getcwd())
+    root = _home(args)
     try:
-        path, problems = close.close(root, workflow.load_config(root), args.spec)
+        path, problems = close.close(root, workflow.load_config(root), ticket.target_in(root, args.spec))
     except FactoryError:
         raise
     except KeyboardInterrupt:
@@ -128,20 +139,13 @@ def cmd_template(args):
 
 
 def cmd_build(args):
-    root = repo_root(os.getcwd())
+    here = repo_root(os.getcwd())
+    root = ticket.require_home(here, args.spec)
     refuse_own_repo(root)
-    root, config, flow, overrides = _setup(args)
-    known = args.branch and git(root, "rev-parse", "-q", "--verify", f"refs/heads/{args.branch}",
-                                check=False).returncode == 0
-    if known:  # its commits are the progress, so switch before reading
-        git(root, "switch", "-q", args.branch)
-        config = workflow.load_config(root)
-        flow = workflow.load(args.workflow or workflow.default_path(root))
-    spec = approval.load(root, approval.find(root, config, args.spec))
+    root, config, flow, overrides = _setup(args, root)
+    spec = approval.load(root, approval.find(root, config, ticket.target_in(root, args.spec)))
     _plan(spec, flow, config, overrides)
-    if args.branch and not known:
-        git(root, "switch", "-q", "-c", args.branch)
-    run = Run(root, spec, flow, config, overrides, args.allow_default_branch, args.resume)
+    run = Run(root, spec, flow, config, overrides)
     print(f"Building {spec['id']} version {spec['version']}: {spec['title']}", flush=True)
     result, message = build(run)
     print(f"\n{result.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
@@ -153,7 +157,7 @@ def cmd_build(args):
         print(message)
     if result != "passed" and run.results and run.results[0]["verdict"] == "pass":    # it got past preflight
         try:
-            text = status.ways_on(root, spec, config, progress.read(root, spec, config))
+            text = status.ways_on(root, spec, config, progress.read(root, spec, config), here)
         except FactoryError as exc:
             text = str(exc)     # the build's own result stays the exit code
         print(f"\n{text}")
@@ -161,8 +165,9 @@ def cmd_build(args):
 
 
 def cmd_status(args):
-    root = repo_root(os.getcwd())
-    print(status.describe(root, workflow.load_config(root), args.spec))
+    here = repo_root(os.getcwd())
+    root = ticket.home(here, args.spec)
+    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec), here))
     return 0
 
 
@@ -211,6 +216,11 @@ def main(argv=None):
                        "asking, and compare the results with what the criteria say")
     check.set_defaults(run=cmd_check)
 
+    begin = commands.add_parser("start", help="create the ticket's branch and worktree, or find them; "
+                                "prints the path")
+    begin.add_argument("id", help="ticket ID")
+    begin.set_defaults(run=cmd_start)
+
     approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
     approve.add_argument("spec", help="ticket ID or path of the spec")
     approve.add_argument("--yes", action="store_true", help="run the spec's commands and approve "
@@ -218,11 +228,8 @@ def main(argv=None):
     approve.set_defaults(run=cmd_approve)
 
     run = commands.add_parser("build", parents=[common], help="build an approved spec")
-    run.add_argument("spec", help="ticket ID or path of the spec")
-    run.add_argument("--branch", help="build on this branch; created if it does not exist")
-    run.add_argument("--allow-default-branch", action="store_true", help="allow building on main")
-    run.add_argument("--resume", action="store_true",
-                     help="the uncommitted changes are work on the next chunk: check them first")
+    run.add_argument("spec", help="ticket ID or path of the spec; builds in the ticket's home, on its "
+                     "branch, and checks the open chunk's uncommitted work first")
     run.set_defaults(run=cmd_build)
 
     state = commands.add_parser("status", help="show where a spec stands and how to go on; changes nothing")
