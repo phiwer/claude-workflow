@@ -419,3 +419,40 @@ vendor-neutral prompt and `factory review`. Until then, the same by hand:
   the draft commit and push).
 
 **Depends on:** WF-23. Comes before WF-26. Suggested tier: medium.
+
+## WF-29 `factory close`: the close session starts from the factory, and no skill orchestrates
+
+**Goal:** closing a ticket is started by one deterministic command, as designing is since WF-28:
+`factory close <ID>` finds the ticket's home, starts the interactive close session there, and then does the
+deterministic part itself. No skill starts, chains or hands over to another phase; skills are only the prompt
+of a session that the factory started.
+
+**Why:** decided 2026-12-23, while designing WF-28: all orchestration is code. Today `/wf-close` is the entry
+point. It sends the developer to a new session in the home when started elsewhere, and it runs
+`factory close` itself at the end, so whether the close record gets checked depends on the session following
+its skill. The same holds for the hand-overs: `/wf-design` ends by telling the developer to run `/wf-close`.
+
+**Proposed:**
+- `factory close <ID>`: find the home (as `factory start`, refusing when the ticket has none), refuse without a
+  terminal, run the configured close session in the home with the terminal handed over, as `factory design`
+  does. Afterwards, the factory checks and completes the close record, the step that `factory close` does
+  today, and prints what is left for a person, or the next command (merge, clean-up).
+- The command comes from `.factory/config.json`, next to `design`: default Claude Code with
+  `/phiwer:wf-close <ID>`, in the same shape.
+- `/wf-close` no longer runs `factory close`, and no longer sends the developer to another session; started
+  outside a session of the factory, it says to run `factory close <ID>`.
+- Every hand-over in the skills names factory commands only: `/wf-design` ends with `factory approve`,
+  `factory build` and `factory close`, never with a skill.
+
+**To settle:**
+- The name of today's non-interactive step, which scripts and CI may call: a flag (`factory close <ID>
+  --record-only`), or its own command. WF-22 splits `gate` (findings, manual criteria) from `close`
+  (retrospective, lessons, clean-up); whether this ticket already makes that split, or keeps one session.
+- What the factory does when the session ends without a complete close record: exit 1 with what is missing,
+  as `factory close` does today, and whether the session's exit code counts at all.
+- Whether `/wf-discover` gets the same treatment (`factory discover`, WF-22 step 2), here or there.
+- How `/wf-close` knows it was started by the factory (an environment variable set by the factory, or none:
+  the skill just never runs `factory close`).
+
+**Depends on:** WF-28 (the session start and the config shape). Part of WF-22 steps 2 and 4.
+Suggested tier: medium.
