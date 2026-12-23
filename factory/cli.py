@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import against_repo, approval, close, contract, evals, progress, status, ticket, workflow
+from . import against_repo, approval, close, contract, design, evals, progress, status, ticket, workflow
 from .common import HERE, FactoryError, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -94,6 +94,14 @@ def cmd_start(args):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
     print(ticket.start(repo_root(os.getcwd()), spec_id, lambda text: print(text, file=sys.stderr, flush=True)))
     return 0
+
+
+def cmd_design(args):
+    spec_id = args.id.upper()
+    if not contract.SPEC_ID.fullmatch(spec_id):
+        raise FactoryError(f"{args.id} is not an ID like WF-14")
+    return design.run(repo_root(os.getcwd()), spec_id, " ".join(args.description),
+                      lambda text: print(text, file=sys.stderr, flush=True))
 
 
 def cmd_approve(args):
@@ -220,6 +228,11 @@ def main(argv=None):
                                 "prints the path")
     begin.add_argument("id", help="ticket ID")
     begin.set_defaults(run=cmd_start)
+
+    designing = commands.add_parser("design", help="start the design session in the ticket's home")
+    designing.add_argument("id", help="ticket ID")
+    designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
+    designing.set_defaults(run=cmd_design)
 
     approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
     approve.add_argument("spec", help="ticket ID or path of the spec")
