@@ -408,7 +408,9 @@ class FindTest(TicketCase):
         git(self.root, "worktree", "move", self.home, moved)
         self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
         self.assertIn(f"{DOC}, approved by t at ", self.output)      # only the moved worktree has it
-        self.assertIn("\nBranch: demo-1\n", self.output)
+        self.assertIn("\nBranch: demo-1\nHome: ", self.output)
+        line = next(l for l in self.output.splitlines() if l.startswith("Home: "))
+        self.assertSamePath(line[len("Home: "):], moved)
         self.assertSamePath(ticket.home(self.root, "DEMO-1"), moved)
         self.assertEqual(self.start(), 0, self.err)
         self.assertSamePath(self.out.strip(), moved)
