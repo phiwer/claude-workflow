@@ -301,9 +301,13 @@ follow `Failure policy`.
      `git rev-parse --path-format=absolute --git-dir` and `... --git-common-dir` print different paths). When it is the main checkout, say that it
      has to be switched to another branch first, such as the one the ticket was merged into.
    - `git branch -d {branch}`, for the branch that is checked out in `ROOT`.
-   - `git branch -D <branch>` for each earlier version branch of the ticket: every other line of
-     `git branch --list '{ticket-lower}' '{ticket-lower}-v*'`. Say that these are not merged, and that
-     `-D` also deletes the commits that stayed behind there.
+   - `git branch -D <branch>` for each earlier version branch of the ticket. List the names with
+     `git for-each-ref --format='%(refname:short)' 'refs/heads/{ticket-lower}' 'refs/heads/{ticket-lower}-v*'`
+     and keep only those that are the ticket's: `{ticket-lower}`, or `{ticket-lower}-v<n>` with n of 2 or
+     more and no leading zeros (`^{ticket-lower}(-v[1-9][0-9]*)?$`, without `-v1`). Leave out the branch
+     checked out in `ROOT`. Any other name the glob matches, such as `{ticket-lower}-vendor-fix`, is not the
+     ticket's: never print a delete for it. Say that these are not merged, and that `-D` also deletes the
+     commits that stayed behind there.
 3. **Left over from earlier versions.** Look for stashes, also when `{v}` is 1, since a stash can be left
    from starting a chunk over. **Delete nothing yourself**: name what you find, with the commands for the
    user. The stashes are the lines of `git stash list` whose message is `{TICKET} v<n>, unfinished`. Print
