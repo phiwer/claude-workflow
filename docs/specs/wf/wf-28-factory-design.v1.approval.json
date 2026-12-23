@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-28",
+    "version": 1,
+    "file": "wf-28-factory-design.v1.md",
+    "sha256": "9dbc6f7acee766f840cf43ad45d591a273f74399e937730bc79a749ab482a5d1"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-23T15:38:02+00:00",
+  "confirmedBy": "prompt",
+  "commit": "e0aeb986409837d94b1b267e4a4c30d334ecd626",
+  "baseline": {
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "design-launch": "fail",
+    "design-exit": "fail",
+    "design-refuse": "fail",
+    "design-config": "fail",
+    "design-sigint": "fail",
+    "design-validate": "fail",
+    "factory-version": "fail",
+    "plugin-version": "fail"
+  }
+}

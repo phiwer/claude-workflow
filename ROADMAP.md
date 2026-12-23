@@ -390,6 +390,10 @@ compacted session keeps its ID.
 
 ## WF-28 `factory design`: the design session starts in the ticket's home
 
+**Status:** done, built and closed 2026-12-23:
+[docs/specs/wf/wf-28-factory-design.v1.md](docs/specs/wf/wf-28-factory-design.v1.md), with its
+[close record](docs/specs/wf/wf-28-factory-design.v1.close.md). Factory 0.6.0 (`factory design`), plugin 3.4.0.
+
 **Goal:** one command, from anywhere in the repo, starts the design of a ticket in its home:
 `factory design <ID>` runs `factory start <ID>` and starts Claude Code there with `/phiwer:wf-design <ID>`.
 Nobody changes folder or starts a second session.

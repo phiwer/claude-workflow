@@ -10,6 +10,14 @@
     "specDir": {"type": "string", "minLength": 1},
     "reportDir": {"type": "string", "minLength": 1},
     "maxCostUsdPerRun": {"type": "number", "exclusiveMinimum": 0},
+    "design": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "properties": {
+        "command": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The interactive design session, run in the ticket's home. Placeholders: {ticket} {description}."}
+      }
+    },
     "roles": {"type": "object", "additionalProperties": {"type": "string"}},
     "workers": {
       "type": "object",

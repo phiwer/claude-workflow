@@ -36,6 +36,9 @@ ask for one (it names the doc, the ticket's branch, the ledger row and the commi
 `jira.enabled` (Step 0) and no ID is given, do not ask here: Step 2b handles it (create a Jira
 ticket, or ask for a non-Jira ID).
 
+When the arguments hold no description, use the context file's `description` (Step 0), if there is
+one: an earlier session saved it there when it sent the user to `factory design`.
+
 ## Step 0: Config
 
 Find two folders first:
@@ -86,7 +89,7 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.5.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.6.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -108,9 +111,13 @@ resume (Step 1). If the ticket ID only comes from Step 2b, go there right after 
    - The same: go on here.
    - Different: write the context file in the home, `{home}/.claude/workflow/{TICKET}-context.json`,
      as in Step 3 (with the tier, and the Jira state if Step 2b ran; keep the keys of a file that is
-     there already). Tell the user to run `cd "{home}"`, start Claude Code there, and run
-     `/wf-design {TICKET}`, which goes on from the context file. Then stop: this session writes
-     nothing more.
+     there already). If the arguments hold a description, save it there too, under the key
+     `description`, as a JSON string; it replaces one that is there already. Without one, leave the
+     keys as they are, so an earlier `description` is kept. Tell the user to end this session and run
+     `factory design {TICKET}` in a terminal, in any folder of the repo (no `cd` needed). It starts
+     a new session in the home, which goes on from the context file and its description. If images
+     were attached, tell them to attach those again in the new session, because they are not saved.
+     Then stop: this session writes nothing more.
 
 If `roadmapFile` is set, the file exists and it has an entry for the ticket, use it to supplement (never
 override) the user's description.
@@ -308,7 +315,7 @@ rejected, and note it in the Decisions log. A decision that lives only in the co
 at compaction. The test: if this session died now, could a fresh one resume from the spec?
 
 **Drafts are commits.** Before every hand-over (Step 8), and before you suggest that the user goes on in
-a fresh session, commit the ticket's changed design output, so that others can read the draft on the
+a fresh session (started with `factory design {TICKET}` in a terminal), commit the ticket's changed design output, so that others can read the draft on the
 branch. The paths are the spec, its assets folder `{specDir}/{prefix}/{ticket-lower}-assets/` and the
 ledger `{specDir}/token-ledger/{TICKET}.csv`, those of them that exist. If
 `git status --porcelain -- <paths>` prints nothing, there is no commit. Otherwise, in `ROOT`:
@@ -480,7 +487,7 @@ to match the approved scope (`jira.md` "Refreshing an existing ticket", key
    fi
    ```
    Also do this, and commit the draft, before suggesting the user continue planning in a fresh
-   session.
+   session, which they start with `factory design {TICKET}` in a terminal.
 2. Commit the draft ("Drafts are commits" in Step 3).
 3. Run `git status --porcelain` in `ROOT`. Design output that is still uncommitted is committed by
    `factory approve`; files under `.claude/workflow/` and `.claude/worktrees/` don't matter. Any other
