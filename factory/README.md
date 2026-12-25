@@ -461,7 +461,7 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `against_repo.py` compares it with the repo, `approval.py` writes and verifies the approval,
 `progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
 on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
-session in the ticket's home.
+session in the ticket's home, and `session.py` runs an interactive session there, sharing the terminal.
 
 ```bash
 python3 -m unittest discover -s factory/tests    # no LLM calls
