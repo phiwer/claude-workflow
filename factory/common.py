@@ -169,6 +169,18 @@ def head(root):
     return git(root, "rev-parse", "HEAD").stdout.strip()
 
 
+def current_ref(root):
+    """The full ref that is checked out, or an empty text when HEAD is detached. Never the short
+    form: `--short` gives `heads/<name>` when a tag has the same name."""
+    found = git(root, "symbolic-ref", "-q", "HEAD", check=False)
+    return found.stdout.strip() if found.returncode == 0 else ""
+
+
+def lock_path(root):
+    """The lock file that a build in `root` holds while it runs."""
+    return os.path.join(root, ".factory", "runs", "lock")
+
+
 def default_branch(root):
     """Its name, or an empty text when there is no telling."""
     found = git(root, "symbolic-ref", "-q", "refs/remotes/origin/HEAD", check=False)

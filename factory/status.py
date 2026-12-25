@@ -8,7 +8,7 @@ import shlex
 import textwrap
 
 from . import approval, close, contract, progress, ticket
-from .common import FactoryError, changed_files, git, guardrails, read_json, read_text
+from .common import FactoryError, changed_files, git, guardrails, lock_path, read_json, read_text
 
 RUNS = ".factory/runs"
 _FIND = object()     # ways_on: find the home itself
@@ -27,7 +27,7 @@ def describe(root, config, target, here=None):
     newer = _newer_elsewhere(root, config, spec_id, branch) if spec_id else ""
     if newer:
         return newer
-    lock = os.path.join(root, *RUNS.split("/"), "lock")
+    lock = lock_path(root)
     if os.path.lexists(lock):
         return f"A build is running here. If it is not, delete {lock}"
 

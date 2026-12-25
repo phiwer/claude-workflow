@@ -3,8 +3,8 @@ command derives the home from git; no file records it."""
 import os
 import re
 
-from . import contract
-from .common import FactoryError, git
+from . import contract, workflow
+from .common import FactoryError, changed_files, current_ref, default_branch, git, lock_path
 
 
 def version_of(branch, spec_id):
@@ -102,9 +102,7 @@ def target_in(home_path, target):
 
 def require_branch(path, spec_id):
     """Raises unless the checkout at `path` is on one of the ticket's branches."""
-    # The full name, as in `checkouts`: `--short` gives `heads/<name>` when a tag has the same name.
-    found = git(path, "symbolic-ref", "-q", "HEAD", check=False)
-    ref = found.stdout.strip() if found.returncode == 0 else ""
+    ref = current_ref(path)
     branch = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
     if not branch:
         raise FactoryError(f"{path} has a detached HEAD, not one of the branches of {spec_id}; "
@@ -142,12 +140,89 @@ def _branches(root, spec_id):
     return found
 
 
-def start(root, spec_id, log):
-    """The ticket's home, created as a worktree at the default path when there is none."""
+def next_ref(root, spec_id):
+    """The full ref of the ticket's highest version branch, local or at origin, or None."""
+    branches = _branches(root, spec_id)
+    if not branches:
+        return None
+    name, local = branches[max(branches)]
+    return f"refs/heads/{name}" if local else f"refs/remotes/origin/{name}"
+
+
+def _has(root, ref):
+    return git(root, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}", check=False).returncode == 0
+
+
+def start_point(root):
+    """Where a new ticket branch starts: the tip of the default branch, local, else at origin; else
+    HEAD. A full ref, since a tag can have a branch's name."""
+    name = default_branch(root)
+    for ref in (f"refs/heads/{name}", f"refs/remotes/origin/{name}") if name else ():
+        if _has(root, ref):
+            return ref
+    return "HEAD"
+
+
+def _short(root, ref):
+    return git(root, "rev-parse", "--short", f"{ref}^{{commit}}").stdout.strip()
+
+
+def start(root, spec_id, log, worktree=None):
+    """The ticket's home. Without one, it switches `root` to the ticket's branch, or creates a worktree
+    at the default path on it: `worktree` decides, None for the config's "worktrees"."""
     found = find(root, spec_id)
     if found:
         log(f"{spec_id} is already started in {found}")
         return found
+    config = workflow.load_config(root)     # also with an option, so an invalid config is refused
+    if worktree is None:
+        worktree = config.get("worktrees", False)
+    return _in_worktree(root, spec_id, log) if worktree else _in_checkout(root, spec_id, log)
+
+
+def _in_checkout(root, spec_id, log):
+    """Switches `root` to the ticket's branch, after refusals that change nothing."""
+    main = checkouts(root)[0]["path"]
+    parent = os.path.join(os.path.dirname(main), os.path.basename(main) + ".worktrees")
+    if same_path(os.path.dirname(os.path.realpath(root)), parent):
+        raise FactoryError(f"{root} is the worktree of another ticket, and switching it would take that "
+                           f"ticket's home away. Run factory start {spec_id} in the main checkout {main}, "
+                           f"or use --worktree")
+    lock = lock_path(root)
+    if os.path.lexists(lock):
+        raise FactoryError(f"a build is running in {root}, so its branch cannot be switched. "
+                           f"If no build is running, delete {lock}")
+    files = sorted(changed_files(root))
+    if files:
+        raise FactoryError(f"{root} has uncommitted files, and the switch to {spec_id}'s branch needs "
+                           "a clean tree:\n" + "\n".join(f"  {path}" for path in files)
+                           + "\nCommit them, move them away, or have git ignore them (.gitignore, or "
+                           ".git/info/exclude for your own files); or use --worktree")
+    before_ref = current_ref(root)
+    before = before_ref[len("refs/heads/"):] if before_ref.startswith("refs/heads/") else before_ref
+    before = before or _short(root, "HEAD")
+    git(root, "worktree", "prune")
+    ref = next_ref(root, spec_id)
+    if ref and ref.startswith("refs/heads/"):
+        name = ref[len("refs/heads/"):]
+        git(root, "switch", "-q", "--no-overwrite-ignore", name)
+        done = f"to the existing branch {name}"
+    elif ref:
+        name = ref[len("refs/remotes/origin/"):]
+        git(root, "switch", "-q", "--no-overwrite-ignore", "--track", "-c", name, ref)
+        done = f"to {name} from origin/{name}"
+    else:
+        point = start_point(root)
+        commit = _short(root, point)
+        git(root, "switch", "-q", "--no-overwrite-ignore", "--no-track", "-c", spec_id.lower(), point)
+        done = f"to a new branch {spec_id.lower()} at {commit}"
+    home_path = os.path.realpath(root)
+    log(f"Switched {home_path} from {before} {done}")
+    return home_path
+
+
+def _in_worktree(root, spec_id, log):
+    """Creates a worktree at the default path on the ticket's branch."""
     settings = (".factory/config.json", ".factory/guardrails.json")
     for path in settings:
         if git(root, "status", "--porcelain", "--", path).stdout.strip():
@@ -155,18 +230,19 @@ def start(root, spec_id, log):
                                "have them; commit them first")
     path = default_path(root, spec_id)
     git(root, "worktree", "prune")
-    branches = _branches(root, spec_id)
-    if branches:
-        name, local = branches[max(branches)]
-        if local:
-            git(root, "worktree", "add", path, name)
-            done = f"on the existing branch {name}"
-        else:
-            git(root, "worktree", "add", "--track", "-b", name, path, f"origin/{name}")
-            done = f"from origin/{name}"
+    ref = next_ref(root, spec_id)
+    if ref and ref.startswith("refs/heads/"):
+        name = ref[len("refs/heads/"):]
+        git(root, "worktree", "add", path, name)
+        done = f"on the existing branch {name}"
+    elif ref:
+        name = ref[len("refs/remotes/origin/"):]
+        git(root, "worktree", "add", "--track", "-b", name, path, ref)
+        done = f"from origin/{name}"
     else:
-        commit = git(root, "rev-parse", "--short", "HEAD").stdout.strip()
-        git(root, "worktree", "add", "-b", spec_id.lower(), path, "HEAD")
+        point = start_point(root)
+        commit = _short(root, point)
+        git(root, "worktree", "add", "--no-track", "-b", spec_id.lower(), path, point)
         done = f"on a new branch {spec_id.lower()} at {commit}"
     home_path = os.path.realpath(path)
     log(f"Created {home_path} {done}")

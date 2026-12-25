@@ -27,7 +27,8 @@ def norm(path):
 
 
 class TicketCase(RepoCase):
-    """A repo in <tmp>/repo on main, with the factory's config committed and no branch of DEMO-1."""
+    """A repo in <tmp>/repo on main, with the factory's config committed and no branch of DEMO-1. The
+    config asks for worktrees; test_checkout.py tests the checkout mode."""
     def setUp(self):
         unittest.TestCase.setUp(self)
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="factory-test-"))
@@ -47,17 +48,18 @@ class TicketCase(RepoCase):
         git(self.root, "init", "-q", "-b", "main")
         fake = {"adapter": "command", "command": [sys.executable, os.path.join(HERE, "fake_worker.py")]}
         self.write(".factory/config.json", json.dumps(
-            {"version": 1, "workers": {"fake": fake}, "roles": {"builder": "fake", "reviewer": "fake"}}))
+            {"version": 1, "workers": {"fake": fake}, "roles": {"builder": "fake", "reviewer": "fake"},
+             "worktrees": True}))
         self.write(".factory/guardrails.json", json.dumps(GUARDRAILS))
         self.commit("start")
         git(self.root, "config", "user.name", "t")
 
-    def start(self, cwd=None, spec_id="DEMO-1"):
+    def start(self, cwd=None, spec_id="DEMO-1", options=()):
         """`factory start`; sets self.out (standard output) and self.err."""
         os.chdir(cwd or self.root)
         out, err = io.TextIOWrapper(io.BytesIO(), write_through=True, newline="\n"), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["start", spec_id])
+            code = cli.main(["start", *options, spec_id])
         os.chdir(self.root)
         self.out, self.err = out.buffer.getvalue().decode(), err.getvalue()
         return code
@@ -174,12 +176,12 @@ class StartTest(TicketCase):
         self.assertFalse(os.path.lexists(self.home))
 
     def test_a_detached_head(self):
-        first = git(self.root, "rev-parse", "HEAD").stdout
         self.write("later.txt", "x")
         self.commit("later")
+        tip = git(self.root, "rev-parse", "HEAD").stdout
         git(self.root, "switch", "-q", "--detach", "HEAD~")
         self.assertEqual(self.start(), 0, self.err)
-        self.assertEqual(git(self.root, "rev-parse", "demo-1").stdout, first)
+        self.assertEqual(git(self.root, "rev-parse", "demo-1").stdout, tip)      # main's, not HEAD
 
     def test_a_worktree_deleted_by_hand(self):
         self.assertEqual(self.start(), 0, self.err)

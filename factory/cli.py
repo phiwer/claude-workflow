@@ -92,7 +92,8 @@ def cmd_start(args):
     spec_id = args.id.upper()
     if not contract.SPEC_ID.fullmatch(spec_id):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
-    print(ticket.start(repo_root(os.getcwd()), spec_id, lambda text: print(text, file=sys.stderr, flush=True)))
+    print(ticket.start(repo_root(os.getcwd()), spec_id, lambda text: print(text, file=sys.stderr, flush=True),
+                       args.worktree))
     return 0
 
 
@@ -101,7 +102,7 @@ def cmd_design(args):
     if not contract.SPEC_ID.fullmatch(spec_id):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
     return design.run(repo_root(os.getcwd()), spec_id, " ".join(args.description),
-                      lambda text: print(text, file=sys.stderr, flush=True))
+                      lambda text: print(text, file=sys.stderr, flush=True), args.worktree)
 
 
 def cmd_approve(args):
@@ -206,6 +207,14 @@ def cmd_eval(args):
     return 0 if all(c["ok"] for c in document["cases"].values()) else 1
 
 
+def _worktree_option(parser):
+    parser.add_argument("--worktree", action=argparse.BooleanOptionalAction, default=None,
+                        help="for a ticket without a home: create a worktree at <repo>.worktrees/<id> "
+                        "(--worktree), or switch this checkout, which needs a clean tree, to the ticket's "
+                        "branch (--no-worktree); default: \"worktrees\" in .factory/config.json, else "
+                        "no worktree. A new branch starts at the default branch")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="factory", description="Builds an approved spec. Code "
                                      "decides every step; an LLM only works inside single steps.")
@@ -224,14 +233,16 @@ def main(argv=None):
                        "asking, and compare the results with what the criteria say")
     check.set_defaults(run=cmd_check)
 
-    begin = commands.add_parser("start", help="create the ticket's branch and worktree, or find them; "
-                                "prints the path")
+    begin = commands.add_parser("start", help="find the ticket's home, or switch this checkout to the "
+                                "ticket's branch (or create a worktree on it); prints the path")
     begin.add_argument("id", help="ticket ID")
+    _worktree_option(begin)
     begin.set_defaults(run=cmd_start)
 
     designing = commands.add_parser("design", help="start the design session in the ticket's home")
     designing.add_argument("id", help="ticket ID")
     designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
+    _worktree_option(designing)
     designing.set_defaults(run=cmd_design)
 
     approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")

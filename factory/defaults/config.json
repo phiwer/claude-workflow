@@ -4,6 +4,7 @@
   "specDir": "docs/specs",
   "reportDir": "docs/builds",
   "maxCostUsdPerRun": 25,
+  "worktrees": false,
   "design": {"command": ["claude", "/phiwer:wf-design {ticket} {description}"]},
   "roles": {"builder": "opus", "reviewer": "opus"},
   "workers": {
