@@ -10,7 +10,7 @@ section 10.
 Decided 2026-12-25, after a review of the factory against a general guide to software factories:
 
 1. WF-35: worktrees become an option (put first later the same day), done
-2. WF-30: output that says what a result means
+2. WF-30: output that says what a result means, done
 3. WF-29: `factory close` starts the close session
 4. WF-31: prove that the new tests test the change
 5. WF-32: one real delta-report ticket through the factory
@@ -508,6 +508,10 @@ its skill. The same holds for the hand-overs: `/wf-design` ends by telling the d
 Suggested tier: medium.
 
 ## WF-30 Output that shows the forest: `approve`, `check` and `build` say what a result means
+
+**Status:** done, built and closed 2026-12-25:
+[docs/specs/wf/wf-30-clear-output.v1.md](docs/specs/wf/wf-30-clear-output.v1.md), with its
+[close record](docs/specs/wf/wf-30-clear-output.v1.close.md). Factory 0.8.0.
 
 **Goal:** someone who does not know the factory's internals sees at a glance whether all is well, what happens
 next and what is left for them to do. The details are there on request.
