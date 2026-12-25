@@ -46,12 +46,12 @@ def _session(argv, home):
     return code if code >= 0 else 128 - code
 
 
-def run(here, spec_id, description, log):
+def run(here, spec_id, description, log, worktree=None):
     """Starts the ticket, runs the session in its home, prints the status; the session's exit code."""
     if not interactive():
         raise FactoryError(f"factory design needs a terminal for standard input and output; in a script, "
                            f"use factory start {spec_id}")
-    home = ticket.start(here, spec_id, log)
+    home = ticket.start(here, spec_id, log, worktree)
     config = workflow.load_config(home)
     code = _session(command(config, spec_id, description), home)
     try:

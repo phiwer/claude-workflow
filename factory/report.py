@@ -5,8 +5,21 @@ import json
 import os
 import re
 
-from .common import (FactoryError, identity, commit_paths, git, guardrails, head, load_script, one_line, read_json,
-                     utc_now, write_json, write_text)
+from .common import (FactoryError, identity, commit_paths, current_ref, git, guardrails, head, load_script,
+                     one_line, read_json, utc_now, write_json, write_text)
+
+
+def ref_name(ref):
+    """A full ref as messages show it: without refs/heads/, and an empty one as a detached HEAD."""
+    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref or "a detached HEAD"
+
+
+def switched(run):
+    """Why the checkout is no longer on the branch that the build started on, or an empty text."""
+    now = current_ref(run.root)
+    if run.branch is None or now == run.branch:
+        return ""
+    return f"the checkout was switched from {ref_name(run.branch)} to {ref_name(now)} during the build"
 
 
 def _unledgered_runs(run):
@@ -197,14 +210,36 @@ def _restore(path, content):
         os.remove(path)
 
 
+def _keep(run, path, reason, render):
+    """The way out when the report cannot be committed: it goes to the run's folder, if it can be
+    rendered, and run.warning says why."""
+    run.warning = f"the build report could not be committed: {reason}"
+    try:
+        text = render()
+    except (FactoryError, OSError):
+        text = ""
+    if text:
+        kept = os.path.join(run.folder, os.path.basename(path))
+        write_text(kept, text)
+        run.report = run.rel(kept)
+        run.warning += f"\nIt is in {run.report}"
+
+
 def write(run, status, message):
     """Write and commit the report of a run that ended, with its ledger rows. Sets run.report.
 
     A report that cannot be committed goes to the run's folder, and every other file gets its old
     content back, so that nothing here looks like work on a chunk. That never changes how the run
-    ended; it only sets run.warning."""
+    ended; it only sets run.warning.
+
+    On another branch than the build's, the report goes straight to the run's folder, and the tree,
+    the index and the ledger are not touched: they may hold the developer's work on that branch."""
     root, spec_id = run.root, run.spec["id"]
     path = f"{run.config['reportDir']}/{spec_id.lower()}-v{run.spec['version']}-{run.run_id}.md"
+    reason = switched(run)
+    if reason:
+        _keep(run, path, reason, lambda: _render(run, status, message, _results(_unledgered_runs(run))))
+        return
     tip, text, before = head(root), "", {}
     try:
         for name in (path, _ledger_path(run)):
@@ -221,13 +256,7 @@ def write(run, status, message):
             git(root, "reset", "-q", check=False)
             for name, content in before.items():
                 _restore(os.path.join(root, name), content)
-            reason = one_line(exc)[:500] or "interrupted"
-            run.warning = f"the build report could not be committed: {reason}"
-            if text:
-                kept = os.path.join(run.folder, os.path.basename(path))
-                write_text(kept, text)
-                run.report = run.rel(kept)
-                run.warning += f"\nIt is in {run.report}"
+            _keep(run, path, one_line(exc)[:500] or "interrupted", lambda: text)
             return
     run.report, run.ledgered = path, True
     for folder in folders:

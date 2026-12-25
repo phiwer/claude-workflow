@@ -10,6 +10,7 @@
     "specDir": {"type": "string", "minLength": 1},
     "reportDir": {"type": "string", "minLength": 1},
     "maxCostUsdPerRun": {"type": "number", "exclusiveMinimum": 0},
+    "worktrees": {"type": "boolean", "description": "factory start and design: a new ticket gets a worktree of its own (true) or the checkout they run in is switched to its branch (false). --worktree and --no-worktree override it."},
     "design": {
       "type": "object",
       "required": ["command"],

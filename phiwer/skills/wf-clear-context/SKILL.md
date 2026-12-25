@@ -25,9 +25,11 @@ Use the result as ROOT. Context files live in one place:
 Falls back to .claude/workflow/ if git command fails.
 ```
 
-Each ticket's context file is in the ticket's own checkout (its home), so this clears only the
-tickets of the checkout the session runs in. To clear another ticket's file, run this skill in a
-session in that ticket's checkout.
+Each ticket's context file is in the checkout where the ticket was worked on (its home), so this
+clears only the files in the checkout the session runs in. One checkout can hold the files of several
+tickets: by default `factory start` switches the developer's own checkout from ticket to ticket, and the
+files, which git ignores, stay behind. A ticket with a worktree of its own has its file there: to clear
+it, run this skill in a session in that worktree.
 
 ### Step 1: Determine Which Context File to Clear
 

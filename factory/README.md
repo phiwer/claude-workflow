@@ -18,16 +18,17 @@ factory does not support).
 Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM has only been run on Linux.
 
 ```bash
-factory start DEMO-1                    # give the ticket its branch and worktree; prints its folder
-factory design DEMO-1 [description]     # start the ticket, and the design session in its worktree
+factory start DEMO-1                    # switch this checkout to the ticket's branch; prints its folder
+factory start --worktree DEMO-1         # or give the ticket a worktree of its own
+factory design DEMO-1 [description]     # start the ticket, and the design session in its home
 factory check DEMO-1                    # validate the spec, show the steps and workers
 factory approve DEMO-1                  # run its checks, show a summary, ask, record and commit the approval
-factory build DEMO-1                    # build it, in the ticket's worktree
+factory build DEMO-1                    # build it, in the ticket's home
 factory status DEMO-1                   # show where it stands and how to go on; changes nothing
 factory close DEMO-1                    # check and complete the close record of a built spec
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.6.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.7.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -46,28 +47,53 @@ It exits with 2 when it cannot tell: there is no such spec, or the spec or a bui
 `check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
 `start` exits with 0 and prints only the folder on standard output, or with 2 when it refuses.
 `design` exits with the session's exit code (128 + n when a signal n killed it), or with 2 when it refuses
-before the session: no terminal, an invalid ID or config, or a program that cannot be started.
+before the session: no terminal, an invalid ID or config, a program that cannot be started, or a start that
+`start` refuses. No terminal is noticed before anything is switched.
 `close` exits with 0 when the close record is complete, 1 when a person has something to do, and 2 when
 it cannot close at all.
 
 ## Where a ticket is worked on
 
-Each ticket has its own checkout, its **home**, on its own branch: `demo-1` for version 1, `demo-1-v<n>`
-for a later version n. `factory start DEMO-1` makes it: a git worktree at
-`<parent of the main checkout>/<name of the main checkout>.worktrees/demo-1`, on the ticket's highest
-version branch, local or on `origin` (it does not fetch), else on a new branch `demo-1` at the `HEAD` of
-the checkout it runs in. It refuses while `.factory/config.json` or `.factory/guardrails.json` has
-uncommitted changes, because the worktree would not have them, and when that folder exists but is not a
-worktree of the repo. It prints the folder on standard output and what it did on standard error, so
-`cd "$(factory start DEMO-1)"` works. Run again, it creates nothing and prints the same folder.
+Each ticket has a checkout of its own branch, its **home**: `demo-1` for version 1, `demo-1-v<n>` for a
+later version n. `factory start DEMO-1` gives it one when it has none, in one of two modes:
 
-Nothing records the home: every command finds it in `git worktree list`, as the checkout that has one of
-the ticket's branches (that may be the main checkout, as in CI), else the worktree at the folder above.
-Two checkouts with the ticket's branches are an error. `check`, `approve`, `build`, `status` and `close`
-work in the home wherever they are run; a path to a spec counts only for its ID. Without a home, `check`,
-`status` and `close` work in the checkout they are run in, and `approve` and `build` refuse and name
-`factory start DEMO-1`. `approve` and `build` also refuse when the home is on another branch or on a
-detached `HEAD`. Your own checkout is never switched.
+- **The current checkout**, by default. It switches the checkout it runs in to the ticket's branch, with
+  `git switch --no-overwrite-ignore`, so an ignored file such as `.env` is never replaced. It refuses,
+  with exit 2 and nothing changed, in a worktree that the factory made for another ticket (it names the
+  main checkout and `--worktree`), while `.factory/runs/lock` says that a build runs there (delete the
+  file if none does), and when the tree has any changed, staged or untracked file that git does not
+  ignore, files under `.claude/workflow/` aside. It lists those files, with the ways out: commit them,
+  move them away, or have git ignore them (`.gitignore`, or `.git/info/exclude` for one person's files).
+  Git itself refuses in the middle of a merge or a rebase. On standard error it says what was checked
+  out before and what is now, as in `Switched <folder> from main to a new branch demo-1 at d3fafba`.
+- **A worktree**, with `--worktree`, or with `"worktrees": true` in `.factory/config.json` of the
+  checkout it runs in: a git worktree at
+  `<parent of the main checkout>/<name of the main checkout>.worktrees/demo-1`. It refuses while
+  `.factory/config.json` or `.factory/guardrails.json` has uncommitted changes, because the worktree
+  would not have them.
+
+`--no-worktree` chooses the first mode when the config says `true`. `factory design` takes the same
+options; write them before the ID (`factory design --worktree DEMO-1 fix it`). The option and the key are
+read only when the ticket has no home: a ticket that has one stays there, and `start` prints it and
+changes nothing. An invalid config is refused then, too.
+
+In both modes the branch is the ticket's highest version branch, local or on `origin` (it does not fetch;
+then a local branch that tracks it), else a new branch `demo-1` that tracks nothing and starts at the
+default branch: the local one, else the one on `origin`, else, in a repo without one, at `HEAD`. To stack
+a ticket on another branch, create its branch with git first. `start` also refuses when the worktree's
+folder exists but is not a worktree of the repo. It prints the folder on standard output and what it did
+on standard error, so `cd "$(factory start DEMO-1)"` works. Run again, it changes nothing and prints the
+same folder.
+
+Nothing records the home, or the mode it was started in: every command finds it in `git worktree list`,
+as the checkout that has one of the ticket's branches (the main checkout, or any worktree), else the
+worktree at the folder above. Two checkouts with the ticket's branches are an error. `check`, `approve`,
+`build`, `status` and `close` work in the home wherever they are run; a path to a spec counts only for its
+ID. Without a home, `check`, `status` and `close` work in the checkout they are run in, and `approve` and
+`build` refuse and name `factory start DEMO-1`. `approve` and `build` also refuse when the home is on
+another branch or on a detached `HEAD`. A ticket that is checked out nowhere, because the checkout moved
+on to another ticket, is normal: `status` then says which branch has it, and `Go on there: factory start
+DEMO-1` when that command would get there.
 
 ## From spec to build
 
@@ -80,7 +106,12 @@ detached `HEAD`. Your own checkout is never switched.
    uncommitted design output as `DEMO-1 Approve version 1: <title>`. It first checks that git can commit
    (`user.name` and `user.email`). Run on a text that is approved already, it asks nothing and commits
    what is left uncommitted, such as an approval whose commit was interrupted.
-3. **Build.** In the home, on the ticket's branch, with no branch option. The spec is never edited again,
+3. **Build.** In the home, on the ticket's branch, with no branch option. Right after its `Building ...`
+   line it says `Until it ends, do not edit files in <home> or switch its branch.`: the builder cannot
+   tell your edits from its own, so an edit may be reverted or committed. Edits are not detected; a
+   switched branch is. Before every step the build compares the checked-out branch with the one it started
+   on, and when they differ (also a detached `HEAD`) it ends as parked before that step, names both
+   branches, and says to switch back and run `factory build DEMO-1` again. The spec is never edited again,
    by anyone. If its text differs from the approved one, or the repo has moved on so that it no longer
    fits, the build refuses before any LLM call. If the spec's design output is all that is uncommitted,
    it commits it for you.
@@ -305,7 +336,7 @@ Built-in defaults, overlaid by `.factory/config.json`. `roles` maps a role to a 
   fits the schema, in `{output_file}` if the command names it, else on stdout. It edits files in
   the current folder. `other-cli` is a placeholder; no second vendor has been tried yet.
 
-`design` is the interactive session that `factory design` starts in the ticket's worktree, sharing the
+`design` is the interactive session that `factory design` starts in the ticket's home, sharing the
 terminal. Its `command` is an argv, not a shell string. `{ticket}` becomes the ID in upper case and
 `{description}` the description's words joined by single spaces; an argument with `{description}` is
 stripped of white space around it. A project's `design` replaces the default whole:
@@ -327,8 +358,9 @@ not what it does elsewhere. Run builds in a container when that matters.
 
 - **Build report:** `docs/builds/<id>-v<version>-<run>.md`, `type: Build Report`. One per run, never
   overwritten, also when the run parks or fails. It holds the result, every criterion with its check
-  before the build and now, deviations, review findings and cost. If git refuses to commit it, it
-  stays in the run's folder below, and the build prints a warning.
+  before the build and now, deviations, review findings and cost. If git refuses to commit it, or the
+  checkout was switched to another branch during the build, it stays in the run's folder below, and the
+  build prints a warning. After a switch nothing in the tree, the index or the ledger is touched.
 - **Records:** `.factory/runs/<id>/<run>/steps/<n>-<step>/` holds `input.json`, the prompt,
   the raw answer and `result.json` of every step, all in [one shape](schemas/step-result.schema.json).
   Git ignores the folder.
@@ -390,7 +422,7 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `against_repo.py` compares it with the repo, `approval.py` writes and verifies the approval,
 `progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
 on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
-session in the ticket's worktree.
+session in the ticket's home.
 
 ```bash
 python3 -m unittest discover -s factory/tests    # no LLM calls

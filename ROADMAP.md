@@ -9,7 +9,7 @@ section 10.
 
 Decided 2026-12-25, after a review of the factory against a general guide to software factories:
 
-1. WF-35: worktrees become an option (put first later the same day)
+1. WF-35: worktrees become an option (put first later the same day), done
 2. WF-30: output that says what a result means
 3. WF-29: `factory close` starts the close session
 4. WF-31: prove that the new tests test the change
@@ -658,6 +658,10 @@ longest, so one process per file can never be faster than `test_build.py`.
 **Depends on:** nothing. It makes the extra check runs of WF-31 cheaper. Suggested tier: small.
 
 ## WF-35 Worktrees are an option
+
+**Status:** done, built and closed 2026-12-25:
+[docs/specs/wf/wf-35-optional-worktrees.v1.md](docs/specs/wf/wf-35-optional-worktrees.v1.md), with its
+[close record](docs/specs/wf/wf-35-optional-worktrees.v1.close.md).
 
 **Goal:** a ticket is designed, built and closed on its branch in the developer's own checkout. A worktree of
 its own is a setting, for those who want several tickets side by side.
