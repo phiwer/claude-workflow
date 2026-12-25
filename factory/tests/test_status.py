@@ -285,6 +285,31 @@ class OtherBranchTest(StatusCase):
         self.status()
         self.elsewhere("demo-2-v2", "origin/demo-2-v2", "origin/main")
 
+    def test_same_named_tag_does_not_change_the_branch_names(self):
+        self.commit("design")
+        git(self.root, "switch", "-q", "-c", "demo-2-v2")
+        self.version_2()
+        self.commit("version 2")
+        git(self.root, "update-ref", "refs/remotes/origin/demo-2-v2", "HEAD")
+        git(self.root, "tag", "demo-2-v2")
+        git(self.root, "tag", "origin/demo-2-v2")
+        git(self.root, "switch", "-q", "demo-2")
+        self.contains(self.status(), "Version 2 of DEMO-2")
+        self.elsewhere("demo-2-v2", "origin/demo-2-v2")
+
+    def test_same_named_tag_a_local_and_a_remote_branch_with_one_name(self):
+        self.commit("design")
+        git(self.root, "update-ref", "refs/remotes/origin/x", "HEAD")
+        git(self.root, "switch", "-q", "-c", "origin/x")
+        self.version_2()
+        self.commit("version 2")
+        git(self.root, "switch", "-q", "demo-2")
+        self.contains(self.status(), "Version 2 of DEMO-2")
+        self.elsewhere("origin/x")
+        git(self.root, "update-ref", "refs/remotes/origin/x", "refs/heads/origin/x")
+        self.status()
+        self.elsewhere("origin/x")
+
     def test_a_newer_build_of_the_same_version(self):
         self.commit("design")
         git(self.root, "branch", "early")
