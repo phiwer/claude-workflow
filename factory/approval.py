@@ -43,9 +43,11 @@ def load(root, doc):
     return data
 
 
-def stop_on(doc, problems):
+def stop_on(doc, problems, advice=()):
+    """`advice`: the lines of against_repo.what_to_do, put under a heading after the problems."""
     if problems:
-        raise FactoryError(f"{doc} does not fit the repo:\n" + "\n".join(f"  - {p}" for p in problems))
+        raise FactoryError(f"{doc} does not fit the repo:\n" + "\n".join(f"  - {p}" for p in problems) +
+                           ("\nWhat to do:\n" + "\n".join(advice) if advice else ""))
 
 
 # --- the approval file ---------------------------------------------------------------------
@@ -174,7 +176,8 @@ def approve(root, config, target, yes=False):
             return 1
     print("Running the checks:", flush=True)
     results, problems = against_repo.baseline(root, spec)
-    stop_on(doc, problems)
+    stop_on(doc, problems, against_repo.what_to_do(spec, results))
+    print("\n" + "\n".join(against_repo.verdict(spec, results)))
     print("\n" + summary(root, spec, config, results) + "\n")
     if not yes and not _yes("Approve this spec? Nothing can change it afterwards."):
         print("The spec is not approved.")

@@ -84,8 +84,9 @@ def _run_checks(root, spec, finished, out):
     if spec["checks"]:
         say(approval.commands(spec))
     say("Running the checks:")
-    _, problems = against_repo.baseline(root, spec, log=say)
-    approval.stop_on(spec["doc"], problems)
+    results, problems = against_repo.baseline(root, spec, log=say)
+    approval.stop_on(spec["doc"], problems, against_repo.what_to_do(spec, results))
+    say("\n".join(against_repo.verdict(spec, results)))
 
 
 def cmd_start(args):
