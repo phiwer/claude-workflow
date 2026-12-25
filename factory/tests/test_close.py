@@ -99,7 +99,7 @@ class CloseCase(RepoCase):
                            f"## Earlier specs\n{earlier}\n\n## Retrospective\n{retrospective}\n")
 
     def close(self, code, *expected):
-        self.assertEqual(self.factory("close", "DEMO-1"), code, self.output)
+        self.assertEqual(self.factory("close", "--record-only", "DEMO-1"), code, self.output)
         for text in expected:
             self.assertIn(text, self.output)
 
@@ -513,13 +513,13 @@ class CannotCloseTest(CloseCase):
 
     def test_an_old_format(self):
         self.write("docs/specs/demo/demo-3-old.md", "---\nticket: DEMO-3\n---\n")
-        self.assertEqual(self.factory("close", "DEMO-3"), 2)
+        self.assertEqual(self.factory("close", "--record-only", "DEMO-3"), 2)
         self.assertIn(contract.OLD_FORMAT, self.output)
 
     def test_an_unexpected_exception(self):
         for error in (ValueError("boom"), KeyboardInterrupt()):
             with mock.patch.object(approval, "verify", side_effect=error):
-                self.assertEqual(self.factory("close", "DEMO-1"), 2)
+                self.assertEqual(self.factory("close", "--record-only", "DEMO-1"), 2)
         with mock.patch.object(against_repo, "leftovers", side_effect=ValueError("boom")):
             self.report()
             self.rebase(m="1")

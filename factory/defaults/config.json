@@ -6,6 +6,7 @@
   "maxCostUsdPerRun": 25,
   "worktrees": false,
   "design": {"command": ["claude", "/phiwer:wf-design {ticket} {description}"]},
+  "close": {"command": ["claude", "--model", "sonnet", "Read {prompt_file} and follow it, to close {ticket}."]},
   "roles": {"builder": "opus", "reviewer": "opus"},
   "workers": {
     "opus": {"adapter": "claude", "model": "claude-opus-5-5", "effort": "medium", "maxCostUsd": 5, "timeoutSec": 3600},

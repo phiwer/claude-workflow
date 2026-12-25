@@ -72,6 +72,8 @@ def _next(root, spec, config, branch, finished, misfit, refusal, started, work, 
     if _passed(reports, spec, config):
         record = close.record_path(spec["doc"])
         if os.path.isfile(os.path.join(root, record)) and close._cut(read_text(os.path.join(root, record)))[1]:
+            if record in changed_files(root):
+                return f"The close record is complete but not committed. Next:\n  factory close {spec_id}"
             return f"Built and closed, see {record}"
         return f"A build of this text passed. Next:\n  factory close {spec_id}"
     if _passed(kept, spec, config):

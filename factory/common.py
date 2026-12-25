@@ -10,10 +10,14 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# An install has the two scripts beside the code; a checkout has them in the plugin, until WF-16.
+# An install has the plugin's scripts and references that it uses beside the code; a checkout has them in
+# the plugin.
 SCRIPTS = os.path.join(HERE, "scripts")
 if not os.path.isdir(SCRIPTS):
     SCRIPTS = os.path.join(os.path.dirname(HERE), "phiwer", "scripts")
+REFERENCES = os.path.join(HERE, "references")
+if not os.path.isdir(REFERENCES):
+    REFERENCES = os.path.join(os.path.dirname(HERE), "phiwer", "references")
 GUARDRAILS_SCRIPT = os.path.join(SCRIPTS, "run-guardrails.py")
 
 

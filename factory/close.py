@@ -1,13 +1,15 @@
-"""Checks and completes the close record of a built spec, `<spec without .md>.close.md`. A person or
-/wf-close writes what was judged; the hashes, commits, counts and token totals come from here.
+"""Checks and completes the close record of a built spec, `<spec without .md>.close.md`. A person, or
+the close session that `factory close` starts, writes what was judged; the hashes, commits, counts and
+token totals come from here.
 
-Nothing is committed and nobody is asked. FactoryError means that this spec cannot be closed; what a
+Nothing is committed and nobody is asked: close_session.py does that around it. FactoryError means that this spec cannot be closed; what a
 person has to do comes back as a list of problems."""
 import csv
 import datetime
 import os
 import posixpath
 import re
+import sys
 
 from . import against_repo, approval, contract, progress
 from .common import (FactoryError, changed_files, git, guardrails, head, load_script, one_line, read_text,
@@ -42,14 +44,31 @@ def record_path(doc):
     return doc[:-len(".md")] + ".close.md"
 
 
+class NoPassedBuild(FactoryError):
+    """The spec has no report of a passed build of its text."""
+
+
+def passed_build(root, config, target):
+    """(spec, approval, every build report of the ID, the passed report, the later ones that did not
+    pass). Raises NoPassedBuild without a passed build."""
+    spec = approval.load(root, contract.find(root, config["specDir"], target))
+    approved = approval.verify(root, spec)
+    built = reports(root, spec["id"], config["reportDir"])
+    report, later = _passed_report(built, spec, config)
+    return spec, approved, built, report, later
+
+
+def print_problems(path, problems):
+    """Each problem of `close` on standard error."""
+    for problem in problems:
+        print(problem if isinstance(problem, str) else contract.format_problems(path, [problem]), file=sys.stderr)
+
+
 def close(root, config, target):
     """(path of the close record, problems). The problems are (line, message) tuples about the record and
     the working tree, or `verify: ...` texts; without any, the generated part is written."""
-    spec = approval.load(root, contract.find(root, config["specDir"], target))
-    approved = approval.verify(root, spec)
+    spec, approved, built, report, later = passed_build(root, config, target)
     path = record_path(spec["doc"])
-    built = reports(root, spec["id"], config["reportDir"])
-    report, later = _passed_report(built, spec, config)
     report_commit = _report_commit(root, spec, config, report)
     rebased = git(root, "merge-base", "--is-ancestor", report["head"], "HEAD", check=False).returncode != 0
     after, same_code = _after_the_build(root, spec, config, path, report_commit)
@@ -135,8 +154,8 @@ def _passed_report(reports, spec, config):
     own = [r for r in reports if r["number"] == spec["version"]]
     passed = [r for r in own if r.get("result") == "passed" and r.get("sha256") == spec["sha256"]]
     if not passed:
-        raise FactoryError(f"{spec['id']} version {spec['version']} has no report of a passed build in "
-                           f"{config['reportDir']}/")
+        raise NoPassedBuild(f"{spec['id']} version {spec['version']} has no report of a passed build in "
+                            f"{config['reportDir']}/")
     report = passed[-1]
     return report, [r for r in own if r["run"] > report["run"] and r.get("result") != "passed"]
 

@@ -424,7 +424,7 @@ class FindTest(TicketCase):
         self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
         git(self.root, "switch", "-q", "-c", "demo-1-v2")
         trees = self.worktrees()
-        for command in (("check",), ("approve", "--yes"), ("build",), ("status",), ("close",)):
+        for command in (("check",), ("approve", "--yes"), ("build",), ("status",), ("close", "--record-only")):
             for cwd in (self.root, self.home):
                 with self.subTest(command=command, cwd=cwd):
                     self.assertEqual(self.run_in(cwd, command[0], "DEMO-1", *command[1:]), 2, self.output)
