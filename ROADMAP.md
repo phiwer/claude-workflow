@@ -17,6 +17,9 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 6. WF-7: the structural contract
 7. WF-33: `factory stats`, with WF-27 before it
 
+WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
+not decided.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -709,3 +712,52 @@ depend on them. A new worktree does not have them; the developer's checkout does
 - What is left of WF-24 afterwards, and whether to close it.
 
 **Depends on:** WF-23. Suggested tier: medium.
+
+## WF-36 Evals that tell models apart: project rules, harder cases, price against performance
+
+**Goal:** for each step of the factory, one table shows which model does the work well enough, and at what price.
+
+**Why:** the evals already run a case with any worker (`--worker`) and compare two runs (`--baseline`), but there are
+only two cases for `implement` and two for `review`, all tiny. Most models may pass them all, and then the cheapest one
+wins without proof. The reviewer also judges every project rule in `CLAUDE.md` and `.claude/rules`, mapped to a check or
+not, and no case shows whether it finds a breach.
+
+**Proposed:**
+- Cases for rules that an LLM judges (the user's idea, 2026-12-25). For each rule a pair: a change that breaks it, and a
+  similar one that keeps it. The existing graders are enough: `anyMatch` on the finding's `rule` and `file`, and
+  `noneMatch` or the verdict for the clean one. Start with rules that no check can enforce.
+- Harder cases from past tickets, first WF-16, 18, 23 and 28, which needed fixes after a clean review.
+- A comparison of several workers in one table: for the reviewer the breaches found and the false alarms, for the builder
+  the pass rate, and for both the cost per passed trial and the time.
+
+**To settle:**
+- Where a project keeps the cases for its own rules, and whether a rule without a pair is reported, as
+  `check-rule-coverage.py` does for checks.
+- Whether rules are judged all at once, as now, or in smaller groups with a cheaper model.
+- How many trials a comparison needs before a difference counts.
+- How to keep the reviewer's prompt from being tuned to the cases: some of them are held back.
+
+**Depends on:** nothing for the rule cases; WF-32 gives cases from a Java project. Suggested tier: medium.
+
+## WF-37 Models from OpenRouter as workers, with their cost
+
+**Goal:** any role can be filled by a model behind an API key, such as one from OpenRouter, and its cost counts like that
+of the others.
+
+**Why:** the `command` adapter runs any program, but always reports no usage and no cost. An eval then shows $0, and
+`maxCostUsdPerRun` does not stop a build.
+
+**Proposed:**
+- Start with the reviewer. It only reads and gets the whole diff, so it is the safest place for another model.
+- A worker that reports its tokens and cost. OpenRouter returns the cost with every response.
+- The API key comes from an environment variable, never from the committed config, and is not in any record of a run.
+- The builder later: it needs an agent that edits files and runs commands. OpenCode is a candidate; OpenRouter does not
+  support models of other vendors in Claude Code.
+
+**To settle:**
+- How the reviewer reads files around the change and the project's rules: through an agent, or in the prompt.
+- Whether OpenCode reports the cost of a run without a terminal. Not verified.
+- Which projects may send their code to OpenRouter and the provider behind it.
+- How a builder of another vendor is kept from committing and pushing, as `DENIED_TOOLS` does for Claude Code.
+
+**Depends on:** WF-36, to judge the result. Suggested tier: medium.
