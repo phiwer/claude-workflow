@@ -124,14 +124,8 @@ class ApproveTest(FixtureCase):
         self.assertEqual(terminal.asked, 2)
         self.assertLess(self.out.index(f"slug-tests    {SLUG_TEST}"), self.out.index("Run them now? [y/N]"))
         for line in ("DEMO-2 version 1: Rename shorten and add slugs", DOC,
-                     "Chunk 1: Rename shorten to shortened   (AC3)", "  delete legacy.py",
-                     f"AC1  new        slug-tests    fails now, as it should   {SLUG_TEST}",
-                     "AC4  unchanged  tests         passes now",
-                     "AC5  manual     for you to look at after the build",
-                     "Removed `shorten`: 5 files, 4 in chunks, 1 kept",
-                     "Removed `legacy`: 1 file, 1 in chunks, 0 kept",
-                     "Changed `report_line`: 2 files, 1 in chunks, 1 kept",
-                     "Allows changes to protected files: none"):
+                     "  1. Rename shorten to shortened",
+                     "Protected files among them: none"):
             self.assertIn(line, self.out.splitlines())
         self.assertNotIn("Not read by", self.out)
         found = read_json(os.path.join(self.root, APPROVAL))
@@ -172,10 +166,10 @@ class ApproveTest(FixtureCase):
         self.write(".factory/guardrails.json", self.read(".factory/guardrails.json").replace(
             '"version": 1', '"version": 1, "protectedPaths": ["CHANGE*"]'))
         self.commit("settings")
-        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+        self.assertEqual(self.approve("DEMO-2", "--yes", "--details"), 0, self.err)
         for text in ("This spec runs these commands", "Chunk 2: Add slugify",
-                     "Allows changes to protected files: CHANGELOG.md",
-                     "Not read by the factory: ## Rollout"):
+                     "Protected files among them: CHANGELOG.md",
+                     "Not read by the factory:\n  ## Rollout"):
             self.assertIn(text, self.out)
         self.assertNotIn("[y/N]", self.out)
         self.assertEqual(read_json(os.path.join(self.root, APPROVAL))["confirmedBy"], "--yes")
@@ -415,7 +409,7 @@ class BaselineTest(FixtureCase):
         results, problems = self.baseline()
         self.assertEqual((results["slug-tests"], problems), ("not started", []))
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
-        self.assertIn("cannot start now", self.out)
+        self.assertIn("ok, cannot start until the build", self.out)
         self.assertEqual(read_json(os.path.join(self.root, APPROVAL))["baseline"]["slug-tests"], "fail")
 
     def test_a_check_that_writes_into_the_tree(self):

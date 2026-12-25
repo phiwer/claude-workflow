@@ -258,12 +258,12 @@ class CheckTest(RepoCase):
         self.assertEqual(data["chunks"][1]["files"], [{"op": "create", "path": "b.txt", "text": "need"}])
 
     def test_summary(self):
-        self.assertEqual(self.factory("check", "DEMO-1"), 0)
-        self.assertIn("Approval: approved by t at ", self.output)
-        self.assertIn("chunk 2 (to do): Add b\n    implement: LLM, builder = fake", self.output)
+        self.assertEqual(self.factory("check", "DEMO-1", "--details"), 0)
+        self.assertIn("Valid, and fits the repo. approved by t at ", self.output)
+        self.assertIn("  chunk 2 (to do): Add b\n      implement: LLM, builder = fake", self.output)
         os.remove(APPROVAL)
         self.assertEqual(self.factory("check", "DEMO-1"), 0)
-        self.assertIn("Approval: DEMO-1 version 1 is not approved", self.output)
+        self.assertIn("Valid, and fits the repo. DEMO-1 version 1 is not approved", self.output)
 
     def test_problems(self):
         self.write(DOC, SPEC.replace("covers: None", "covers: AC7").replace("- create `a.txt`: need", "a.txt"))

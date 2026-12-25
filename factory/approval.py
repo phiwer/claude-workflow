@@ -88,51 +88,127 @@ def commands(spec):
         "\n".join(f"  {c['name']:<{width}}  {c['run']}" for c in spec["checks"])
 
 
-def _count(paths):
-    return f"{len(paths)} file" + ("" if len(paths) == 1 else "s")
+def _first_sentence(text):
+    """Up to the first `.`, `!` or `?` outside backticks that white space or the end follows, with
+    ` [...]` when something is left out."""
+    text, quoted = " ".join(text.split()), False
+    for index, char in enumerate(text):
+        if char == "`":
+            quoted = not quoted
+        elif char in ".!?" and not quoted and (index + 1 == len(text) or text[index + 1].isspace()):
+            rest = text[index + 1:].strip()
+            return text[:index + 1] + (" [...]" if rest else "")
+    return text
 
 
-def summary(root, spec, config, results):
-    """What a person approves. `results` come from against_repo.baseline."""
-    lines = [f"{spec['id']} version {spec['version']}: {spec['title']}", spec["doc"], ""]
+def manual(spec):
+    """The lines `  <id>  <first sentence>` of the manual criteria."""
+    found = [c for c in spec["criteria"] if c["kind"] == "manual"]
+    width = max((len(c["id"]) for c in found), default=0)
+    return [f"  {c['id']:<{width}}  {_first_sentence(c['text'])}" for c in found]
+
+
+def _plural(count, word):
+    return f"{count} {word}" + ("" if count == 1 else "s")
+
+
+def _files(spec):
+    """The sentence about what the build may change, without the chunks under it."""
+    ops, globs = {}, []
     for chunk in spec["chunks"]:
-        lines.append(f"Chunk {chunk['number']}: {chunk['title']}   "
+        for f in chunk["files"]:
+            path = f["path"]
+            if not against_repo.guardrails._is_literal(path):
+                if path not in globs:
+                    globs.append(path)
+            elif f["op"] == "delete" or ops.get(path) != "delete" and \
+                    (f["op"] == "create" or path not in ops):
+                ops[path] = f["op"]
+    matches = f"whatever matches {', '.join(globs)}" if globs else ""
+    if ops or not globs:
+        counts = ", ".join(f"{op} {list(ops.values()).count(op)}" for op in ("create", "change", "delete"))
+        text = f"{_plural(len(ops), 'file')} ({counts})" + (f" and {matches}" if matches else "")
+    else:
+        text = matches
+    return f"The build may change {text}, in {_plural(len(spec['chunks']), 'chunk')}:"
+
+
+def _protected(root, spec):
+    guardrails = against_repo.guardrails
+    globs = against_repo.project_config(root)["protectedPaths"]
+    return sorted({f["path"] for chunk in spec["chunks"] for f in chunk["files"]
+                   if guardrails._is_literal(f["path"])
+                   and any(guardrails.glob_match(glob, f["path"]) for glob in globs)})
+
+
+def summary(root, spec, config, checks, state=""):
+    """What everyone needs before approving. `checks`: the lines of against_repo.verdict, or the one
+    line that says why the checks did not run; `state`: the approval's state, for check."""
+    head_part = [f"{spec['id']} version {spec['version']}: {spec['title']}", spec["doc"]]
+    if state:
+        head_part.append(f"Valid, and fits the repo. {state}")
+    files = [_files(spec)] + [f"  {chunk['number']}. {chunk['title']}" for chunk in spec["chunks"]]
+    files.append(f"Protected files among them: {', '.join(_protected(root, spec)) or 'none'}")
+    lines = manual(spec)
+    person = ["For you to check after the build:"] + lines if lines else \
+        ["Nothing for you to check after the build."]
+    return "\n\n".join("\n".join(part) for part in (head_part, list(checks), files, person) if part)
+
+
+def details(root, spec, config, results):
+    """The rest of what a person approves. `results` come from against_repo.baseline, or are None
+    when the checks did not run."""
+    parts = []
+    files = ["Files:"]
+    for chunk in spec["chunks"]:
+        files.append(f"  Chunk {chunk['number']}: {chunk['title']}   "
                      f"({', '.join(chunk['covers']) or 'covers no criterion'})")
-        lines += [f"  {f['op']} {f['path']}" for f in chunk["files"]] + [""]
+        files += [f"    {f['op']} {f['path']}" for f in chunk["files"]]
+    parts.append(files)
 
-    own = {c["name"]: c["run"] for c in spec["checks"]}
-    says = {"pass": "passes now", "fail": "fails now, as it should",
-            "not started": "cannot start now, counts as failing"}
-    rows = [(c["id"], c["kind"], c["check"], says[results[c["check"]]], own.get(c["check"], ""))
-            if c["check"] else (c["id"], c["kind"], None, "for you to look at after the build", "")
-            for c in spec["criteria"]]
-    ids = max(len(row[0]) for row in rows)
-    names = max(len(row[2] or "") for row in rows)
-    texts = max(len(row[3]) for row in rows if row[2]) if names else 0
-    for key, kind, check, text, command in rows:
-        middle = f"{check:<{names}}  {text:<{texts}}" if check else text
-        lines.append(f"{key:<{ids}}  {kind:<9}  {middle}   {command}".rstrip())
+    if spec["criteria"]:
+        own = {c["name"]: c["run"] for c in spec["checks"]}
+        new = {c["check"] for c in spec["criteria"] if c["kind"] == "new"}
+        rows = [(c["id"], c["kind"], c["check"],
+                 against_repo.result_text(results[c["check"]], c["check"] in new)
+                 if results is not None and c["check"] in results else "", own.get(c["check"], ""))
+                if c["check"] else (c["id"], c["kind"], None, "", "") for c in spec["criteria"]]
+        ids = max(len(row[0]) for row in rows)
+        names = max(len(row[2] or "") for row in rows)
+        texts = max((len(row[3]) for row in rows if row[2]), default=0)
+        criteria = ["Criteria:"]
+        for key, kind, check, text, command in rows:
+            if check is None:
+                middle = "for a person"
+            else:
+                middle = f"{check:<{names}}  " + (f"{text:<{texts}}   " if texts else "") + command
+            criteria.append(f"  {key:<{ids}}  {kind:<9}  {middle}".rstrip())
+        parts.append(criteria)
 
+    found = [c for c in spec["criteria"] if c["kind"] == "manual"]
+    width = max((len(c["id"]) for c in found), default=0)
+    parts.append(["Manual criteria in full:"] + [f"  {c['id']:<{width}}  {c['text']}" for c in found]
+                 if found else [])
+
+    impact = []
     for groups in against_repo.impact_files(root, spec, config):
         entry = groups["entry"]
         where = f" in `{entry['in']}`" if entry["in"] else ""
-        found = groups["kept"] + groups["inChunks"] + groups["outside"]
-        lines.append(f"{entry['kind'].capitalize()} `{entry['name']}`{where}: {_count(found)}, "
-                     f"{len(groups['inChunks'])} in chunks, {len(groups['kept'])} kept")
-    guardrails = against_repo.guardrails
-    globs = against_repo.project_config(root)["protectedPaths"]
-    protected = {f["path"] for chunk in spec["chunks"] for f in chunk["files"]
-                 if guardrails._is_literal(f["path"])
-                 and any(guardrails.glob_match(glob, f["path"]) for glob in globs)}
-    lines.append(f"Allows changes to protected files: {', '.join(sorted(protected)) or 'none'}")
-    if spec["notRead"]:
-        lines.append("Not read by the factory: " + ", ".join(f"## {name}" for name in spec["notRead"]))
-    return "\n".join(lines)
+        mentioned = groups["kept"] + groups["inChunks"] + groups["outside"]
+        impact.append(f"  {entry['kind'].capitalize()} `{entry['name']}`{where}: "
+                      f"{_plural(len(mentioned), 'file')}, "
+                      f"{len(groups['inChunks'])} in chunks, {len(groups['kept'])} kept")
+    parts.append(["Names under Impact:"] + impact if impact else [])
+    parts.append(["Not read by the factory:"] + [f"  ## {name}" for name in spec["notRead"]]
+                 if spec["notRead"] else [])
+    return "\n\n".join("\n".join(part) for part in parts if part)
 
 
-def _yes(question):
-    print(f"{question} [y/N] ", end="", flush=True)
-    return sys.stdin.readline().strip().lower() in ("y", "yes")
+def _ask(question, more=False):
+    """`yes`, `no`, or with `more` also `details`, when the answer is d."""
+    print(f"{question} [y/N{', d for details' if more else ''}] ", end="", flush=True)
+    answer = sys.stdin.readline().strip().lower()
+    return "yes" if answer in ("y", "yes") else "details" if more and answer == "d" else "no"
 
 
 def _commit(root, config, spec):
@@ -145,7 +221,7 @@ def _commit(root, config, spec):
     print(f"Committed {len(paths)} file{'' if len(paths) == 1 else 's'} as {sha[:10]} in {root}")
 
 
-def approve(root, config, target, yes=False):
+def approve(root, config, target, yes=False, more=False):
     """Returns the exit code: 0 approved, 1 a person said no. Problems raise FactoryError."""
     if git(root, "var", "GIT_COMMITTER_IDENT", check=False).returncode != 0:
         raise FactoryError("approve commits the approval, but git cannot commit here: user.name and "
@@ -171,17 +247,24 @@ def approve(root, config, target, yes=False):
 
     if spec["checks"]:
         print(commands(spec))
-        if not yes and not _yes("Run them now?"):
+        if not yes and _ask("Run them now?") != "yes":
             print("Nothing was run, and the spec is not approved.")
             return 1
     print("Running the checks:", flush=True)
     results, problems = against_repo.baseline(root, spec)
     stop_on(doc, problems, against_repo.what_to_do(spec, results))
-    print("\n" + "\n".join(against_repo.verdict(spec, results)))
-    print("\n" + summary(root, spec, config, results) + "\n")
-    if not yes and not _yes("Approve this spec? Nothing can change it afterwards."):
-        print("The spec is not approved.")
-        return 1
+    print("\n" + summary(root, spec, config, against_repo.verdict(spec, results)) + "\n")
+    if more:
+        print(details(root, spec, config, results) + "\n")
+    while not yes:
+        answer = _ask("Approve this spec? Nothing can change it afterwards.", more=not more)
+        if answer == "yes":
+            break
+        if answer == "no":
+            print("The spec is not approved.")
+            return 1
+        more = True     # the checks have run already: d shows what they found, and asks again
+        print("\n" + details(root, spec, config, results) + "\n")
 
     if contract.spec_hash(_read_bytes(root, doc)) != spec["sha256"]:
         raise FactoryError(f"{doc} changed meanwhile; nothing is approved. Run approve again")

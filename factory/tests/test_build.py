@@ -157,9 +157,10 @@ class FixtureBuildTest(BuildCase):
             self.assertIn(part, text)
         self.assertNotIn("Listed under change", text)
 
-        self.assertEqual(self.build(args=("DEMO-2", "--run-checks"), command="check"), 0, self.output)
+        self.assertEqual(self.build(args=("DEMO-2", "--run-checks", "--details"), command="check"), 0,
+                         self.output)
         self.assertIn("chunk 2 (done)", self.output)
-        self.assertIn("The checks were not run", self.output)
+        self.assertIn("Checks: not run, because they show the state before the build", self.output)
 
     def test_not_approved_or_changed(self):
         self.edit(("typed by hand", "typed by foot"))
