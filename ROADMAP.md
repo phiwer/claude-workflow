@@ -460,3 +460,59 @@ its skill. The same holds for the hand-overs: `/wf-design` ends by telling the d
 
 **Depends on:** WF-28 (the session start and the config shape). Part of WF-22 steps 2 and 4.
 Suggested tier: medium.
+
+## WF-30 Output that shows the forest: `approve`, `check` and `build` say what a result means
+
+**Goal:** someone who does not know the factory's internals sees at a glance whether all is well, what happens
+next and what is left for them to do. The details are there on request.
+
+**Why:** found on the first runs of WF-26 (2026-12-25). Before a build, the checks of `new` criteria have to
+fail, and the factory knows it, but prints `branch-names: fail`. In `factory build`, three such lines are
+followed by `PASS`, which looks like a contradiction. `factory approve` gives no overall verdict, and prints
+the raw commands, every file and one row per criterion with equal weight; the manual criteria, the only part a
+person has to act on, are somewhere in the middle.
+
+**Decided (2026-12-25):** one ticket covers `factory approve`, `factory check --run-checks` and
+`factory build`.
+
+**Proposed:**
+- One shared wording for check results. An expected failure never shows as `fail`: `ok, fails until the build`
+  or `ok, passes`. Only a real surprise is shown as a problem, with its output and what to do next. The lines
+  come from `baseline` in `factory/against_repo.py`, which all three commands use.
+- `approve` gives the verdict first, then what the build may change and what the person checks afterwards:
+
+  ```
+  Checks: all 6 as expected
+    3 prove the new behaviour: they fail now and must pass after the build
+    3 guard what exists: they pass now and must still pass
+
+  The build may change 5 files, none of them protected, in 1 chunk:
+    1. Read the last two branch names from their full refs
+
+  For you to check after the build:
+    AC8  the clean-up step in phiwer/skills/wf-close/SKILL.md
+
+  Approve this spec? Nothing can change it afterwards. [y/N]
+  ```
+
+- The files, the commands and the table of criteria go behind `--details`. The spec's own commands are still
+  shown before "Run them now?", because the person agrees to run them.
+- `build` prints numbered steps with plain names, not `preflight` and `implement chunk 1 attempt 1/3`:
+
+  ```
+  [1/4] Checking the starting point ... ok (100s)
+          3 checks fail now and must pass after the build
+          3 checks pass now and must still pass
+  [2/4] Chunk 1 of 1: Read the last two branch names from their full refs
+          writing the code, attempt 1 of 3 ...
+  [3/4] Checking the finished work
+  [4/4] Reviewing the changes
+  ```
+
+**To settle:**
+- Whether the build report and `factory status` get the same wording.
+- What exactly `--details` shows, and whether `build` has it too.
+- The short text of a manual criterion in `approve`: the spec has only its full text.
+- What a parked or failed build prints in this style, next to the ways on of WF-18.
+
+**Depends on:** nothing. Suggested tier: medium.
