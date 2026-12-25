@@ -196,22 +196,23 @@ def _newer_elsewhere(root, config, spec_id, branch):
                posixpath.normpath(config["reportDir"])]
     here = _state([f"{folder}/{name}" for folder in folders if os.path.isdir(os.path.join(root, folder))
                    for name in os.listdir(os.path.join(root, folder))], config, spec_id)
-    refs = git(root, "for-each-ref", "--format=%(refname)%00%(refname:short)%00%(objectname)%00%(symref)",
+    refs = git(root, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)",
                "refs/heads", "refs/remotes").stdout
     states, by_commit = {}, {}
     for line in refs.splitlines():
-        ref, short, commit, symref = line.split("\0")
+        ref, commit, symref = line.split("\0")
         if ref == f"refs/heads/{branch}" or symref and ref.endswith("/HEAD"):
             continue
         if commit not in by_commit:
             names = git(root, "ls-tree", "-z", "--name-only", "--full-tree", commit, "--",
                         *(f"{folder}/" for folder in folders), check=False).stdout.split("\0")
             by_commit[commit] = _state(names, config, spec_id)
-        states[short] = by_commit[commit]
+        states[ref] = by_commit[commit]
     best = max(states.values(), default=here)
     if best <= here:
         return ""
-    where = ", ".join(short for short, state in states.items() if state == best)
+    # The name without its first two parts: refs/heads/demo-2 gives demo-2, refs/remotes/origin/main origin/main.
+    where = ", ".join(dict.fromkeys(ref.split("/", 2)[2] for ref, state in states.items() if state == best))
     what = f"Version {best[0]} of {spec_id}" if best[0] > here[0] else \
         f"A newer build of {spec_id} version {best[0]}"
     return f"{what} is on another branch: {where}\nGo on there."

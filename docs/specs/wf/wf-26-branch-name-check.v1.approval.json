@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-26",
+    "version": 1,
+    "file": "wf-26-branch-name-check.v1.md",
+    "sha256": "35fd3bf75c8b2cdbbeb7da5043be842344d202be1778daa59abd87bd7a9874ea"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-25T13:48:57+00:00",
+  "confirmedBy": "prompt",
+  "commit": "77823b625dd5e2a1a70cf88bc618c9b76fdb68a9",
+  "baseline": {
+    "branch-names": "fail",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "default-branch-tag": "fail",
+    "status-tag": "fail",
+    "rule-coverage": "pass"
+  }
+}

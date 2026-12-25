@@ -395,6 +395,11 @@ branch out could run `factory build` with nothing else.
 
 ## WF-26 The branch-name rule as a guardrail check
 
+**Status:** done, built and closed 2026-12-25:
+[docs/specs/wf/wf-26-branch-name-check.v1.md](docs/specs/wf/wf-26-branch-name-check.v1.md), with its
+[close record](docs/specs/wf/wf-26-branch-name-check.v1.close.md). The check `branch-names` in
+`.factory/guardrails.json` enforces GIT-1, in the code and in the skills.
+
 **Goal:** `[GIT-1]` in `CLAUDE.md` (read a branch name from its full ref, never with `--short` or
 `%(refname:short)`) is enforced by a check in `.factory/guardrails.json`, not only by prose.
 

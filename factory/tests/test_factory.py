@@ -724,6 +724,18 @@ class OwnRepoTest(RepoCase):
         common.refuse_own_repo(self.root)
 
 
+class DefaultBranchTest(RepoCase):
+    def test_same_named_tag_does_not_change_the_default_branch(self):
+        git(self.root, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+        git(self.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        git(self.root, "tag", "origin/trunk")
+        self.assertEqual(common.default_branch(self.root), "trunk")
+
+    def test_same_named_tag_origin_head_outside_the_remote_falls_back(self):
+        git(self.root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/heads/demo-1")
+        self.assertEqual(common.default_branch(self.root), "main")
+
+
 class FactoryNamedTest(RepoCase):
     def test_report_and_run_json(self):
         self.assertEqual(self.build(done(a="1"), done(b="2"), review()), 0, self.output)
