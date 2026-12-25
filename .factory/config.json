@@ -1,6 +1,7 @@
 {
   "version": 1,
   "maxCostUsdPerRun": 40,
+  "worktrees": false,
   "workers": {
     "opus": {"adapter": "claude", "model": "claude-opus-5-5", "effort": "medium", "maxCostUsd": 10, "timeoutSec": 3600}
   }
