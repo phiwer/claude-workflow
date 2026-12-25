@@ -5,6 +5,42 @@ Open tasks for the phiwer workflow plugin, added as we progress. Each task is de
 snapshot [docs/discovery/software-factory/2026-12-14-discovery.md](docs/discovery/software-factory/2026-12-14-discovery.md),
 section 10.
 
+## Order
+
+Decided 2026-12-25, after a review of the factory against a general guide to software factories:
+
+1. WF-35: worktrees become an option (put first later the same day)
+2. WF-30: output that says what a result means
+3. WF-29: `factory close` starts the close session
+4. WF-31: prove that the new tests test the change
+5. WF-32: one real delta-report ticket through the factory
+6. WF-7: the structural contract
+7. WF-33: `factory stats`, with WF-27 before it
+
+WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
+
+## WF-7 The structural contract
+
+**Goal:** only a person creates structure. The spec declares the new public types, packages and dependencies
+between packages, and a guardrail check fails a chunk that adds any other. Nothing declared means that nothing
+may be added.
+
+**Why:** the discovery gave this a higher priority than the build runner, which came first only so that the
+check could not be skipped. It left this roadmap on 2026-12-20. Until it exists, a build may add any structure
+inside the files that its chunk lists. The discovery has the reasoning and the full task, in sections 6, 8
+and 10.
+
+**To settle:**
+- The format of the declared block, and how a project supplies its current public surface (proposed in the
+  discovery: a configured command).
+- What WF-32 shows: which structure a builder adds undeclared in a real Java project, and how much of it
+  ArchUnit rules already catch.
+- Whether the constraints file, the contract critic lens and the change-request format belong here or in a
+  ticket of their own.
+
+**Depends on:** WF-3 (done). The spec structure check that it also needed (WF-5) is largely covered by
+`factory check`. After WF-32. Suggested tier: large.
+
 ## WF-14 An immutable spec as the contract for the build
 
 **Goal:** define the contract for a spec that is the input to the build phase. Once a spec is
@@ -295,6 +331,9 @@ Step 1 of WF-22. Designed in [docs/specs/wf/wf-23-ticket-branch.v1.md](docs/spec
 
 ## WF-24 Testing a ticket's work locally
 
+**Status:** paused 2026-12-25, until WF-32 is done. Mostly replaced by WF-35: without a
+worktree, the ticket is already in the developer's checkout. What is left is for those who keep worktrees on.
+
 **Goal:** a developer can run, debug and try out a ticket's work in the IDE and local setup they already use,
 without pointing the IDE at another folder, while the factory keeps building in the ticket's worktree.
 
@@ -325,6 +364,8 @@ chunk by hand, should not take more than one command.
 **Depends on:** WF-23. Suggested tier: medium.
 
 ## WF-25 The ticket from the branch you are on
+
+**Status:** paused 2026-12-25, until WF-32 is done.
 
 **Goal:** in the ticket's own checkout the ID is never typed: `factory build`, `factory status` and the rest
 take it from the branch that is checked out. The ID is needed only where no ticket's branch is.
@@ -516,3 +557,142 @@ person has to act on, are somewhere in the middle.
 - What a parked or failed build prints in this style, next to the ways on of WF-18.
 
 **Depends on:** nothing. Suggested tier: medium.
+
+## WF-31 Prove that the new tests test the change
+
+**Goal:** a chunk passes only when its new checks depend on the code it changed, and a person sees when a build
+took something out of an existing test.
+
+**Why:** a `new` check has to fail before the build, but `baseline` in `factory/against_repo.py` accepts almost
+any failure, and usually the check fails only because its test does not exist yet. The builder then writes that
+test, so an empty one would pass. Only the reviewer could notice, and its verdict does not stop a build.
+
+**Proposed:**
+- After a chunk has passed its guardrails, run its `new` checks again with the tests kept and the other files
+  as they were before the chunk. Each has to fail; one that passes fails the chunk.
+- The build report lists the lines that the build removed from test files that existed before it.
+
+**To settle:**
+- How the factory knows which files are tests: probably a list of globs in `.factory/guardrails.json`.
+- Checks that are no tests, such as a `grep` over a skill or a version number, and chunks that change only
+  tests.
+- Several chunks behind one criterion: which state "before" is.
+- Where the old state is put together: a temporary worktree leaves the build's own tree alone, but lacks the
+  files that git ignores.
+- The extra time, when the checks are already a large part of a build (5.1 of 8.6 minutes in WF-26).
+- Whether a person can also approve tests written during the design, which no chunk may then change. Today a
+  failing test in the project's own suite stops the approval.
+
+**Known limit:** for a new module the check fails without the code whatever the test asserts, so a weak test
+still passes there. The reviewer stays the only guard for that.
+
+**Depends on:** nothing. Suggested tier: medium.
+
+## WF-32 One real delta-report ticket through the factory
+
+**Goal:** one real ticket of delta-report goes from design to close with the factory, and what goes wrong
+becomes tickets here.
+
+**Why:** the factory has only built this repo, which is Python with the standard library only. delta-report is
+a Java project with Maven and ArchUnit, so it tests what this repo cannot: slow checks, a real build tool and
+architecture rules as a gate.
+
+**Proposed:**
+- Set delta-report up by hand: `.factory/guardrails.json` with its compile, unit test and ArchUnit checks, and
+  `.factory/config.json` where the defaults do not fit. The workspace of WF-22 is not needed first.
+- Pick a medium ticket that is needed anyway and that adds some structure, as input for WF-7.
+- Note the time and cost per phase, the attempts, the hand-backs, the fixes after the build's review, and the
+  structure that the builder added without the spec asking for it.
+
+**To settle:** which ticket, and which checks are fast enough to run after every chunk.
+
+**Depends on:** WF-31, by the order above. Suggested tier: none, it is a trial; the ticket has its own.
+
+## WF-33 `factory stats`: how the factory does over many tickets
+
+**Goal:** one command adds up what the factory already records, so that a trend is visible.
+
+**Why:** every run records its steps, attempts, times and cost, and every close its later commits, but nothing
+adds them up. By hand on 2026-12-25, over WF-14, 16, 18, 23, 26 and 28: 23 of 24 chunks passed at the first
+attempt, yet WF-16, 18, 23 and 28 needed fixes after a clean review.
+
+**Proposed:** per ticket and in total:
+- chunks that passed at the first attempt, retries and parked builds
+- tickets with fix commits after a clean build review
+- cost and tokens of design, build and close, with failed runs included
+- time spent in checks and in LLM calls
+
+**To settle:** what can come from committed files only (build reports, close records, the ledger), since the
+run folders are local; and how fixes are told from other commits after the build.
+
+**Depends on:** WF-27, or the tokens of phases that share a session are counted twice. Suggested tier: small.
+
+## WF-34 Run the tests in parallel
+
+**Goal:** the factory tests take a fraction of the time, in CI and in every build and close, without testing less.
+
+**Why:** `unittest` runs everything one after another. In CI the factory tests take 11 of the 12 minutes of the
+Windows job, 4 to 6 on macOS and under 2 on Linux (runs of 2026-12-23), and every push waits for Windows. A
+runner of our own would not help: the slow systems are the ones it could not run easily, and the repo is public.
+
+**Measured (2026-12-25, Linux, 20 cores):** the 8 test files, each in its own process and 6 at a time, all pass,
+in 35 seconds. Their times add up to 103 seconds. `test_build.py` (35 s) and `test_status.py` (26 s) are the
+longest, so one process per file can never be faster than `test_build.py`.
+
+**Proposed:**
+- A small runner, standard library only, that starts one process per test file, at most as many at a time as
+  there are cores, prints the output of the ones that fail, and fails when any of them fails or runs no test.
+- The check `factory-tests` in `.factory/guardrails.json` and `.github/workflows` both use it.
+- Split `test_build.py` if it holds up the rest.
+
+**To settle:**
+- Whether to split by file or by test class.
+- How many processes the GitHub runners take before the tests that depend on timing or signals get unreliable.
+- Whether the macOS job may block a merge: on 2026-12-25 it failed once because GitHub had no free runner.
+
+**Depends on:** nothing. It makes the extra check runs of WF-31 cheaper. Suggested tier: small.
+
+## WF-35 Worktrees are an option
+
+**Goal:** a ticket is designed, built and closed on its branch in the developer's own checkout. A worktree of
+its own is a setting, for those who want several tickets side by side.
+
+**Why:** since WF-23 every ticket gets a worktree, and for one person with one ticket at a time that is more
+trouble than it is worth (the user, 2026-12-25). In WF-26 alone, the same roadmap entry ended up in two checkouts
+and blocked the close, and roadmap numbers that were taken in the main checkout looked free in the worktree.
+The IDE and local setup do not follow to the other folder either (WF-24).
+
+**Proposed:**
+- A key in `.factory/config.json`, such as `"worktrees": true`, off by default. Only `factory start` (and so
+  `factory design`) reads it. The other commands find the ticket's home by its branch (`find` in
+  `factory/ticket.py`), which already covers the main checkout.
+- Off: `factory start <ID>` switches the checkout it runs in to the ticket's highest version branch, or creates
+  `<id>` there, with the same choice of branch as today. It needs a clean tree, see below.
+- On: as today.
+- A ticket whose branch is already checked out somewhere stays there, whatever the setting says.
+- The skills and the README stop assuming a worktree. `/wf-close` already prints a different clean-up when the
+  home is the main checkout.
+- Not the old `worktreesEnabled`: that used Claude Code's worktrees and other branch names (WF-23, D4).
+
+**Decided (2026-12-25):** a ticket starts from a clean tree.
+- When `factory start` has to switch branches, it refuses if git shows any changed, staged or untracked file. It
+  names the files and the ways out: commit them, move them away, or have git ignore them (`.gitignore`, or
+  `.git/info/exclude` for one person's files). `.claude/workflow/` does not count, as in the build.
+- Untracked files count because a check can see them: a test could pass here thanks to a file that was never
+  committed, and fail in CI.
+- `factory build` and `factory close` already refuse such files, so this only says it earlier. And with a clean
+  tree at the start, every new file is the build's, so nothing has to record which files were there before.
+
+**Known limit:** files that git ignores, such as `.env` or build output, do not stop a start, and a check can
+depend on them. A new worktree does not have them; the developer's checkout does. CI finds it, on a fresh checkout.
+
+**To settle:**
+- Where a new branch starts: at the HEAD of the checkout, as today, may now be another ticket's branch.
+- What happens when `factory start` is run for a second ticket while the first is parked or being built in the
+  same checkout.
+- That `factory build` runs in the checkout the developer edits: whether edits during a build are noticed, and
+  WF-23's D5, which takes uncommitted files that the open chunk lists for that chunk's work.
+- WF-22 says that the factory never switches the developer's checkout; this changes that.
+- What is left of WF-24 afterwards, and whether to close it.
+
+**Depends on:** WF-23. Suggested tier: medium.
