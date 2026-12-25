@@ -18,6 +18,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "title": {"type": "string", "minLength": 1, "description": "What a build prints for the step, and the name of the step in a message. Absent: the id. No effect on a forEach group."},
         "uses": {"enum": ["preflight", "guardrails", "commit", "checks"]},
         "run": {"type": "string", "minLength": 1, "description": "Shell command. Exit 0 is pass, anything else is fail."},
         "timeoutSec": {"type": "number", "exclusiveMinimum": 0},

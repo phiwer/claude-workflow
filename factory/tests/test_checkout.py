@@ -361,13 +361,13 @@ class BuildTest(CheckoutCase):
                          self.output)
         warning = f"Until it ends, do not edit files in {self.root} or switch its branch.\n"
         self.assertIn(warning, self.output)
-        self.assertLess(self.output.index(warning), self.output.index("-> preflight"))
+        self.assertLess(self.output.index(warning), self.output.index("[1/5] Checking the starting point"))
         self.assertGreater(self.output.index(warning), self.output.index("Building DEMO-1"))
 
     def test_a_switched_branch_parks_and_touches_nothing(self):
         shell = "git switch -q other && echo x > staged.txt && git add staged.txt"
         self.assertEqual(self.factory("build", "DEMO-1", calls=(self.switching(shell, a="1"),)), 1, self.output)
-        self.assertIn("PARKED", self.output)
+        self.assertIn("Parked, a person has to decide", self.output)
         self.assertIn("the checkout was switched from demo-1 to other during the build", self.output)
         self.assertIn("Switch back to demo-1 and run `factory build DEMO-1` again", self.output)
         self.assertNotIn("Ways on", self.output)

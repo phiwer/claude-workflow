@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 from factory import against_repo, approval, cli  # noqa: E402
 from factory.common import git  # noqa: E402
 from test_approval import APPROVAL, DOC, SLUG_TEST, FixtureCase, Terminal  # noqa: E402
-from test_build import BuildCase, chunk_1  # noqa: E402
+from test_build import REVIEW, STOP, BuildCase, chunk_1, chunk_2  # noqa: E402
 
 RENAME_TEST = "`python3 -m unittest tests.test_shortened`, timeout 60"
 NEW = "  2 prove the new behaviour: they fail now and must pass after the build"
@@ -156,8 +156,9 @@ class WordsTest(FixtureCase):
         self.ready_to_build()
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
         self.build()     # no worker answers, so it stops after the first step
-        self.assertIn("  slug-tests    ok, fails until the build\n", self.output)
-        self.assertIn(f"Checks: all 3 as expected\n{NEW}\n{GUARD}\n", self.output)
+        self.assertIn("\n        slug-tests    ok, fails until the build\n", self.output)
+        indent = " " * 8
+        self.assertIn(f"\n{indent}Checks: all 3 as expected\n{indent}{NEW}\n{indent}{GUARD}\n", self.output)
 
     def test_a_build_that_finds_a_problem_gives_no_advice(self):
         self.ready_to_build()
@@ -352,6 +353,99 @@ class CheckTest(FixtureCase):
         self.assertEqual(self.check("--json", "--details"), 0, self.err)
         self.assertEqual(json.loads(self.out)["id"], "DEMO-2")
         self.assertEqual(self.err, "")
+
+
+def major_review():
+    return {"answer": {"docDrift": [], "findings": [
+        {"severity": "major", "file": "textkit.py", "line": 1, "rule": "r", "problem": "p", "suggestion": "x"}]}}
+
+
+class BuildOutputTest(BuildCase):
+    def lines(self):
+        return self.output.splitlines()
+
+    def test_numbered_steps_with_plain_names(self):
+        self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 0, self.output)
+        numbered = [line for line in self.lines() if line.startswith("[")]
+        self.assertEqual(numbered, [
+            "[1/5] Checking the starting point", "[2/5] Chunk 1 of 2: Rename shorten to shortened",
+            "[3/5] Chunk 2 of 2: Add slugify", "[4/5] Checking the finished work", "[5/5] Reviewing the changes"])
+        text = self.output
+        for part in ("\n[2/5] Chunk 1 of 2: Rename shorten to shortened\n        writing the code, attempt 1 of 3\n"
+                     "        ok, ", "\n        checking the change\n        ok, ", "\n        committing\n        ok, "):
+            self.assertIn(part, text)
+        self.assertRegex(text, r"\n        committing\n        ok, \d+s: [0-9a-f]{10}\n")
+        self.assertRegex(text, r"\nBuilt: DEMO-2 version 1, \$0\.00\nBuild report: docs/builds/\S+\n"
+                               r"Records: \.factory/runs/DEMO-2/\S+\n\nFor you to check:\n"
+                               r"  AC5  The new line in `CHANGELOG\.md` tells an author what they can do now\.\n\n"
+                               r"Next: factory close DEMO-2\n$")
+        self.assertNotIn("preflight", text)
+        self.assertNotIn("Look at this", text)
+
+    def test_a_failed_attempt_is_tried_again(self):
+        old = self.read("report.py").replace("import shorten\n", "import shortened as shorten\n")
+        self.assertEqual(self.build(chunk_1(files={"report.py": old}), chunk_1(), chunk_2(), REVIEW), 0,
+                         self.output)
+        self.assertRegex(self.output, r"\n        checking the change\n        problem, \d+s: impact report\.py "
+                                      r"\(mentions shorten\)\. Trying again\.\n"
+                                      r"        writing the code, attempt 2 of 3\n")
+
+    def test_the_reason_a_build_stopped_is_the_same_everywhere(self):
+        self.assertEqual(self.build(chunk_1(), chunk_2(**STOP)), 1, self.output)
+        why = "Chunk 2, writing the code, attempt 1 of 3: the plan is wrong"
+        self.assertRegex(self.output, r"\n        writing the code, attempt 1 of 3\n        stopped, \d+s\n\n"
+                                      r"Parked, a person has to decide: DEMO-2 version 1, \$0\.00\n"
+                                      f"Why: {why}\nBuild report: ")
+        self.assertEqual(self.output.count(why), 1, self.output)
+        self.assertIn(f"## Why it stopped\n\n> {why}\n", self.report())
+        self.build(command="status")
+        self.assertIn(f"  > {why}\n", self.output)
+        # Going on: the finished chunk keeps its number, and the open one's work is checked first.
+        self.assertEqual(self.build(REVIEW), 0, self.output)
+        self.assertIn("[1/5] Checking the starting point\n        the checks are not run, because the build of "
+                      "this version has begun\n        ok, ", self.output)
+        self.assertIn("\n[2/5] Chunk 1 of 2: Rename shorten to shortened\n        built already\n"
+                      "[3/5] Chunk 2 of 2: Add slugify\n        checking the change, attempt 1 of 3\n", self.output)
+
+    def test_a_review_that_is_not_clean(self):
+        for answer, reason in ((major_review(), "1 blocker/major in findings"), ({"raw": "sorry"}, "")):
+            self.assertEqual(self.build(chunk_1(), chunk_2(), answer), 0, self.output)
+            self.assertIn("\n[5/5] Reviewing the changes\n        not clean, ", self.output)
+            self.assertIn(". The build goes on.\n", self.output)
+            after = self.output.split("\nBuilt: DEMO-2 version 1")[1]
+            self.assertIn(f"\n\nLook at this: Reviewing the changes: {reason}", after)
+            self.assertLess(after.index("Look at this"), after.index("For you to check"))
+            self.assertEqual(after.count("Look at this"), 1)
+            git(self.root, "reset", "-q", "--hard", "HEAD~3")
+
+    def test_a_step_without_a_title_shows_its_id(self):
+        flow = json.loads(self.read_file(os.path.join(os.path.dirname(HERE), "defaults", "build.json")))
+        folder = os.path.join(os.path.dirname(HERE), "defaults")
+
+        def plain(step):
+            step.pop("title", None)
+            for key in ("prompt", "output"):
+                if key in step:
+                    step[key] = os.path.normpath(os.path.join(folder, step[key]))
+            for inner in step.get("steps", []):
+                plain(inner)
+        for step in flow["steps"]:
+            plain(step)
+        flow.pop("$schema")
+        path = os.path.join(self.tmp, "plain.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(flow, handle)
+        self.assertEqual(self.build(chunk_1(), chunk_2(**STOP), args=("DEMO-2", "--workflow", path)), 1,
+                         self.output)
+        self.assertIn("[1/5] preflight\n", self.output)
+        self.assertIn("\n[2/5] Chunk 1 of 2: Rename shorten to shortened\n        implement, attempt 1 of 3\n",
+                      self.output)
+        self.assertIn("\n        guardrails\n", self.output)
+        self.assertIn("\nWhy: Chunk 2, implement, attempt 1 of 3: the plan is wrong\n", self.output)
+
+    def read_file(self, path):
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
 
 
 if __name__ == "__main__":
