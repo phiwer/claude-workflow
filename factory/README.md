@@ -21,14 +21,14 @@ Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM ha
 factory start DEMO-1                    # switch this checkout to the ticket's branch; prints its folder
 factory start --worktree DEMO-1         # or give the ticket a worktree of its own
 factory design DEMO-1 [description]     # start the ticket, and the design session in its home
-factory check DEMO-1                    # validate the spec, show the steps and workers
+factory check DEMO-1                    # validate the spec, show its summary; --details adds the steps
 factory approve DEMO-1                  # run its checks, show a summary, ask, record and commit the approval
 factory build DEMO-1                    # build it, in the ticket's home
 factory status DEMO-1                   # show where it stands and how to go on; changes nothing
 factory close DEMO-1                    # check and complete the close record of a built spec
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.7.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.8.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -100,8 +100,16 @@ DEMO-1` when that command would get there.
 1. **Write** a spec, see [the input](#1-input-the-spec). `/wf-design` writes this format.
 2. **Approve** it. `approve` compares the spec with the repo: do the listed files exist, is every
    mention of a removed or changed name covered, do the checks for new behaviour fail now and do all
-   others pass? It asks before it runs the spec's own commands and again before it approves. `--yes`
-   skips both questions, for scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
+   others pass? It asks before it runs the spec's own commands and again before it approves. Each check's
+   line says what its result means, such as `ok, fails until the build` or `PROBLEM: passes already`.
+   With a problem it stops with exit 2, and `What to do:` says how to fix each kind. Otherwise it prints
+   a summary that starts with what a person needs: the title and path, the verdict
+   (`Checks: all 6 as expected`), how many files the build may change in which chunks, the protected
+   files among them, and the first sentence of each manual criterion, for you to check after the build.
+   At the question, `d` prints the details (the files per chunk, a row per criterion, the names under
+   Impact, the manual criteria in full, the sections the factory does not read) and asks again,
+   without running a check again. `--details` prints them right away. `--yes` skips both questions, for
+   scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
    the text (after CRLF becomes LF), and it is committed with the spec and the rest of the ticket's
    uncommitted design output as `DEMO-1 Approve version 1: <title>`. It first checks that git can commit
    (`user.name` and `user.email`). Run on a text that is approved already, it asks nothing and commits
@@ -119,8 +127,36 @@ DEMO-1` when that command would get there.
    [the close record](#5-the-close-record), and `close` checks and completes it. After a rebase, a merge
    or commits that followed the build, it runs every check again and searches for removed names.
 
-`check --run-checks` runs the checks too, without asking. An approval records who decided what; it is
-not a security control.
+`check` prints the same summary, with `Valid, and fits the repo.` and the approval's state under the path,
+and says `Checks: not run` unless `--run-checks` runs them too, without asking. `--details` adds the details
+and the steps with their workers. An approval records who decided what; it is not a security control.
+
+**What a build prints.** The steps are numbered, with the chunks among them, and named by their `title`:
+
+```
+[1/4] Checking the starting point
+        Checks: all 6 as expected
+        ok, 100s
+[2/4] Chunk 1 of 1: Read the last two branch names from their full refs
+        writing the code, attempt 1 of 3
+        ok, 178s, $0.44
+        checking the change
+        problem, 61s: check factory-tests. Trying again.
+        ...
+[3/4] Checking the finished work
+        ok, 60s
+[4/4] Reviewing the changes
+        ok, 32s, $0.35
+
+Built: WF-26 version 1, $0.79
+```
+
+After a step comes `ok`, `problem` (the chunk is tried again), `not clean` (a step with `onFail: continue`;
+the build goes on, and `Look at this:` repeats it after `Built:`) or `stopped`. Then come the build report,
+the records, the manual criteria `For you to check:` and the next command. A run that ends early says
+`Parked, a person has to decide`, `Failed`, `Stopped by an error` or `Interrupted`, and after `Why:` the
+step and the reason, such as `Chunk 2, writing the code, attempt 1 of 3: the plan is wrong`. The build
+report and `factory status` show the same reason.
 
 **A correction is a new version:** a new file ending in `.v2.md`, approved again. It starts over, without
 version 1's chunks, see [After a stopped build](#after-a-stopped-build).
@@ -311,6 +347,9 @@ To add a linter to every chunk, put `{"id": "lint", "run": "npm run lint"}` afte
 - **Not configurable:** a group ends with `guardrails` and then `commit`, and only a step in a
   group may write. So no workflow can commit unchecked work. The build report is not a step: every
   run that gets past `preflight` writes one.
+
+A step may have a `title`, which a build prints in place of its `id`; the default workflow gives each step
+one, such as `Checking the starting point` for `preflight`. On a `forEach` group it has no effect.
 
 Paths are relative to the workflow file. The checks themselves are in `.factory/guardrails.json`,
 see the main README; a build needs that file committed.

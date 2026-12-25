@@ -114,10 +114,11 @@ version: 1
      edge cases above, and the tests your project rules demand. "Not in the output" proves
      something only if it would have been there otherwise: say how. "new": the check fails before the
      build and passes after it. "unchanged": the check passes before and after. One check cannot be
-     both. "manual": no command can judge it. -->
+     both. "manual": no command can judge it. Start a manual criterion with a sentence that says what
+     to look at: `approve`, `check` and the end of a build show only that first sentence. -->
 - AC1 [new: <check>]: When <situation>, <what> shall <result>.
 - AC2 [unchanged: <check>]: <what> shall still <result>.
-- AC3 [manual]: <what a person looks at, and what good looks like>
+- AC3 [manual]: A person <looks at what>. <What good looks like.>
 
 ## Chunks
 <!-- Required. Each is one commit that passes all checks on its own, in this order. The files are a
