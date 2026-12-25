@@ -10,7 +10,8 @@ model: sonnet
 Set up the feature workflow for this project by detecting the tech stack, proposing
 appropriate project agents, and creating the necessary config files. The default flow is
 `/wf-design` → `factory approve` → `factory build` → `/wf-close` (design-first,
-Elephant-Goldfish), each ticket on its own branch and in its own worktree from `factory start <ID>`.
+Elephant-Goldfish), each ticket on its own branch from `factory start <ID>`: by default in the
+developer's own checkout, which it switches to that branch, and in a worktree of its own on request.
 `factory` is a command-line tool, installed separately, that the user runs in a terminal. The plugin
 ships its own researcher, goldfish, critic and code-reviewer agents, so the project agents created
 here are domain specialists that `/wf-design` can call on for research and review.
@@ -54,12 +55,12 @@ only the keys named there, each with the user's consent.
 ### Step 0b: Check the Factory
 
 Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
-0.5.0 or later is needed.
+0.7.0 or later is needed.
 - **Command missing:** print the install lines, `uv tool install
   git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
   `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
   and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
-- **Version below 0.5.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
+- **Version below 0.7.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
 
@@ -278,7 +279,8 @@ Note whether `{specDir}` exists; if not, it will be created by the first `/wf-de
 .factory/config.json?" with "Yes (Recommended)" and "No, I will do it myself". On yes, write
 `{"version": 1, "specDir": "{specDir}"}`, or set only that key in an existing file. Tell the user to
 commit it before the first `/wf-design`, which stops as long as the two differ: the build refuses an
-uncommitted file like this one, and a new worktree would not have it.
+uncommitted file like this one, and so does `factory start`, because switching the checkout to a
+ticket's branch needs a tree without uncommitted files, and a new worktree would not have it.
 
 **Roadmap file (optional).** Projects that track tickets in an issue tracker (Jira, GitHub
 Issues) have no roadmap file; projects without one may keep their board in the repo. Look for
@@ -428,8 +430,9 @@ already present:
 - `{discoveryDir}/` (`discoveryDir` from the config, default `docs/discovery/`), where
   `/wf-discover` writes its docs and diagrams
 - the lens file's path, if `lensFile` is set and the file is not tracked. Suggest committing it
-  instead: each ticket is designed in its own worktree (`factory start`), which does not have an
-  untracked file, and `/wf-design` then goes on with the bundled lenses only.
+  instead: a ticket started in a worktree of its own (`factory start --worktree`, or
+  `"worktrees": true` in `.factory/config.json`) does not have an untracked file there, and
+  `/wf-design` then goes on with the bundled lenses only.
 
 Never exclude `{specDir}/`: the factory refuses to build a spec that git ignores. If an earlier version
 of this skill added that line to the exclude file, say so and remove it if the user agrees. Someone who
@@ -470,10 +473,12 @@ not apply. Items 1, 2 and 5 need `project-config.json`; if it is missing, say so
 4. **The exclude file** (`git rev-parse --git-path info/exclude`) has a line for `{specDir}/`, from an
    earlier local-only setup: offer to remove that line, since the factory refuses to build a spec that
    git ignores.
-5. **The worktree switch is set**: a key whose name starts with `worktrees`, from before 3.3.0. It is
-   retired: `factory start <ID>` now gives every ticket its own branch and worktree, beside the main
-   checkout, and the skills no longer use Claude Code's worktrees (`.claude/worktrees/`). Offer to
-   remove the key, and say why.
+5. **The worktree switch is set**: a key in `project-config.json` whose name starts with `worktrees`,
+   from before 3.3.0. It is retired: the skills no longer use Claude Code's worktrees
+   (`.claude/worktrees/`), and `factory start <ID>` gives every ticket its own branch, in the current
+   checkout by default. Offer to remove the key, and say why. Someone who wants a worktree per ticket
+   sets `"worktrees": true` in `.factory/config.json` instead, which the factory reads and which is
+   committed, or passes `--worktree` to `factory start` or `factory design` for one ticket.
 
 ### Step 4b: Move old specs to the per-prefix layout
 
@@ -626,10 +631,10 @@ Otherwise display:
 ### Available commands
 - /wf-discover          Explore and communicate an idea with diagrams, ending in tasks (optional, before /wf-design)
 - /wf-design            Plan a ticket (default) — spec, goldfish test, critic, your approval
-- factory start <ID>    In a terminal: give the ticket its own branch and worktree; /wf-design runs it for you
+- factory start <ID>    In a terminal: switch this checkout to the ticket's branch (--worktree: a worktree of its own); /wf-design runs it for you
 - factory approve <ID>  In a terminal: check the spec against the repo, record your approval and commit it
-- factory build <ID>    In a terminal: build the approved spec chunk by chunk, in the ticket's worktree
-- /wf-close             In the ticket's worktree, before the merge: close record, retrospective, rule updates
+- factory build <ID>    In a terminal: build the approved spec chunk by chunk, in the ticket's home; do not edit files there meanwhile
+- /wf-close             In the ticket's home, before the merge: close record, retrospective, rule updates
 - /wf-clear-context     Clear workflow context to start fresh
 ```
 

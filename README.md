@@ -39,7 +39,8 @@ uv tool upgrade phiwer-factory
 /reload-plugins
 ```
 
-The skills of 3.4.0 need factory 0.6.0 or later. Coming from 3.2 or earlier, read
+The skills of 3.5.0 need factory 0.7.0 or later. Coming from 3.4 or earlier, read
+[Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
 first.
 
@@ -79,10 +80,25 @@ The upgrade never resets paths you chose in `project-config.json`. It may remove
 and `.factory/config.json` when a build would need them, and stops at the start if the factory is
 missing or too old. The context excerpts are regenerated, as they are on any run.
 
+### Upgrading to 3.5.0
+
+A ticket is now worked on in your own checkout by default: `factory start TRA-1` switches the checkout it
+runs in to the ticket's branch, and a worktree is an option (see [Worktrees](#worktrees)). What to do:
+
+1. **Upgrade the factory** to 0.7.0 or later: `uv tool upgrade phiwer-factory`.
+2. **To keep a worktree per ticket**, as in 3.3.0 and 3.4.0, set `"worktrees": true` in
+   `.factory/config.json` and commit it. For one ticket, `factory start --worktree TRA-1` or
+   `factory design --worktree TRA-1` does the same.
+3. **Worktrees that exist stay in use:** a ticket whose branch is checked out in one keeps it as its home,
+   whatever the setting.
+
+A switch needs a tree without changed, staged or untracked files that git does not ignore, and a new
+ticket branch now starts at the default branch, not at your `HEAD`.
+
 ### Upgrading to 3.3.0
 
-Every ticket now has its own branch and worktree, named after its ID, from the first draft to the close
-(see [Worktrees](#worktrees)). What to do:
+With 3.3.0, every ticket got its own branch and worktree, named after its ID, from the first draft to the
+close. Since 3.5.0 the worktree is an option, see above. What was to do for 3.3.0:
 
 1. **Upgrade the factory** to 0.5.0 or later: `uv tool upgrade phiwer-factory`. `factory build` takes no
    branch option any more, and finds out by itself whether a stopped chunk's work is uncommitted.
@@ -138,11 +154,11 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 |---|---|---|
 | `/phiwer:wf-discover` | Opus | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
 | `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec early and keeps it current while you plan, argues the design with you toward six gates, dispatches **researchers**, tests the spec with a **goldfish** (fresh subagent given only its path), runs a **critic** for large tier (optional for medium), plus opt-in [lens critics](#critic-lenses) when the design has such risks. It checks the spec with `factory check --run-checks`, asks whether you agree, and prints the next two commands. It never runs them. After a [stopped build](#after-a-stopped-build) it helps you choose how to go on, and writes version 2 if the plan was wrong. |
-| `factory design` | none | In a terminal, anywhere in the repo. Runs `factory start`, then opens the `/wf-design` session in the ticket's worktree, with your description. When the session ends, it prints `factory status` and checks an unapproved draft without running its checks. |
-| `factory start` | none | In a terminal, or run by `/wf-design`. Gives the ticket its own branch and worktree, beside your checkout, and prints its folder. The design, the approval, the build and the close happen there. |
+| `factory design` | none | In a terminal, anywhere in the repo. Runs `factory start`, then opens the `/wf-design` session in the ticket's home, with your description. When the session ends, it prints `factory status` and checks an unapproved draft without running its checks. |
+| `factory start` | none | In a terminal, or run by `/wf-design`. Gives the ticket its own branch and prints its home: by default your checkout, switched to that branch, or with `--worktree` a worktree beside it. The design, the approval, the build and the close happen there. |
 | `factory approve` | none | In a terminal. Compares the spec with the repo, runs its checks, asks you, records your approval with the hash of the text, and commits it with the spec. From then on nobody edits the spec. |
-| `factory build` | Opus by default, see [Factory](#factory) | In a terminal, in the ticket's worktree. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. If it stops before that, `factory status` shows how to go on. |
-| `/phiwer:wf-close` | Sonnet | In the ticket's worktree, before the merge. Goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), has `factory close` check and complete it, and feeds lessons into CLAUDE.md / `.claude/rules`. |
+| `factory build` | Opus by default, see [Factory](#factory) | In a terminal, in the ticket's home; do not edit files there or switch its branch until it ends. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. If it stops before that, `factory status` shows how to go on. |
+| `/phiwer:wf-close` | Sonnet | In the ticket's home, before the merge. Goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), has `factory close` check and complete it, and feeds lessons into CLAUDE.md / `.claude/rules`. |
 
 ```
 /phiwer:wf-discover <description of the idea>    # optional; ends in proposed tasks
@@ -150,24 +166,25 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 
 ```bash
 # in a terminal, anywhere in the repo
-factory design TRA-1 [description]    # the branch tra-1, in ../<repo>.worktrees/tra-1; opens
+factory design TRA-1 [description]    # switches this checkout to the branch tra-1; opens
                                       # /phiwer:wf-design there; drafts are commits on tra-1
+factory design --worktree TRA-1 [description]    # the same in ../<repo>.worktrees/tra-1
 ```
 
 ```bash
-# in a terminal, in the ticket's worktree
+# in a terminal, in the ticket's home
 factory approve TRA-1          # commits the approval
-factory build TRA-1
+factory build TRA-1            # do not edit files in the home until it ends
 ```
 
 ```
-# new session, in the ticket's worktree
+# new session, in the ticket's home
 /phiwer:wf-close TRA-1
 ```
 
-`/wf-design` runs `factory start` itself when you start it in your own checkout, and then sends you to
-`factory design TRA-1`, which goes on in the worktree with the description you gave it (attach any
-images again there). Then merge the branch. A rebase between the build and the close is fine; a squash is not, because
+`/wf-design` runs `factory start` itself. When the home is the checkout of its session, it goes on there;
+when it is a worktree, it sends you to `factory design TRA-1`, which goes on in the worktree with the
+description you gave it (attach any images again there). Then merge the branch. A rebase between the build and the close is fine; a squash is not, because
 `factory close` finds the build by its commits.
 
 If the build stops before it is done, run `/phiwer:wf-design TRA-1` again, see
@@ -183,11 +200,12 @@ and no build: `/wf-design` makes the change itself.
 The factory is not part of the plugin, and it needs no Claude Code session:
 
 ```bash
-factory design TRA-1 [description]    # start the ticket, open the design session in its worktree
-factory start TRA-1                   # the ticket's branch and worktree; prints its folder
+factory design TRA-1 [description]    # start the ticket, open the design session in its home
+factory start TRA-1                   # switch this checkout to the ticket's branch; prints its folder
+factory start --worktree TRA-1        # or give the ticket a worktree of its own
 factory check TRA-1                   # validate a spec and show the plan
 factory approve TRA-1                 # compare it with the repo, ask you, commit the approval
-factory build TRA-1                   # build it, in the ticket's worktree
+factory build TRA-1                   # build it, in the ticket's home
 factory status TRA-1                  # show where it stands and how to go on; changes nothing
 factory close TRA-1                   # check and complete the close record; /wf-close runs this
 factory template                      # print the spec format
@@ -212,7 +230,8 @@ See [factory/README.md](factory/README.md).
 ```
 
 The same file says which model builds and which one reviews; `--worker builder=<name>` changes that for
-one run. The spec has no say in it.
+one run. The spec has no say in it. `"worktrees": true` in it gives every new ticket a worktree of its
+own, see [Worktrees](#worktrees).
 
 **The spec format** is described in [factory/spec-template.md](factory/spec-template.md), and
 `factory template` prints it. `/wf-design` writes it, but any tool or person can.
@@ -267,7 +286,7 @@ A lens critic checks a design for one kind of risk, from a checklist. The plugin
 A project can add lenses of its own: name a file in `lensFile` (see Config), with one `## <name>`
 heading per lens, a "Use when:" line and a checklist, like the bundled
 [critic-lenses.md](phiwer/skills/wf-design/references/critic-lenses.md). These do not count against the
-limit of two. Commit the file, so that the tickets' worktrees have it too. Project conventions belong in `CLAUDE.md`
+limit of two. Commit the file, so that a ticket's worktree has it too. Project conventions belong in `CLAUDE.md`
 and `.claude/rules/`, which every phase already follows.
 
 ### Config
@@ -562,20 +581,36 @@ tasks when the idea is dropped. Its token usage goes to
 
 ### Worktrees
 
-Every ticket is worked on in its own checkout, its **home**, on a branch named after its ID: `tra-1`
-for version 1, `tra-1-v2` for version 2. `factory start TRA-1` creates it as a git worktree beside your
-checkout, `../<repo>.worktrees/tra-1`, on the ticket's highest version branch if there is one (also one
-that is only on `origin`, after your own `git fetch`), else on a new branch at your `HEAD`. It prints the
-folder, so `cd "$(factory start TRA-1)"` works. Your own checkout is never switched, and several tickets
-can be designed and built side by side.
+Every ticket is worked on in a checkout that has its branch, its **home**. The branch is named after the
+ID: `tra-1` for version 1, `tra-1-v2` for version 2. By default the home is your own checkout:
+`factory start TRA-1` switches the checkout it runs in to the ticket's branch, so your IDE, its run
+configurations and your ignored files such as `.env` stay where they are. A worktree is an option, for
+two tickets side by side: `factory start --worktree TRA-1` creates one beside your checkout,
+`../<repo>.worktrees/tra-1`. `"worktrees": true` in `.factory/config.json` makes that the default, and
+`--no-worktree` overrides it for one ticket. `factory design` takes the same options, before the ID
+(`factory design --worktree TRA-1 fix it`).
+
+Both take the ticket's highest version branch if there is one (also one that is only on `origin`, after
+your own `git fetch`), else a new branch that starts at the default branch, not at your `HEAD`, so a new
+ticket is never stacked on another one's unmerged work. To stack on purpose, create the branch with git
+first. `factory start` prints the folder, so `cd "$(factory start TRA-1)"` works.
+
+The switch of your checkout needs a clean tree: with a changed, staged or untracked file it refuses, lists
+the files, and leaves everything as it was. Commit them, move them away, or have git ignore them
+(`.gitignore`, or `.git/info/exclude` for files of your own); files that git ignores never stop it. It
+also refuses while a build runs in the checkout, and in a worktree of another ticket. With the first
+ticket's work committed, `factory start TRA-2` switches to the second one and `factory start TRA-1`
+switches back. A ticket that has a home stays there, whatever the option or the setting says.
 
 Every factory command for a ticket finds the home by the branch that is checked out, wherever you run
-it, also in a moved worktree, or in your own checkout when that has the branch (as in CI). `/wf-design`
-commits each draft there (`TRA-1 Draft version 1`) and never pushes: push the branch to share a draft.
-`factory approve` commits the approval, and `factory build` builds there without options. The skills'
-context file lives in the home too, under `.claude/workflow/`; only `project-config.json` is read from
-the main checkout, which a worktree lacks. After the merge, `/wf-close` has printed the commands that
-remove the worktree and the ticket's branches.
+it, also in a moved worktree. `/wf-design` commits each draft there (`TRA-1 Draft version 1`) and never
+pushes: push the branch to share a draft. `factory approve` commits the approval, and `factory build`
+builds there without options. While a build runs, do not edit files in the home or switch its branch:
+the builder cannot tell your edits from its own, so they may be reverted or committed. A build whose
+branch is switched stops as parked; switch back and run `factory build TRA-1` again. The skills' context
+file lives in the home too, under `.claude/workflow/`; only `project-config.json` is read from the main
+checkout, which a worktree lacks. After the merge, `/wf-close` has printed the commands that switch your
+checkout back to the default branch, or remove the worktree, and delete the ticket's branches.
 
 ---
 

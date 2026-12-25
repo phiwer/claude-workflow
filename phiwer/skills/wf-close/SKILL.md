@@ -41,12 +41,15 @@ else `docs/design`.
 - Command missing: print the install lines and stop:
   `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv
   warns about the `PATH`.
-- Version below 0.5.0: print `uv tool upgrade phiwer-factory` and stop.
+- Version below 0.7.0: print `uv tool upgrade phiwer-factory` and stop.
 - A close format other than 1: say that this skill was written for close format 1, and stop.
 
-**The ticket's home.** The ticket was built on its own branch, in its own checkout. Run
+**The ticket's home.** The ticket was built on its own branch, in the checkout that has that branch: by
+default the developer's own checkout, or a worktree of its own when it was started with one. Run
 `factory start {TICKET}`, which prints that checkout's path (on exit 2, show its message and stop), and
-compare it with `ROOT`, both through `cd "<dir>" && pwd -P`. If they differ, tell the user to run
+compare it with `ROOT`, both through `cd "<dir>" && pwd -P`. When no checkout had the branch, it switches
+`ROOT` to it, which needs a tree without uncommitted files, or creates a worktree when the project's
+`.factory/config.json` sets `"worktrees": true`. If the paths differ, tell the user to run
 `cd "{home}"`, start Claude Code there and run `/wf-close {TICKET}`, and stop.
 
 **Context file.** `{ROOT}/.claude/workflow/{TICKET}-context.json`. It may be missing, for example on a
@@ -298,8 +301,13 @@ follow `Failure policy`.
 2. **Clean-up after the merge.** Keep the home and its branch now: the branch is not merged yet. Print
    the commands for after the merge, to run in the main checkout:
    - `git worktree remove "{ROOT}"`, when the home is not the main checkout (in `ROOT`,
-     `git rev-parse --path-format=absolute --git-dir` and `... --git-common-dir` print different paths). When it is the main checkout, say that it
-     has to be switched to another branch first, such as the one the ticket was merged into.
+     `git rev-parse --path-format=absolute --git-dir` and `... --git-common-dir` print different paths).
+   - When the home is the main checkout, it has to leave the ticket's branch before that branch can be
+     deleted. Find the default branch: the output of `git symbolic-ref refs/remotes/origin/HEAD` without
+     `refs/remotes/origin/`; if that fails, `main` or `master`, whichever exists
+     (`git show-ref --verify --quiet refs/heads/<name>`). Print `git switch <default branch>` as the first
+     command. When there is none, say that the checkout has to be switched to another branch first, such
+     as the one the ticket was merged into.
    - `git branch -d {branch}`, for the branch that is checked out in `ROOT`.
    - `git branch -D <branch>` for each earlier version branch of the ticket. List the names with
      `git for-each-ref --format='%(refname:lstrip=2)' 'refs/heads/{ticket-lower}' 'refs/heads/{ticket-lower}-v*'`

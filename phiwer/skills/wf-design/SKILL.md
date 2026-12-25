@@ -89,26 +89,33 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.6.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.7.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
    `docs/specs`), not from `project-config.json`. If it differs from the `specDir` above, stop and
    offer to write `.factory/config.json` as `{"version": 1, "specDir": "<the skills' specDir>"}`,
    or to add the key to the existing file. The user commits it at once, before the ticket's home is
-   made: `factory start` refuses an uncommitted `.factory/config.json`, because the new worktree would
-   not have it, and the build refuses an uncommitted file that is not design output. Go on once it is
-   committed.
+   made: `factory start` refuses an uncommitted `.factory/config.json`. Switching this checkout to the
+   ticket's branch needs a tree without uncommitted files, and a new worktree would not have the file.
+   The build also refuses an uncommitted file that is not design output. Go on once it is committed.
 
 **The ticket's home (medium and large only).** A ticket is designed, approved, built and closed on its
-own branch (`{ticket-lower}`, from version 2 on `{ticket-lower}-v<n>`), in its own checkout: the
-**home**. Go there once the tier is confirmed and the factory is checked (Step 2), and at once on
-resume (Step 1). If the ticket ID only comes from Step 2b, go there right after Step 2b.
-1. Run `factory start {TICKET}`. It prints the home's path on standard output, and creates the branch
-   and a worktree beside the main checkout when the ticket has no home yet. On exit 2, show its message
-   and stop.
+own branch (`{ticket-lower}`, from version 2 on `{ticket-lower}-v<n>`), in the checkout that has that
+branch: the **home**. By default that is the developer's own checkout; a worktree of its own only on
+request. Go there once the tier is confirmed and the factory is checked (Step 2), and at once on resume
+(Step 1). If the ticket ID only comes from Step 2b, go there right after Step 2b.
+1. Run `factory start {TICKET}`, or `factory start --worktree {TICKET}` when the user asked for a
+   folder of its own (to work on two tickets side by side). It prints the home's path on standard
+   output. When the ticket has no home yet, it switches the checkout it runs in, `ROOT`, to the
+   ticket's branch, or, with `--worktree` or `"worktrees": true` in `.factory/config.json`, creates a
+   worktree beside the main checkout on it. A new branch starts at the default branch. The switch needs
+   a tree without changed, staged or untracked files that git does not ignore. A ticket that has a home
+   stays there, whatever the option. On exit 2, show its message (it lists the files that stop a
+   switch, and the ways out) and stop.
 2. Compare the path with `ROOT`, both through `cd "<dir>" && pwd -P`.
-   - The same: go on here.
+   - The same: go on here. `ROOT` may just have been switched to the ticket's branch, so its files can
+     differ from what you read before: read again what you need.
    - Different: write the context file in the home, `{home}/.claude/workflow/{TICKET}-context.json`,
      as in Step 3 (with the tier, and the Jira state if Step 2b ran; keep the keys of a file that is
      there already). If the arguments hold a description, save it there too, under the key
@@ -129,9 +136,11 @@ Find the spec with the glob `{specDir}/{prefix}/{ticket-lower}-*.v*.md`, without
 information.
 
 - **A spec exists and has a close record** (`<spec without .md>.close.md`): say that the ticket is closed.
-- **A spec exists without a close record.** Check the factory and go to the ticket's home (Step 0),
-  then run `factory status {TICKET}` in `ROOT`. It changes nothing. Go by its exit code
-  and by what it prints; the first of these that applies decides:
+- **A spec exists without a close record.** Check the factory and go to the ticket's home (Step 0).
+  When the home is `ROOT`, find the spec again with the glob above: `factory start` may have switched
+  `ROOT` to a branch with another version of it. If no spec is left without a close record, go by the
+  case that fits now. Then run `factory status {TICKET}` in `ROOT`. It changes nothing. Go by its exit
+  code and by what it prints; the first of these that applies decides:
   1. It exits with 2. If the spec has no approval file and the message is about the spec itself, the
      spec is half written: resume the design (below). If it has one and does not parse, see "The
      approved text was changed" below. Any other message, such as an unreadable build report: show it
@@ -169,9 +178,12 @@ information.
   home, so look there before the next two cases. Run
   `git log -1 --branches --remotes --not HEAD --format=%h -- '{specDir}/{prefix}/{ticket-lower}-*.v*.md'`.
   If it prints a commit, check that `git ls-tree -r --name-only <commit> -- {specDir}/{prefix}/` lists the
-  spec. If so, check the factory and go to the ticket's home (Step 0), which sends the user there. If the
-  home is `ROOT` all the same, list the commit's branches with `git branch -a --contains <commit>`, tell the
-  user which branch has the spec, and stop. If `ls-tree` does not list it, the spec was removed there after
+  spec. If so, check the factory and go to the ticket's home (Step 0). When the home is another folder, that
+  sends the user there. When the home is `ROOT`, `factory start` may just have switched `ROOT` to the branch
+  with the spec: find the spec again with the glob above. If it is there now, go on with "A spec exists
+  without a close record" (or "has a close record"), without running `factory start` again. If it is still
+  not there, list the commit's branches with `git branch -a --contains <commit>`, tell the user which branch
+  has the spec, and stop. If `ls-tree` does not list it, the spec was removed there after
   its close (`deleteSpecOnClose`): say so and stop. Do not start a second spec.
 - **Only an old-format doc exists** (see Step 0). Tell the user, read it as input, like a
   discovery, and go on with Step 2 to write a new-format spec. Ask the user before deleting the old
