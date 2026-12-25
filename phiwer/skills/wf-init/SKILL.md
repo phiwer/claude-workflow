@@ -9,7 +9,7 @@ model: sonnet
 
 Set up the feature workflow for this project by detecting the tech stack, proposing
 appropriate project agents, and creating the necessary config files. The default flow is
-`/wf-design` → `factory approve` → `factory build` → `/wf-close` (design-first,
+`/wf-design` → `factory approve` → `factory build` → `factory close` (design-first,
 Elephant-Goldfish), each ticket on its own branch from `factory start <ID>`: by default in the
 developer's own checkout, which it switches to that branch, and in a worktree of its own on request.
 `factory` is a command-line tool, installed separately, that the user runs in a terminal. The plugin
@@ -55,12 +55,12 @@ only the keys named there, each with the user's consent.
 ### Step 0b: Check the Factory
 
 Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
-0.7.0 or later is needed.
+0.9.0 or later is needed.
 - **Command missing:** print the install lines, `uv tool install
   git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
   `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
   and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
-- **Version below 0.7.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
+- **Version below 0.9.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
 
@@ -287,19 +287,9 @@ Issues) have no roadmap file; projects without one may keep their board in the r
 one at the repo root: `ROADMAP.md`, `BACKLOG.md`, `TODO.md`.
 - None found: don't ask, and leave `roadmapFile` out of the config.
 - Found: use AskUserQuestion (header "Roadmap"): "Use {file} as the roadmap? /wf-design reads
-  a ticket's entry from it and /wf-close marks the ticket complete in it." Options:
+  a ticket's entry from it and the close session of factory close marks the ticket complete in it." Options:
   "Yes, use {file} (Recommended)" and "No, tickets live in an issue tracker". Set
   `roadmapFile` only on yes.
-
-Then ask whether specs are kept after a ticket closes:
-
-Use AskUserQuestion:
-- header: "Keep specs?"
-- question: "Should /wf-close keep a ticket's spec in the repo, or remove it once the ticket is closed? Removing suits repos that don't want to keep specs; the retrospective and rule updates are harvested first, and git history keeps every file."
-- option1: label="Keep specs (Recommended)", description="The spec, its approval and its close record stay in {specDir} as history; later /wf-design sessions read them"
-- option2: label="Remove after the close", description="After the close is committed, /wf-close removes the spec, its approval, its close record and its assets folder in a commit of its own; the token ledger and the build reports remain"
-
-Set `deleteSpecOnClose` to `true` only for "Remove after the close"; otherwise omit the key.
 
 Then ask about a lens file:
 
@@ -407,7 +397,6 @@ Write `.claude/workflow/project-config.json`:
   "specDir": "{specDir}",
   "lensFile": "{path, only if the user chose one; otherwise omit the key}",
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
-  "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
   "jira": {the block from Step 4J, in the schema of references/jira.md; omit the key if the user said no}
 }
 ```
@@ -518,7 +507,6 @@ each of these entries to the `allow` array if not already present:
 "Skill(wf-init)"
 "Skill(wf-discover)"
 "Skill(wf-design)"
-"Skill(wf-close)"
 "Skill(wf-clear-context)"
 "Bash(factory template:*)"
 "Bash(factory close:*)"
@@ -619,14 +607,13 @@ Otherwise display:
 - Discovery directory: {discoveryDir, default docs/discovery}
 - Lens file: {lensFile, or "none (bundled lenses only)"}
 - Roadmap file: {roadmapFile, or "none"}
-- Specs on close: {removed by /wf-close in a commit after the close | kept}
 - Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
 - Factory: {version | not installed: `uv tool install git+https://github.com/phiwer/claude-workflow`}
 - Guardrails: {configured (.factory/guardrails.json, {N} checks; commit it before a build) | not configured: `factory build` refuses until it is committed}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by
-  /wf-close)
+  the close session)
 
 ### Available commands
 - /wf-discover          Explore and communicate an idea with diagrams, ending in tasks (optional, before /wf-design)
@@ -634,7 +621,7 @@ Otherwise display:
 - factory start <ID>    In a terminal: switch this checkout to the ticket's branch (--worktree: a worktree of its own); /wf-design runs it for you
 - factory approve <ID>  In a terminal: check the spec against the repo, record your approval and commit it
 - factory build <ID>    In a terminal: build the approved spec chunk by chunk, in the ticket's home; do not edit files there meanwhile
-- /wf-close             In the ticket's home, before the merge: close record, retrospective, rule updates
+- factory close <ID>    In a terminal, before the merge: the close session in the ticket's home (close record, retrospective, rule updates), then the factory checks and commits the record
 - /wf-clear-context     Clear workflow context to start fresh
 ```
 

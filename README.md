@@ -39,7 +39,8 @@ uv tool upgrade phiwer-factory
 /reload-plugins
 ```
 
-The skills of 3.5.0 need factory 0.7.0 or later. Coming from 3.4 or earlier, read
+The skills of 4.0.0 need factory 0.9.0 or later. Coming from 3.x, read
+[Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
 first.
@@ -57,7 +58,7 @@ Run once per project to detect the tech stack, create project-specific domain ag
 /phiwer:wf-init
 ```
 
-This creates `.claude/agents/` (e.g. `qa-engineer.md`, `backend-dev.md`) and `.claude/context/` (CLAUDE.md excerpts per agent). `/wf-close` refreshes the excerpts when it updates the project's rules.
+This creates `.claude/agents/` (e.g. `qa-engineer.md`, `backend-dev.md`) and `.claude/context/` (CLAUDE.md excerpts per agent). The close session of `factory close` refreshes the excerpts when it updates the project's rules.
 
 ### Upgrading after a plugin update
 
@@ -79,6 +80,19 @@ The upgrade never resets paths you chose in `project-config.json`. It may remove
 `lensFile` or `jira`, each only with your consent. It also offers to write `.factory/guardrails.json`
 and `.factory/config.json` when a build would need them, and stops at the start if the factory is
 missing or too old. The context excerpts are regenerated, as they are on any run.
+
+### Upgrading to 4.0.0
+
+The close skill is gone: a ticket is closed with `factory close TRA-1` in a terminal, which starts the close
+session in the ticket's home, then checks the close record and commits it. What to do:
+
+1. **Upgrade the factory** to 0.9.0 or later: `uv tool upgrade phiwer-factory`.
+2. **Close a ticket with `factory close <ID>`** in a terminal, anywhere in the repo, instead of the skill in a
+   Claude Code session.
+3. **Scripts and CI** that ran `factory close <ID>` to check a close record run
+   `factory close --record-only <ID>` now: it asks nothing, starts no session and commits nothing.
+4. **Specs are no longer removed after a close.** The setting for that in `project-config.json` is ignored;
+   a project that wants them gone runs `git rm` itself.
 
 ### Upgrading to 3.5.0
 
@@ -111,10 +125,10 @@ close. Since 3.5.0 the worktree is an option, see above. What was to do for 3.3.
 ### Upgrading to 3.0.0
 
 `/wf-build` is gone: `factory build` builds every spec. Specs have a new format, in which nothing edits
-a spec after you have approved it, and `/wf-close` writes a close record beside it instead. What to do:
+a spec after you have approved it, and the close skill writes a close record beside it instead. What to do:
 
-1. **Close old-format tickets first**, with the `/wf-close` of 2.x: every ticket that `/wf-build` has
-   built, or has started to build, and that is not closed yet. The new `/wf-close` refuses them. A
+1. **Close old-format tickets first**, with the close skill of 2.x: every ticket that `/wf-build` has
+   built, or has started to build, and that is not closed yet. The close skill of 3.0.0 refuses them. A
    design doc that is not built yet is written again: after the upgrade, `/wf-design <TICKET>` reads the
    old doc as input for a new spec. Docs that are closed already stay as they are.
 2. **Install the factory**, or upgrade it: `uv tool install git+https://github.com/phiwer/claude-workflow`,
@@ -132,7 +146,8 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 5. **Commit `.factory/guardrails.json`**, and `.factory/config.json` and the lens file if there are any.
    Without check commands, `{"version": 1, "checks": []}` is enough.
 
-`deleteSpecOnClose` still works, but removes the spec in a commit of its own after the close.
+The setting that removes a spec after its close still works, but removes the spec in a commit of its own
+after the close. 4.0.0 drops it.
 
 ### What to commit vs. ignore
 
@@ -158,7 +173,7 @@ a spec after you have approved it, and `/wf-close` writes a close record beside 
 | `factory start` | none | In a terminal, or run by `/wf-design`. Gives the ticket its own branch and prints its home: by default your checkout, switched to that branch, or with `--worktree` a worktree beside it. The design, the approval, the build and the close happen there. |
 | `factory approve` | none | In a terminal. Compares the spec with the repo, runs its checks, asks you, records your approval with the hash of the text, and commits it with the spec. From then on nobody edits the spec. |
 | `factory build` | Opus by default, see [Factory](#factory) | In a terminal, in the ticket's home; do not edit files there or switch its branch until it ends. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. If it stops before that, `factory status` shows how to go on. |
-| `/phiwer:wf-close` | Sonnet | In the ticket's home, before the merge. Goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), has `factory close` check and complete it, and feeds lessons into CLAUDE.md / `.claude/rules`. |
+| `factory close` | Sonnet | In a terminal, anywhere in the repo, before the merge. Opens the close session in the ticket's home, which goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), and feeds lessons into CLAUDE.md / `.claude/rules`. When the session ends, the factory checks the record, completes and commits it, and prints the clean-up for after the merge. A complete record skips the session; `--force` opens it anyway. |
 
 ```
 /phiwer:wf-discover <description of the idea>    # optional; ends in proposed tasks
@@ -177,9 +192,9 @@ factory approve TRA-1          # commits the approval
 factory build TRA-1            # do not edit files in the home until it ends
 ```
 
-```
-# new session, in the ticket's home
-/phiwer:wf-close TRA-1
+```bash
+# in a terminal, anywhere in the repo, before the merge
+factory close TRA-1            # the close session, then the factory commits the close record
 ```
 
 `/wf-design` runs `factory start` itself. When the home is the checkout of its session, it goes on there;
@@ -207,9 +222,15 @@ factory check TRA-1                   # validate a spec and show the plan
 factory approve TRA-1                 # compare it with the repo, ask you, commit the approval
 factory build TRA-1                   # build it, in the ticket's home
 factory status TRA-1                  # show where it stands and how to go on; changes nothing
-factory close TRA-1                   # check and complete the close record; /wf-close runs this
+factory close TRA-1                   # the close session in the ticket's home, then check and commit the record
+factory close --record-only TRA-1     # only check and complete the close record: no session, no commit
 factory template                      # print the spec format
 ```
+
+`factory close` exits with 0 when the ticket is closed (the close record is complete and committed), 1 when
+you have something left to do in the record, and 2 when it cannot close; `--record-only` exits the same
+way. Its session is the `close` key of `.factory/config.json`, beside `design`, and by default runs Claude
+Code with Sonnet. The details are in [factory/README.md](factory/README.md).
 
 Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
 chunk and to review the result. An approved spec never changes: progress is in the commit messages,
@@ -253,8 +274,9 @@ commands once you agree, writes version 2, and goes through the design gates tha
 
 Version 2 is built from the start, without version 1's chunks. If a chunk was committed already, it gets a branch
 of its own, `tra-1-v2`, which starts right before the first chunk commit, so earlier commits on the branch are
-kept. Unfinished work is stashed, not deleted. `/wf-close` closes the highest version, names the earlier ones in
-the close record, and at the end lists the stashes and the old branch that you can delete. The details are in
+kept. Unfinished work is stashed, not deleted. `factory close` closes the highest version, the close session names
+the earlier ones in the close record, and at the end the factory lists the stashes and the old branch that you can
+delete. The details are in
 [factory/README.md](factory/README.md#after-a-stopped-build).
 
 ### Tiers
@@ -301,7 +323,7 @@ and `.claude/rules/`, which every phase already follows.
 
 `roadmapFile` is optional and unset by default. Set it (e.g. `"roadmapFile": "ROADMAP.md"`)
 only if the project keeps its tickets in a file rather than an issue tracker: `/wf-design` then
-reads a ticket's entry from it, and `/wf-close` marks the ticket complete. `/wf-init` offers it
+reads a ticket's entry from it, and the close session of `factory close` marks the ticket complete. `/wf-init` offers it
 when it finds a `ROADMAP.md`, `BACKLOG.md` or `TODO.md`.
 
 `discoveryDir` is optional and defaults to `docs/discovery`: the folder where `/wf-discover`
@@ -312,12 +334,6 @@ set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 `lensFile` is optional and unset by default: a path from the repo root to the project's own
 [critic lenses](#critic-lenses), for example `"lensFile": ".claude/critic-lenses.md"`. If the file is
 missing, `/wf-design` says so and uses the bundled lenses.
-
-`deleteSpecOnClose` is optional and `false` by default. Set it to `true` (`"deleteSpecOnClose": true`)
-for repos that don't want specs kept. `/wf-close` first commits the close record as usual, then prints
-it in the chat and removes the specs and approvals of every version, the close record and the assets folder in
-one more commit. The token ledger and the build reports stay, and git history keeps the rest. Rule citations
-tagged with the ticket then point at a spec that only git history holds. `/wf-init` asks about it.
 
 The factory has a config of its own, `.factory/config.json`; see [Factory](#factory).
 
@@ -421,7 +437,7 @@ rebased or got more commits after the build.
 **Rule coverage.** A check names the rules it enforces in `rules`: ADR paths matched by
 `ruleFiles`, or ids of prose rules in `CLAUDE.md` and `.claude/rules/*.md`, written as a
 bracketed id at the start of a list item (`- [ARCH-3] Aggregates reference other aggregates by
-id only.`; ticket tags stay in parentheses). `/wf-close` runs
+id only.`; ticket tags stay in parentheses). The close session of `factory close` runs
 `phiwer/scripts/check-rule-coverage.py` and shows which rules are still prose only, as
 candidates for a check. Reviewers still judge every rule.
 
@@ -479,16 +495,16 @@ The flow, with the Jira key as the ticket ID:
 |---|---|
 | `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds that changed the design, and the design agreed in the session, with `factory approve` and the build to follow. |
 | `factory approve`, `factory build` | Nothing: the factory does not know about Jira. |
-| `/wf-close` | A comment on the build (who approved the spec and when, the result, chunks and attempts, the review), then a closing comment (what was delivered, whether every criterion holds, any skipped updates). Moves the ticket to In Review. |
+| `factory close` | The close session posts a comment on the build (who approved the spec and when, the result, chunks and attempts, the review), then a closing comment (what was delivered, whether every criterion holds, any skipped updates). Moves the ticket to In Review. |
 
 Comments are kept short for people watching the ticket: a headline and two or three short lines on the problem, the decision or what was delivered, and the outcome. No file lists, shas or process narration.
 
 Small-tier tickets get a files-to-touch comment and a summary, and move to In Review after the
-implementation, since no `/wf-close` runs for them.
+implementation, since no `factory close` runs for them.
 
 Only the orchestrating session calls Jira; subagents never do. The failure policy is stop and
 ask: when a call fails, the skill shows the error and asks whether to retry, skip that update
-(it is listed by `/wf-close`) or stop using Jira for the ticket. Comments already posted are recorded in the ticket's context file, so a resumed
+(it is listed by the close session) or stop using Jira for the ticket. Comments already posted are recorded in the ticket's context file, so a resumed
 session does not repost them. The shared rules live in `phiwer/references/jira.md`.
 
 ### Specs
@@ -503,7 +519,7 @@ docs/specs/
   tra/
     tra-1544-schedule-without-file-proxy.v1.md               the spec
     tra-1544-schedule-without-file-proxy.v1.approval.json    who approved which text, from factory approve
-    tra-1544-schedule-without-file-proxy.v1.close.md         the close record, from /wf-close
+    tra-1544-schedule-without-file-proxy.v1.close.md         the close record, from factory close
     tra-1544-assets/                                         only when the ticket had images
 docs/builds/
   tra-1544-v1-<run>.md                                       one build report per run
@@ -575,7 +591,7 @@ SVG.
 A discovery ends in proposed tasks, each with a description you can pass to `/wf-design` as
 is. If `roadmapFile` is set, the tasks are also appended there after you confirm them, with the
 next free ticket IDs when the roadmap uses IDs. The skill does not commit; it lists the files it
-wrote and prints one `/phiwer:wf-design` line per task. A discovery may also conclude without
+wrote and prints one `factory design` command per task. A discovery may also conclude without
 tasks when the idea is dropped. Its token usage goes to
 `{specDir}/token-ledger/discovery-<slug>.csv`.
 
@@ -609,8 +625,9 @@ builds there without options. While a build runs, do not edit files in the home 
 the builder cannot tell your edits from its own, so they may be reverted or committed. A build whose
 branch is switched stops as parked; switch back and run `factory build TRA-1` again. The skills' context
 file lives in the home too, under `.claude/workflow/`; only `project-config.json` is read from the main
-checkout, which a worktree lacks. After the merge, `/wf-close` has printed the commands that switch your
-checkout back to the default branch, or remove the worktree, and delete the ticket's branches.
+checkout, which a worktree lacks. `factory close` prints the commands for after the merge, which switch your
+checkout back to the default branch, or remove the worktree, and delete the ticket's branches. It runs none
+of them.
 
 ---
 
@@ -638,8 +655,8 @@ never pays for diffs and test output. A build has cost limits, per LLM call and 
 `.factory/config.json`. Two habits handle the rest, because **cache-read on a large accumulated context
 is the dominant cost driver** (far more than generation):
 
-- **Start `/wf-close` in a fresh session**, not in the one that made the design; it has all it needs in
-  the spec, the build report and git. A long design can also go on in a fresh session, started with
+- **Close with `factory close TRA-1`** in a terminal: it starts a fresh session, not the one that made the
+  design, which has all it needs in the spec, the build report and git. A long design can also go on in a fresh session, started with
   `factory design TRA-1`: `/wf-design` resumes from the spec.
 - **`/clear` between unrelated ad-hoc tasks**, so you're not re-reading the previous task's
   transcript.

@@ -16,7 +16,7 @@ subagents it spawned (`<session>/subagents/agent-*.jsonl`), then:
 
 If --ledger-dir is given, every --mode record call also appends to a git-committed CSV
 ledger (ticket, phase, who ran it, model, tokens) -- unlike the context JSON (gitignored,
-deleted by /wf-close) and the per-doc markdown tables (scattered across many files), the
+deleted by the close session of `factory close`) and the per-doc markdown tables (scattered across many files), the
 ledger is a durable, structured record of what every feature/phase actually cost, and who
 ran it. The ledger is one file per ticket, <ledger-dir>/<TICKET>.csv, so branches working on
 different tickets never edit the same file and merging them cannot conflict. Read the whole

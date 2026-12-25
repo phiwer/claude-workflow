@@ -260,8 +260,8 @@ Without a roadmap, the tasks stay in the doc only. Set the doc's `status: conclu
    Also do this before suggesting the user continue the discovery in a fresh session.
 2. **Do not commit.** List every file written or changed this session (snapshot, diagram
    sources/SVG/PNG, roadmap) so the user can commit them.
-3. Display, per task:
-   - with an ID: `/phiwer:wf-design {ID} {title}: see {snapshot path}`
-   - without: `/phiwer:wf-design <your ticket ID> {title}: see {snapshot path}`
+3. Display, per task, the command to run in a terminal:
+   - with an ID: `factory design {ID} "{title}: see {snapshot path}"`
+   - without: `factory design <your ticket ID> "{title}: see {snapshot path}"`
 
    For a discovery concluded without tasks, show the snapshot path and the reason instead.

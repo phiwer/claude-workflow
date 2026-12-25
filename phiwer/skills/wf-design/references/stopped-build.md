@@ -80,4 +80,4 @@ The tier is the one in the context file. Without a context file, ask the user fo
      the wrong assumption is replaced, and the choice that failed goes to Decisions and Alternatives.
    - Gates 5 and 6 are always redone, with a new goldfish.
    - The chunks all stay, also those that were built before, since the new version starts without them.
-6. **Go on with Steps 5 to 8 of the skill.** The stash stays; `/wf-close` names it at the end.
+6. **Go on with Steps 5 to 8 of the skill.** The stash stays; `factory close` names it at the end.
