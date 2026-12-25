@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-35",
+    "version": 1,
+    "file": "wf-35-optional-worktrees.v1.md",
+    "sha256": "0f8ed36e873c573730daec14bed835313fc7e2b2d2429471160b2b2e98cf90f6"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-25T16:49:10+00:00",
+  "confirmedBy": "prompt",
+  "commit": "726d13c6a337e2e07c5c665b4c1c44496db20351",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "checkout-start": "fail",
+    "checkout-refuse": "fail",
+    "mode": "fail",
+    "start-point": "fail",
+    "build-branch": "fail",
+    "status-start": "fail",
+    "versions": "fail"
+  }
+}
