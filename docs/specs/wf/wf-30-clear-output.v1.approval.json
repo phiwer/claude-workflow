@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-30",
+    "version": 1,
+    "file": "wf-30-clear-output.v1.md",
+    "sha256": "71a3b2a34f5ab08c20e560817a5b714b02107653e783f01ff77057676a33c80b"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-25T19:59:59+00:00",
+  "confirmedBy": "prompt",
+  "commit": "cde97b1a1ed97739f03961071e8c502742b065ba",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "words": "fail",
+    "summary": "fail",
+    "check-output": "fail",
+    "build-output": "fail"
+  }
+}

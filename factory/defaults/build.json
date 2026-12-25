@@ -3,13 +3,14 @@
   "version": 1,
   "name": "build",
   "steps": [
-    {"id": "preflight", "uses": "preflight"},
+    {"id": "preflight", "title": "Checking the starting point", "uses": "preflight"},
     {
       "id": "chunks",
       "forEach": "chunk",
       "steps": [
         {
           "id": "implement",
+          "title": "writing the code",
           "prompt": "../prompts/implementer.md",
           "role": "builder",
           "access": "write",
@@ -17,13 +18,14 @@
           "output": "../schemas/implement-output.schema.json",
           "verdict": {"field": "status", "map": {"DONE": "pass", "STOPPED": "stopped", "BLOCKED": "stopped"}}
         },
-        {"id": "guardrails", "uses": "guardrails"},
-        {"id": "commit", "uses": "commit"}
+        {"id": "guardrails", "title": "checking the change", "uses": "guardrails"},
+        {"id": "commit", "title": "committing", "uses": "commit"}
       ]
     },
-    {"id": "verify", "uses": "checks"},
+    {"id": "verify", "title": "Checking the finished work", "uses": "checks"},
     {
       "id": "review",
+      "title": "Reviewing the changes",
       "prompt": "../prompts/reviewer.md",
       "role": "reviewer",
       "access": "read",

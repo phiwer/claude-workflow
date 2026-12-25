@@ -157,9 +157,10 @@ class FixtureBuildTest(BuildCase):
             self.assertIn(part, text)
         self.assertNotIn("Listed under change", text)
 
-        self.assertEqual(self.build(args=("DEMO-2", "--run-checks"), command="check"), 0, self.output)
+        self.assertEqual(self.build(args=("DEMO-2", "--run-checks", "--details"), command="check"), 0,
+                         self.output)
         self.assertIn("chunk 2 (done)", self.output)
-        self.assertIn("The checks were not run", self.output)
+        self.assertIn("Checks: not run, because they show the state before the build", self.output)
 
     def test_not_approved_or_changed(self):
         self.edit(("typed by hand", "typed by foot"))
@@ -309,7 +310,7 @@ class FixtureBuildTest(BuildCase):
         with mock.patch("factory.steps.commit_paths", commit):
             self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 1, self.output)
         self.assertEqual(len(self.left), 1)
-        self.assertIn("FAILED", self.output)
+        self.assertIn("\nFailed: DEMO-2 version 1, ", self.output)
         self.assertIn("| AC4 | unchanged | tests | pass | fail |", self.report())
         self.assertIn("| AC1 | new | slug-tests | fail | pass |", self.report())
         os.remove(os.path.join(self.root, ".git", "late"))
@@ -327,7 +328,7 @@ class FixtureBuildTest(BuildCase):
 
         with mock.patch("factory.steps.commit_paths", commit):
             self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 1, self.output)
-        self.assertIn("verify: impact late.py (mentions legacy)", self.output)
+        self.assertIn("Why: Checking the finished work: impact late.py (mentions legacy)", self.output)
         self.assertIn("\nresult: failed\n", self.report())
 
     def test_interrupted_in_preflight(self):

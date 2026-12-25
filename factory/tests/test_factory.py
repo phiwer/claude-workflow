@@ -258,12 +258,12 @@ class CheckTest(RepoCase):
         self.assertEqual(data["chunks"][1]["files"], [{"op": "create", "path": "b.txt", "text": "need"}])
 
     def test_summary(self):
-        self.assertEqual(self.factory("check", "DEMO-1"), 0)
-        self.assertIn("Approval: approved by t at ", self.output)
-        self.assertIn("chunk 2 (to do): Add b\n    implement: LLM, builder = fake", self.output)
+        self.assertEqual(self.factory("check", "DEMO-1", "--details"), 0)
+        self.assertIn("Valid, and fits the repo. approved by t at ", self.output)
+        self.assertIn("  chunk 2 (to do): Add b\n      implement: LLM, builder = fake", self.output)
         os.remove(APPROVAL)
         self.assertEqual(self.factory("check", "DEMO-1"), 0)
-        self.assertIn("Approval: DEMO-1 version 1 is not approved", self.output)
+        self.assertIn("Valid, and fits the repo. DEMO-1 version 1 is not approved", self.output)
 
     def test_problems(self):
         self.write(DOC, SPEC.replace("covers: None", "covers: AC7").replace("- create `a.txt`: need", "a.txt"))
@@ -323,7 +323,7 @@ class BuildTest(RepoCase):
         self.assertEqual(len(self.left), 1)
         self.assertEqual(self.subjects(), ["DEMO-1 Record build result"])
         self.assertEqual(self.status(), "?? a.txt\n")
-        self.assertIn("PARKED", self.output)
+        self.assertIn("Parked, a person has to decide", self.output)
         self.write("a.txt", "fixed by hand")
         self.assertEqual(self.build(done(b="2"), review()), 0, self.output)
         self.assertIn("| 1 | Add a | 1 resumed |", self.reports("parked", "passed")[1])
@@ -455,7 +455,7 @@ class ReportTest(RepoCase):
         stop["files"][DOC] = SPEC + "\n"
         self.assertEqual(self.build(stop), 1)
         text, = self.reports("parked")
-        self.assertIn("## Why it stopped\n\n> implement chunk 1 attempt 1/2: the plan\n> is wrong\n", text)
+        self.assertIn("## Why it stopped\n\n> Chunk 1, writing the code, attempt 1 of 2: the plan\n> is wrong\n", text)
         self.assertIn("| 1 | Add a | not finished |", text)
         self.assertIn("\nreview: none\nchecks: not-run\n", text)
         self.assertEqual(git(self.root, "show", "--name-only", "--format=", "HEAD").stdout.split(),
@@ -478,7 +478,7 @@ class ReportTest(RepoCase):
         self.assertEqual(self.build(done(a="1"), done(b="2")), 1, self.output)
         text, = self.reports("failed")
         self.assertIn("\nchecks: fail\n", text)
-        self.assertIn("> verify: check late", text)
+        self.assertIn("> Checking the finished work: check late", text)
         self.assertIn(f"\nhead: \"{git(self.root, 'rev-parse', 'HEAD~1').stdout.strip()}\"\n", text)
         self.assertEqual(self.status(), "")
 
@@ -505,7 +505,7 @@ class ReportTest(RepoCase):
         self.hook("if grep -q BAD a.txt; then echo tests are red >&2; exit 1; fi")
         with mock.patch.object(steps, "call", with_usage):
             self.assertEqual(self.build(done(a="BAD"), done(a="BAD")), 1)
-            self.assertIn("PARKED", self.output)
+            self.assertIn("Parked, a person has to decide", self.output)
             self.assertIn("tests are red", self.output)
             self.reports()
             self.assertEqual(self.status(), "?? a.txt\n")

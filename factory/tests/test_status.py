@@ -72,7 +72,7 @@ class WaysOnTest(StatusCase):
         text = self.output
         report = git(self.root, "ls-files", "docs/builds").stdout.strip()
         self.contains(text, "DEMO-2 version 1: Rename shorten and add slugs\n", f"{DOC}, approved by Ada at ",
-                      "\nBranch: demo-2\n", f"\nLast build: parked, {report}\n  > implement chunk 2 attempt 1/3: "
+                      "\nBranch: demo-2\n", f"\nLast build: parked, {report}\n  > Chunk 2, writing the code, attempt 1 of 3: "
                       "the plan is wrong\n", "\nChunks: 1 of 2 finished\n",
                       "\nUnfinished work: CHANGELOG.md, tests/test_slugify.py, textkit.py\n")
         self.lacks(text, "Stashes:", "Uncommitted design output:", "First commit")
@@ -237,7 +237,7 @@ class OtherCasesTest(StatusCase):
         with self.no_report_commit():
             self.stop(chunk_2(status="STOPPED", escalation="again"))
         self.contains(self.output, "Last build: parked, .factory/runs/DEMO-2/",
-                      "> implement chunk 2 attempt 1/3: again")
+                      "> Chunk 2, writing the code, attempt 1 of 3: again")
 
     def test_a_running_build(self):
         self.write(".factory/runs/lock", "1")

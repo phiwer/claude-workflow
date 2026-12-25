@@ -6,6 +6,7 @@ otherwise a function returns a list of problems, one text each."""
 import os
 import posixpath
 import re
+import shutil
 
 from . import contract
 from .common import FactoryError, git, guardrails
@@ -241,22 +242,89 @@ def not_due(spec, chunk):
     return {c["check"] for c in spec["criteria"] if c["kind"] == "new" and c["id"] in later}
 
 
+RESULT_TEXT = {
+    (True, "fail"): "ok, fails until the build",
+    (True, "not started"): "ok, cannot start until the build",
+    (True, "pass"): "PROBLEM: passes already",
+    (False, "pass"): "ok, passes",
+    (False, "fail"): "PROBLEM: fails",
+    (False, "not started"): "PROBLEM: cannot start",
+}
+
+WHAT_TO_DO = (     # in this order
+    (lambda new, result: new and result == "pass",
+     "make the criterion unchanged, or let the command test the new behaviour"),
+    (lambda new, result: not new and result == "fail",
+     "make it pass before the build, or make its criterion new if the build has to"),
+    (lambda new, result: not new and result == "not started",
+     "correct the command, or install what it needs"),
+    (lambda new, result: result == "timed out",
+     "find out why it takes so long, or give it a longer timeout"),
+)
+
+
+def result_text(result, new):
+    """What a check's result before the build means; `new` when a [new: ...] criterion names it."""
+    return "PROBLEM: timed out" if result == "timed out" else RESULT_TEXT[(bool(new), result)]
+
+
+def _shell_starts():
+    """Whether the shell that runs the checks exists. Without it no check can start, and nothing
+    about a check's own command can be advised."""
+    shell = guardrails.select_shell()
+    return shell == "platform" or shutil.which(shell) is not None
+
+
+def verdict(spec, results):
+    """The lines that sum up the results when none of them is a problem."""
+    if not results:
+        return ["Checks: none"]
+    new_checks = _new_checks(spec)
+    new = [name for name in results if name in new_checks]
+    lines = [f"Checks: all {len(results)} as expected"]
+    if new:
+        lines.append(f"  {len(new)} prove the new behaviour: they fail now and must pass after the build")
+    if len(results) > len(new):
+        lines.append(f"  {len(results) - len(new)} guard what exists: they pass now and must still pass")
+    waiting = [name for name in new if results[name] == "not started"]
+    if waiting:
+        question = "Is its command right?" if len(waiting) == 1 else "Are their commands right?"
+        lines.append(f"  {len(waiting)} of them cannot start yet: {', '.join(waiting)}. {question}")
+    return lines
+
+
+def what_to_do(spec, results):
+    """One line of advice per kind of problem among the results, without a heading."""
+    if not _shell_starts():
+        return []
+    new_checks = _new_checks(spec)
+    lines = []
+    for applies, advice in WHAT_TO_DO:
+        names = [name for name, result in results.items() if applies(name in new_checks, result)]
+        if names:
+            lines.append(f"  {', '.join(names)}: {advice}")
+    return lines
+
+
 def baseline(root, spec, log=print):
     """Runs every check on the working tree as it is. Returns ({check: result}, problems), with the
     results pass, fail, not started and timed out."""
     expected_to_fail, shell = _new_checks(spec), guardrails.select_shell()
     shrink_only = project_config(root)["shrinkOnlyPaths"]
     results, problems = {}, []
+    checks = all_checks(root, spec)
+    width = max((len(check["id"]) for check in checks), default=0)
     try:
         before = guardrails.tree_snapshot(root, shrink_only)
-        for check in all_checks(root, spec):
+        for check in checks:
             name, new = check["id"], check["id"] in expected_to_fail
             tail = ""
             try:
                 # extra: a new check that cannot start is a failure, not an error of the script.
                 entry, failure = guardrails.run_check(dict(check, extra=new), root, shell)
             except guardrails.GuardrailError as exc:
-                results[name] = "not started"
+                # For a new check only the shell itself can fail to start, which is a problem.
+                results[name], new = "not started", False
                 problems.append(exc.message)
             else:
                 tail = "".join(f"\n      {line}" for line in
@@ -274,13 +342,14 @@ def baseline(root, spec, log=print):
                     if not new:
                         problems.append(f"check {name} fails (exit {entry['exit']}), but it has to "
                                         f"pass before the build{tail}")
-            log(f"  {name}: {results[name]}")
+            log(f"  {name:<{width}}  {result_text(results[name], new)}")
         after = guardrails.tree_snapshot(root, shrink_only)
     except guardrails.GuardrailError as exc:
         raise FactoryError(exc.message)
     changed = sorted(path for path in set(before) | set(after)
                      if path not in before or path not in after or before[path] != after[path])
     if changed:
-        problems.append("the checks changed files in the repo:" +
+        problems.append("the checks changed files in the repo; let git ignore them, or write them "
+                        "elsewhere:" +
                         "".join(f"\n      {path}" for path in changed))
     return results, problems

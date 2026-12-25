@@ -160,9 +160,15 @@ def _preflight(run, chunk, attempt, base, folder):
 
     problems, results = against_repo.compare(root, spec, config, run.finished, "HEAD"), {}
     lost = bool(against_repo.files(root, spec, run.finished, "HEAD"))
-    if not problems and not run.finished and not run.resume:
-        results, problems = against_repo.baseline(root, spec, log=run.log)
+    indent = " " * 8     # under the step's numbered line; baseline indents its own lines by 2
+    if not problems and (run.finished or run.resume):
+        run.log(indent + "the checks are not run, because the build of this version has begun")
+    elif not problems:
+        results, problems = against_repo.baseline(root, spec, log=lambda line: run.log(indent[2:] + line))
         lost = bool(problems)
+        if not problems:
+            for line in against_repo.verdict(spec, results):
+                run.log(indent + line)
     if problems:
         text = f"the repo no longer fits {spec['doc']} as it was approved:\n" + \
             "\n".join(f"  - {p}" for p in problems)

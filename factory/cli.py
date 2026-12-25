@@ -8,6 +8,9 @@ from . import against_repo, approval, close, contract, design, evals, progress, 
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
+ENDED = {"passed": "Built", "parked": "Parked, a person has to decide", "failed": "Failed",
+         "error": "Stopped by an error", "interrupted": "Interrupted"}
+
 
 def _overrides(pairs, config):
     found = {}
@@ -60,9 +63,17 @@ def cmd_check(args):
     finished = progress.read(root, spec, config)
     approval.stop_on(spec["doc"], against_repo.compare(root, spec, config, finished))
     plan = _plan(spec, flow, config, overrides, finished)
-    if args.run_checks:
-        _run_checks(root, spec, finished, sys.stderr if args.json else sys.stdout)
+    results = None
+    if finished:
+        checks = ["Checks: not run, because they show the state before the build and chunks are finished."]
+    elif args.run_checks:
+        results = _run_checks(root, spec, sys.stderr if args.json else sys.stdout)
+        checks = against_repo.verdict(spec, results)
+    else:
+        checks = ["Checks: not run. Add --run-checks to run them."]
     if args.json:
+        if args.run_checks:
+            print("\n".join(checks), file=sys.stderr, flush=True)
         print(json.dumps(spec, indent=2, ensure_ascii=False))
         return 0
     try:
@@ -70,22 +81,24 @@ def cmd_check(args):
         state = f"approved by {found['approvedBy']} at {found['approvedAt']}"
     except FactoryError as exc:
         state = str(exc)
-    print(f"{spec['doc']} is a valid build input\nApproval: {state}\n" + "\n".join(plan))
+    print(("\n" if results is not None else "") + approval.summary(root, spec, config, checks, state))
+    if args.details:
+        print("\n" + approval.details(root, spec, config, results) + "\n\nSteps:\n" +
+              "\n".join(f"  {line}" for line in plan))
     return 0
 
 
-def _run_checks(root, spec, finished, out):
+def _run_checks(root, spec, out):
+    """Runs the checks before the build, and returns their results. Problems raise FactoryError."""
     def say(text):
         print(text, file=out, flush=True)
 
-    if finished:
-        say("The checks were not run: they show the state before the build, and chunks are finished.")
-        return
     if spec["checks"]:
         say(approval.commands(spec))
     say("Running the checks:")
-    _, problems = against_repo.baseline(root, spec, log=say)
-    approval.stop_on(spec["doc"], problems)
+    results, problems = against_repo.baseline(root, spec, log=say)
+    approval.stop_on(spec["doc"], problems, against_repo.what_to_do(spec, results))
+    return results
 
 
 def cmd_start(args):
@@ -108,7 +121,8 @@ def cmd_design(args):
 def cmd_approve(args):
     root = ticket.require_home(repo_root(os.getcwd()), args.spec)
     try:
-        return approval.approve(root, workflow.load_config(root), ticket.target_in(root, args.spec), args.yes)
+        return approval.approve(root, workflow.load_config(root), ticket.target_in(root, args.spec), args.yes,
+                                    args.details)
     except KeyboardInterrupt:
         print("\ninterrupted; the spec is not approved", file=sys.stderr)
         return 1
@@ -158,13 +172,21 @@ def cmd_build(args):
     print(f"Building {spec['id']} version {spec['version']}: {spec['title']}", flush=True)
     print(f"Until it ends, do not edit files in {root} or switch its branch.", flush=True)
     result, message = build(run)
-    print(f"\n{result.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
+    print(f"\n{ENDED[result]}: {spec['id']} version {spec['version']}, ${run.cost():.2f}")
+    if message:
+        print(f"Why: {message}")
     if run.report:
         print(f"Build report: {run.report}")
+    print(f"Records: {run.rel(run.folder)}")
     if run.warning:
         print(f"factory: warning: {run.warning}", file=sys.stderr)
-    if message:
-        print(message)
+    if result == "passed":
+        if run.notices:
+            print("\n" + "\n".join(f"Look at this: {notice}" for notice in run.notices))
+        person = approval.manual(spec)
+        if person:
+            print("\nFor you to check:\n" + "\n".join(person))
+        print(f"\nNext: factory {'status' if run.warning else 'close'} {spec['id']}")
     # The ways on are commands for the build's branch: not shown when the checkout is on another one.
     if result != "passed" and run.results and run.results[0]["verdict"] == "pass" \
             and current_ref(root) == run.branch:     # it got past preflight
@@ -234,6 +256,8 @@ def main(argv=None):
     check.add_argument("--json", action="store_true", help="print the build input as JSON")
     check.add_argument("--run-checks", action="store_true", help="also run every check, without "
                        "asking, and compare the results with what the criteria say")
+    check.add_argument("--details", action="store_true", help="also show the files per chunk, every "
+                       "criterion, the names under Impact and the steps of the build")
     check.set_defaults(run=cmd_check)
 
     begin = commands.add_parser("start", help="find the ticket's home, or switch this checkout to the "
@@ -252,6 +276,8 @@ def main(argv=None):
     approve.add_argument("spec", help="ticket ID or path of the spec")
     approve.add_argument("--yes", action="store_true", help="run the spec's commands and approve "
                          "without asking")
+    approve.add_argument("--details", action="store_true", help="show the files per chunk, every "
+                         "criterion and the names under Impact right after the summary")
     approve.set_defaults(run=cmd_approve)
 
     run = commands.add_parser("build", parents=[common], help="build an approved spec")
