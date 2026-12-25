@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import against_repo, approval, close, contract, design, evals, progress, status, ticket, workflow
-from .common import HERE, FactoryError, identity, read_json, refuse_own_repo, repo_root, write_text
+from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
 
@@ -156,6 +156,7 @@ def cmd_build(args):
     _plan(spec, flow, config, overrides)
     run = Run(root, spec, flow, config, overrides)
     print(f"Building {spec['id']} version {spec['version']}: {spec['title']}", flush=True)
+    print(f"Until it ends, do not edit files in {root} or switch its branch.", flush=True)
     result, message = build(run)
     print(f"\n{result.upper()}: {spec['id']}, ${run.cost():.2f}, records in {run.rel(run.folder)}")
     if run.report:
@@ -164,7 +165,9 @@ def cmd_build(args):
         print(f"factory: warning: {run.warning}", file=sys.stderr)
     if message:
         print(message)
-    if result != "passed" and run.results and run.results[0]["verdict"] == "pass":    # it got past preflight
+    # The ways on are commands for the build's branch: not shown when the checkout is on another one.
+    if result != "passed" and run.results and run.results[0]["verdict"] == "pass" \
+            and current_ref(root) == run.branch:     # it got past preflight
         try:
             text = status.ways_on(root, spec, config, progress.read(root, spec, config), here)
         except FactoryError as exc:

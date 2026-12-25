@@ -331,5 +331,71 @@ class StartPointTest(CheckoutCase):
                 self.assertEqual(self.start_in(mode), (main, ""))
 
 
+class BuildTest(CheckoutCase):
+    """A build in a checkout that was started in checkout mode, and whose branch is switched while it runs."""
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.start(), 0, self.err)
+        self.write(DOC, SPEC)
+        self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
+        git(self.root, "branch", "other")       # at the same commit
+        self.tips = {ref: self.commit_of(ref) for ref in ("demo-1", "other")}
+
+    def switching(self, shell, **files):
+        """A builder call that does its work and then runs a shell command in the checkout."""
+        call = done(**files)
+        call["shell"] = shell
+        return call
+
+    def kept_report(self):
+        """The report that the warning names; it is in the run's folder and nowhere else."""
+        self.assertIn("the build report could not be committed: the checkout was switched", self.output)
+        kept = self.output.split("\nIt is in ")[1].split("\n")[0]
+        self.assertTrue(kept.startswith(".factory/runs/DEMO-1/"), kept)
+        self.assertTrue(os.path.isfile(os.path.join(self.root, kept)))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "docs/builds")))
+        return self.read(kept)
+
+    def test_the_warning_before_the_first_step(self):
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(done(a="1"), done(b="2"), review())), 0,
+                         self.output)
+        warning = f"Until it ends, do not edit files in {self.root} or switch its branch.\n"
+        self.assertIn(warning, self.output)
+        self.assertLess(self.output.index(warning), self.output.index("-> preflight"))
+        self.assertGreater(self.output.index(warning), self.output.index("Building DEMO-1"))
+
+    def test_a_switched_branch_parks_and_touches_nothing(self):
+        shell = "git switch -q other && echo x > staged.txt && git add staged.txt"
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(self.switching(shell, a="1"),)), 1, self.output)
+        self.assertIn("PARKED", self.output)
+        self.assertIn("the checkout was switched from demo-1 to other during the build", self.output)
+        self.assertIn("Switch back to demo-1 and run `factory build DEMO-1` again", self.output)
+        self.assertNotIn("Ways on", self.output)
+        self.assertEqual(len(self.prompts), 1)      # nothing ran after the switch
+        self.assertEqual({ref: self.commit_of(ref) for ref in self.tips}, self.tips)
+        self.assertEqual(self.branch(), "refs/heads/other")
+        self.assertEqual(self.read("a.txt"), "1")
+        self.assertEqual(git(self.root, "diff", "--cached", "--name-only").stdout, "staged.txt\n")
+        self.assertIn("result: parked", self.kept_report())
+
+        git(self.root, "rm", "-q", "--cached", "staged.txt")
+        os.remove(os.path.join(self.root, "staged.txt"))
+        git(self.root, "switch", "-q", "demo-1")
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(done(b="2"), review())), 0, self.output)
+        self.assertEqual(len(self.prompts), 2)      # chunk 1's work was checked, without a builder
+        self.assertEqual(git(self.root, "log", "--format=%s", "-3").stdout.splitlines(),
+                         ["DEMO-1 Record build result", "DEMO-1 Add b", "DEMO-1 Add a"])
+        self.assertEqual(self.commit_of("other"), self.tips["other"])
+        self.assertEqual(self.status(), "")
+
+    def test_a_detached_head(self):
+        shell = "git switch -q --detach"
+        self.assertEqual(self.factory("build", "DEMO-1", calls=(self.switching(shell, a="1"),)), 1, self.output)
+        self.assertIn("the checkout was switched from demo-1 to a detached HEAD during the build", self.output)
+        self.assertEqual(self.branch(), "")
+        self.assertEqual(self.commit_of("demo-1"), self.tips["demo-1"])
+        self.kept_report()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,8 +2,8 @@
 import os
 
 from . import report, workflow
-from .common import (FactoryError, identity, default_branch, git, guardrails, head, lock_path, stamp, utc_now,
-                     write_json, write_text)
+from .common import (FactoryError, identity, current_ref, default_branch, git, guardrails, head, lock_path, stamp,
+                     utc_now, write_json, write_text)
 from .steps import execute, feedback_path
 
 EXIT = {"passed": 0, "parked": 1, "failed": 1, "error": 2, "interrupted": 2}
@@ -39,6 +39,7 @@ class Run:
         self.finished, self.approval = {}, None     # {chunk: commit}; both set by preflight
         self.results, self.resumed_chunk, self.ledgered = [], None, False
         self.report, self.warning = "", ""     # set by report.write
+        self.branch = None      # the full ref checked out when the build started; set by build
         self.check_steps = [s["id"] for s in flow["steps"] if s.get("uses") == "checks"]
         runs = os.path.join(root, ".factory", "runs")
         write_text(os.path.join(runs, ".gitignore"), "*\n")
@@ -90,6 +91,10 @@ def _step(run, step, max_attempts=1, **kwargs):
     """Execute, log, decide. Returns (action, result); anything that ends the run raises Halt."""
     label = step["id"] + (f" chunk {kwargs['chunk']} attempt {kwargs['attempt']}/{max_attempts}"
                           if "chunk" in kwargs else "")
+    reason = report.switched(run)
+    if reason:
+        raise Halt("parked", f"{label}: {reason}. Switch back to {report.ref_name(run.branch)} and run "
+                             f"`factory build {run.spec['id']}` again")
     run.log(f"-> {label}")
     result = execute(run, step, **kwargs)
     cost = f" ${result['costUsd']:.2f}" if result["costUsd"] else ""
@@ -167,6 +172,7 @@ def build(run):
     os.write(handle, str(os.getpid()).encode())
     os.close(handle)
     try:
+        run.branch = current_ref(run.root)
         run.save("running")
         status, message = _walk(run)
         run.save(status, message)
