@@ -397,5 +397,48 @@ class BuildTest(CheckoutCase):
         self.kept_report()
 
 
+class StatusTest(CheckoutCase):
+    """`factory status` of a ticket that is not checked out here, because the checkout moved on."""
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.start(), 0, self.err)
+        self.write(DOC, SPEC)
+        self.assertEqual(self.factory("approve", "DEMO-1", "--yes"), 0, self.output)
+        if self.status():
+            self.commit("approved")
+
+    def test_no_home_names_the_start(self):
+        git(self.root, "switch", "-q", "main")
+        before = self.everything()
+        self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
+        self.assertIn("Version 1 of DEMO-1 is on another branch: demo-1\nGo on there: factory start DEMO-1\n",
+                      self.output)
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.worktrees(), [(norm(self.root), "main")])
+
+    def test_a_home_keeps_the_plain_line(self):
+        git(self.root, "switch", "-q", "-c", "demo-1-v2")
+        self.write("docs/builds/demo-1-v1-20261221T100000000000Z.md", "a newer build\n")
+        self.commit("a newer build")
+        git(self.root, "switch", "-q", "demo-1")
+        self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
+        self.assertIn("A newer build of DEMO-1 version 1 is on another branch: demo-1-v2\nGo on there.\n",
+                      self.output)
+        self.assertNotIn("factory start", self.output)
+
+    def test_full_refs_are_compared(self):
+        """start would choose the local demo-1, which lacks the newer state that origin's has."""
+        bare = os.path.join(self.tmp, "origin.git")
+        git(self.tmp, "init", "-q", "--bare", bare)
+        git(self.root, "remote", "add", "origin", bare)
+        git(self.root, "push", "-q", "origin", "demo-1")
+        git(self.root, "fetch", "-q", "origin")
+        git(self.root, "switch", "-q", "main")
+        git(self.root, "branch", "-f", "demo-1", "main")
+        self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
+        self.assertIn("Version 1 of DEMO-1 is on another branch: origin/demo-1\nGo on there.\n", self.output)
+        self.assertNotIn("factory start", self.output)
+
+
 if __name__ == "__main__":
     unittest.main()

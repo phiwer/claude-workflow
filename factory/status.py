@@ -215,7 +215,20 @@ def _newer_elsewhere(root, config, spec_id, branch):
     where = ", ".join(dict.fromkeys(ref.split("/", 2)[2] for ref, state in states.items() if state == best))
     what = f"Version {best[0]} of {spec_id}" if best[0] > here[0] else \
         f"A newer build of {spec_id} version {best[0]}"
-    return f"{what} is on another branch: {where}\nGo on there."
+    return f"{what} is on another branch: {where}\n{_go_on(root, spec_id, states, best)}"
+
+
+def _go_on(root, spec_id, states, best):
+    """The last line of _newer_elsewhere: with the command that gets there when the ticket has no home
+    and `factory start` would choose a ref with the newer state. Full refs are compared, not names."""
+    try:
+        home = ticket.find(root, spec_id)
+    except FactoryError:
+        home = True     # the start would be refused; the plain line stays
+    chosen = None if home else ticket.next_ref(root, spec_id)
+    if chosen and states.get(chosen) == best:
+        return f"Go on there: {shlex.join(['factory', 'start', spec_id])}"
+    return "Go on there."
 
 
 def _kept_reports(root, spec_id):
