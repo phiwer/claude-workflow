@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "testPaths": ["factory/tests/**", "phiwer/scripts/tests/**"],
   "checks": [
     {"id": "branch-names", "rules": ["GIT-1"], "timeoutSec": 60,
      "run": "git grep --untracked -nE '(refname|upstream|push|symref):short|symbolic-ref.*--short|--abbrev-ref' -- factory phiwer ':!*/tests/*'; [ $? -eq 1 ]"},

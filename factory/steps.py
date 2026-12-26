@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, close, contract, progress, status
+from . import against_repo, approval, close, contract, progress, proof, status
 from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -152,6 +152,10 @@ def _uses(run, step, chunk, attempt, base, feedback, folder):
 def _preflight(run, chunk, attempt, base, folder):
     """Settles that the build starts from an approved, unchanged spec and a repo that fits it."""
     root, spec, config = run.root, run.spec, run.config
+    indent = " " * 8     # under the step's numbered line; baseline indents its own lines by 2
+    restored = proof.put_back(root)     # before anything looks at the tree
+    if restored:
+        run.log(f"{indent}Put back {len(restored)} files that a killed build had set aside")
     run.approval = approval.verify(root, spec)
     run.finished = progress.read(root, spec, config)
     problem = _settle_tree(run)
@@ -160,7 +164,6 @@ def _preflight(run, chunk, attempt, base, folder):
 
     problems, results = against_repo.compare(root, spec, config, run.finished, "HEAD"), {}
     lost = bool(against_repo.files(root, spec, run.finished, "HEAD"))
-    indent = " " * 8     # under the step's numbered line; baseline indents its own lines by 2
     if not problems and (run.finished or run.resume):
         run.log(indent + "the checks are not run, because the build of this version has begun")
     elif not problems:
@@ -269,7 +272,24 @@ def _guardrails(run, chunk, attempt, base, folder):
         return Outcome("stopped", "something was committed during the chunk", found)
     if found["result"] == "pass":
         _add_leftovers(run, path, found, chunk)
+    if found["result"] == "pass":
+        _prove(run, path, found, chunk, base)
     return Outcome(found["result"], _reasons(found), found)
+
+
+def _prove(run, report, found, chunk, base):
+    """A new check that passes without the chunk's code is a failure like the script's own, in the same
+    report, which also keeps the results under `proof`."""
+    found["proof"] = proof.prove(run, chunk, base)
+    found["failures"] += [{"kind": "unproven", "id": p["check"]} for p in found["proof"] if p["result"] == "passes"]
+    found["result"] = "fail" if found["failures"] else "pass"
+    write_json(os.path.join(run.root, report), found)
+
+
+def _proofs(run, chunk):
+    """The results of the chunk's last proof; [] without one."""
+    return next((r["output"]["proof"] for r in reversed(run.results) if r["chunk"] == chunk
+                 and isinstance(r["output"], dict) and "proof" in r["output"]), [])
 
 
 def _checks(run, chunk, attempt, base, folder):
@@ -314,7 +334,7 @@ def _commit(run, chunk, attempt, base, folder):
     message = progress.message(
         run.spec, chunk, run.run_id, workers,
         [d for r in answers for d in r["output"].get("deviations", [])],
-        [g for r in answers for g in r["output"].get("docGaps", [])])
+        [g for r in answers for g in r["output"].get("docGaps", [])], _proofs(run, chunk))
     try:
         sha = commit_paths(root, files, message)
     except FactoryError:

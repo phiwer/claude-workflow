@@ -111,6 +111,24 @@ class FixtureCase(unittest.TestCase):
 
 
 class ApproveTest(FixtureCase):
+    NOT_TRIED = "New checks are not tried without the code: testPaths is missing or empty in .factory/guardrails.json"
+
+    def test_the_sentence_about_test_paths(self):
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+        self.assertIn(f"must still pass\n{self.NOT_TRIED}\n\nThe build may change", self.out)
+        spec = self.spec()
+        config = json.loads(self.read(".factory/guardrails.json"))
+        for globs in ([], ["tests/**"]):
+            self.write(".factory/guardrails.json", json.dumps(dict(config, testPaths=globs)))
+            self.commit("test paths")
+            text = approval.summary(self.root, spec, self.config, ["Checks: none"])
+            self.assertEqual(self.NOT_TRIED in text, not globs, globs)
+        self.write(".factory/guardrails.json", json.dumps(config))
+        self.commit("no test paths")
+        old = [dict(c, kind="unchanged") if c["kind"] == "new" else c for c in spec["criteria"]]
+        self.assertNotIn(self.NOT_TRIED, approval.summary(self.root, dict(spec, criteria=old), self.config,
+                                                          ["Checks: none"]))
+
     def count_runs(self):
         """Lets the spec's own checks leave a line outside the repo."""
         log = os.path.join(self.tmp, "ran").replace(os.sep, "/")     # for a shell

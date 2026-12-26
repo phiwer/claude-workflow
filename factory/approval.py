@@ -3,7 +3,7 @@
 import os
 import sys
 
-from . import against_repo, contract, progress
+from . import against_repo, contract, progress, proof
 from .common import (FactoryError, changed_files, commit_paths, git, head, read_json, utc_now, validate,
                      write_json)
 
@@ -147,12 +147,15 @@ def summary(root, spec, config, checks, state=""):
     head_part = [f"{spec['id']} version {spec['version']}: {spec['title']}", spec["doc"]]
     if state:
         head_part.append(f"Valid, and fits the repo. {state}")
+    checks = list(checks)
+    if any(c["kind"] == "new" for c in spec["criteria"]) and not against_repo.project_config(root)["testPaths"]:
+        checks.append(proof.NOT_TRIED)
     files = [_files(spec)] + [f"  {chunk['number']}. {chunk['title']}" for chunk in spec["chunks"]]
     files.append(f"Protected files among them: {', '.join(_protected(root, spec)) or 'none'}")
     lines = manual(spec)
     person = ["For you to check after the build:"] + lines if lines else \
         ["Nothing for you to check after the build."]
-    return "\n\n".join("\n".join(part) for part in (head_part, list(checks), files, person) if part)
+    return "\n\n".join("\n".join(part) for part in (head_part, checks, files, person) if part)
 
 
 def details(root, spec, config, results):

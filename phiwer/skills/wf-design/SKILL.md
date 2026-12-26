@@ -378,7 +378,14 @@ How to behave while planning:
   deletes; the builder can change nothing else. `covers:` names its criteria, and its title is the
   commit subject. Tests live in the same chunk as the code they cover.
 - **Give every criterion a check.** It names one from `## Checks` or `.factory/guardrails.json`, or
-  is `manual`. The check of a `new` criterion must fail before the build.
+  is `manual`. The check of a `new` criterion must fail before the build. It must also fail without
+  the chunk's non-test files: in the chunk where it becomes due, the factory sets every file that does
+  not match `testPaths` in `.factory/guardrails.json` back to the state before the first chunk that
+  covers it, and fails the chunk when the check still passes. So a check's code and its tests belong
+  in the same chunk, or the code in an earlier chunk that also covers the check, and a check that
+  depends on nothing the spec changes, such as a `grep` for a text that is there already, does not
+  fit a `new` criterion. This needs `testPaths`; without it, there is no proof and `factory check`
+  says so.
 - **Find the impact by searching.** Search the repo for every name that is removed or redefined:
   code, tests, scripts, docs. Each mention is in a chunk, or has a reason to stay under Impact.
 - **Let the factory check the spec (gate 5).** Whenever the chunks, checks or criteria change, run

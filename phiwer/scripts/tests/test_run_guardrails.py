@@ -267,6 +267,16 @@ class ChunkModeTests(RepoCase):
         self.commit()
         self._expect_error(contains="not found")
 
+    def test_08c_test_paths(self):
+        self.assertEqual(rg.load_config(self.repo, "HEAD")["testPaths"], [])
+        self.set_config(config(testPaths=["tests/**", "src/*_test.py"]))
+        self.assertEqual(rg.load_config(self.repo, "HEAD")["testPaths"], ["tests/**", "src/*_test.py"])
+        code, out, _ = self.chunk()
+        self.assertEqual(code, 0, out)
+        for wrong in ("tests/**", [1], {"glob": "tests/**"}):
+            self.set_config(config(testPaths=wrong))
+            self._expect_error(contains="testPaths must be a list of strings")
+
     @unittest.skipUnless(HAS_BASH, "bash not available")
     def test_08b_check_command_not_found(self):
         self.set_config(config([{"id": "missing", "run": "no-such-command-xyz --flag"}]))

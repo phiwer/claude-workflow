@@ -29,7 +29,7 @@ factory close DEMO-1                    # the close session in the ticket's home
 factory close --record-only DEMO-1      # only check and complete the close record: no session, no commit
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.9.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.10.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -183,6 +183,68 @@ and a chunk with such a line on the branch is never built again. A rebase keeps 
 a squash as long as its message contains them. If they are lost, the build stops and prints the command
 that records a chunk as done. After a reverted chunk, it asks for a new version.
 *Known limit:* it does not notice a revert that was rebased afterwards, or the revert of a merge commit.
+
+### The proof of new checks
+
+A `new` check fails before the build, but usually only because its test does not exist yet. The builder
+writes both the test and the code, so a test that checks nothing would pass. The `guardrails` step
+therefore proves each new check once, in the chunk where it becomes due, after everything else in the step
+has passed:
+
+1. **Set aside.** Every file that differs from the state before the first chunk that covers the check, and
+   that does not match `testPaths` in `.factory/guardrails.json`, is copied to `.factory/runs/set-aside/`,
+   with the baselines under `shrinkOnlyPaths`. The ticket's design output, such as a build report, and
+   files under `.claude/workflow/` and `.claude/worktrees/` are never set back.
+2. **Set back.** Those files get their content from before; a file that the chunk created is deleted.
+3. **Run.** Each check runs on that tree and has to fail. A timeout or a command that cannot start counts
+   as failing.
+4. **Put back.** The copies are restored, baselines included, and the factory checks that the tree is the
+   one that passed the guardrails.
+
+It runs in the ticket's checkout, not in a worktree, so ignored files such as `.venv` or `node_modules`
+are there. A check that passes without the code is a failure of the kind `unproven`, and the chunk is tried
+again with that report for the builder. When only test files differ from the state before, the check is
+not run. The result goes into the chunk's commit message, after the `Factory-Worker:` lines:
+
+```
+Factory-Proof: prove: fails without the code
+Factory-Proof: docs: not tried, only tests changed
+```
+
+Without `testPaths`, or with an empty list, there is no proof and the build goes on; the summary of `check`
+and `approve` and the build report say `New checks are not tried without the code: testPaths is missing or
+empty in .factory/guardrails.json`. The `verify` step and `factory close` prove nothing.
+
+**What it shows, and what not.** It shows that each new check depends on code that the build changed: a test
+that asserts nothing, or that only tests itself, is caught. It does not show that the test is good. For a new
+module, a check fails without the code whatever its test asserts, and a check that runs several tests fails
+as soon as one of them does. Lines that the build removed from tests that existed before are not stopped
+either; the build report lists them, see below.
+
+**In the build report.** The table of criteria has a column `Without the code`: `fails`, `passes`, `not
+tried, only tests changed` or `not tried` (no proof, a chunk recorded by hand or built by an older factory)
+for each new criterion, also for chunks of earlier runs, from their `Factory-Proof:` lines. The section
+`## Removed from existing tests` lists, per test file that existed before the first chunk, the lines that
+the build removed, at most 30 per file; changes in white space alone are left out. A passed build then
+says `Look at this: Existing tests: <n> lines removed from <n> files, see the build report`.
+
+**When it parks a build.** After the last attempt with `unproven`, the build parks with the chunk's work
+uncommitted. Read the check's test: does it test the behaviour of the criterion, or only that a file or a
+name exists? The ways on are the usual ones, see [After a stopped build](#after-a-stopped-build):
+
+- **Fix the code** when the test can depend on the behaviour: make it fail without the chunk's code, then
+  build again.
+- **Correct the plan** when the check cannot depend on this chunk's code, for example because an earlier
+  commit outside the build already has it, or because the check is in the wrong chunk: write version 2.
+- **`testPaths` is wrong** when a test file was set back with the code, or a code file was taken for a
+  test: correct `testPaths` and commit it, then build again. No chunk can change that file.
+
+**A killed build.** There is one `.factory/runs/set-aside/` per checkout, and it exists only during a
+proof. It holds `manifest.json`, `aside/` with the files as the chunk left them, and `back/` with the same
+files from before. When a build is killed in between, `factory status` names the files that are set aside,
+and the next `factory build` of any ticket in that checkout puts them back first, once the build's lock is
+deleted. When one of those files was edited since, or `HEAD` moved, it restores nothing and exits with 2:
+copy what you need from `.factory/runs/set-aside/aside/`, then delete `.factory/runs/set-aside`.
 
 ### After a stopped build
 

@@ -21,6 +21,7 @@ from test_build import REVIEW, STOP, BuildCase, chunk_1, chunk_2  # noqa: E402
 RENAME_TEST = "`python3 -m unittest tests.test_shortened`, timeout 60"
 NEW = "  2 prove the new behaviour: they fail now and must pass after the build"
 GUARD = "  1 guard what exists: they pass now and must still pass"
+NOT_TRIED = "New checks are not tried without the code: testPaths is missing or empty in .factory/guardrails.json"
 TITLE = "DEMO-2 version 1: Rename shorten and add slugs"
 QUESTION = "Approve this spec? Nothing can change it afterwards."
 
@@ -196,7 +197,7 @@ class SummaryTest(FixtureCase):
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
         self.assertEqual(self.summary_lines(), [
             TITLE, DOC, "",
-            "Checks: all 3 as expected", NEW, GUARD, "",
+            "Checks: all 3 as expected", NEW, GUARD, NOT_TRIED, "",
             "The build may change 7 files (create 2, change 3, delete 2), in 2 chunks:",
             "  1. Rename shorten to shortened", "  2. Add slugify",
             "Protected files among them: none", "",
@@ -326,7 +327,7 @@ class CheckTest(FixtureCase):
     def test_without_run_checks(self):
         self.assertEqual(self.check(), 0, self.err)
         self.assertIn(f"{DOC}\nValid, and fits the repo. DEMO-2 version 1 is not approved; run: factory "
-                      "approve DEMO-2\n\nChecks: not run. Add --run-checks to run them.\n\nThe build may "
+                      f"approve DEMO-2\n\nChecks: not run. Add --run-checks to run them.\n{NOT_TRIED}\n\nThe build may "
                       "change", self.out)
         self.assertNotIn("Running the checks", self.out)
 
@@ -345,7 +346,7 @@ class CheckTest(FixtureCase):
         for args in ((), ("--run-checks",)):
             self.assertEqual(self.check(*args), 0, self.err)
             self.assertIn("\n\nChecks: not run, because they show the state before the build and chunks are "
-                          "finished.\n\nThe build may change 7 files", self.out)
+                          f"finished.\n{NOT_TRIED}\n\nThe build may change 7 files", self.out)
             self.assertIn("  1. Rename shorten to shortened\n  2. Add slugify\n", self.out)
             self.assertNotIn("Running the checks", self.out)
 

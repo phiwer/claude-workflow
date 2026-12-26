@@ -71,6 +71,9 @@ attempt's change; you fix forward.
   - `protected`: a protected file changed
   - `shrink-only`: lines were added to a baseline file
   - `check`: a check command failed; `outputTail` holds its output
+  - `unproven`: the new check `id` still passed with this chunk's non-test files set back to the state
+    before it, so its test does not depend on the code. Make the test depend on the behaviour that the
+    criterion describes. If the check cannot depend on this chunk's code, answer `STOPPED`
   - `doc-edited`: the spec was edited
   - `step`: another step of the build failed; `reason` and `output` say how
 - Revert your own edits to protected files and to the spec. Revert a file with a `scope` failure too,

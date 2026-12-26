@@ -40,7 +40,8 @@ The path is fixed (the script has no `--config` argument).
   ],
   "ruleFiles": ["docs/adr/*.md"],
   "protectedPaths": ["CLAUDE.md", ".claude/rules/**", "docs/adr/**", "architecture-tests/**"],
-  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"]
+  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"],
+  "testPaths": ["**/src/test/**"]
 }
 ```
 
@@ -56,6 +57,7 @@ The path is fixed (the script has no `--config` argument).
 | `protectedPaths` | no | list of globs the builder may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
 | `ruleFiles` | no | list of globs; each matched file (an ADR) is one rule | `[]` |
+| `testPaths` | no | list of globs: the test files; read by the script, used by the factory (see below) | `[]` |
 
 Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 
@@ -67,7 +69,8 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   asked there, since a plain `bash` may be WSL's. The
   report's `shell` field names the one used (`"platform"` for the last). With a bash shell,
   exit 126 or 127 means the command could not start: a script error, not a failure.
-- **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `ruleFiles` and the scope file):
+- **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `ruleFiles`, `testPaths` and the scope
+  file):
   matched against the whole `/`-separated repo-relative path, anchored, case-sensitive;
   backslashes become `/`. `**/` is zero or more whole directories, any other `**` is any
   characters including `/`, `*` is any characters except `/`, `?` is one character except `/`,
@@ -79,6 +82,13 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 - **Fixed rules.** `.factory/guardrails.json` is always protected and can never be authorized. A
   path matching `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still
   judged as shrink-only. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
+- **Test paths.** The script reads and validates `testPaths` (a list of strings, else exit 2), but
+  judges nothing with it. The factory uses it: in the `guardrails` step it proves each new check of a spec
+  by running it with the chunk's other files set back to the state before the chunk; a check that still
+  passes fails the chunk as `unproven`. Without the key, or with an empty list, there is no proof. How the
+  proof works, and what to do when it parks a build, is in the factory's README. List every folder or
+  file pattern that holds tests, fixtures and test data, and nothing else: a test file that is not listed
+  is set back with the code, and a code file that is listed is not.
 - **Authorized protected paths.** The approved spec is the maintainer's authorization: a changed
   protected file is allowed when the chunk's `files` in the scope file hold that exact path (no `*`
   or `?`). A glob never authorizes. `factory approve` shows every such authorization to the person who

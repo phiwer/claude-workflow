@@ -13,7 +13,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 2. WF-30: output that says what a result means, done
 3. WF-29: `factory close` starts the close session, done
 4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper), done
-5. WF-31: prove that the new tests test the change
+5. WF-31: prove that the new tests test the change, done
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it)
 7. WF-40: `factory shell-init` (placed 2026-12-26, after WF-41)
 8. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
@@ -25,6 +25,8 @@ WF-36 and WF-37, in that order, come after WF-32 (added later the same day); the
 not decided.
 
 WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place is not decided.
+
+WF-42, who writes the tests, was added 2026-12-26; it is decided after WF-32.
 
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
@@ -582,6 +584,10 @@ person has to act on, are somewhere in the middle.
 
 ## WF-31 Prove that the new tests test the change
 
+**Status:** done, built and closed 2026-12-26:
+[docs/specs/wf/wf-31-prove-new-tests.v1.md](docs/specs/wf/wf-31-prove-new-tests.v1.md), with its
+[close record](docs/specs/wf/wf-31-prove-new-tests.v1.close.md).
+
 **Goal:** a chunk passes only when its new checks depend on the code it changed, and a person sees when a build
 took something out of an existing test.
 
@@ -745,6 +751,14 @@ not, and no case shows whether it finds a breach.
 - Harder cases from past tickets, first WF-16, 18, 23 and 28, which needed fixes after a clean review.
 - A comparison of several workers in one table: for the reviewer the breaches found and the false alarms, for the builder
   the pass rate, and for both the cost per passed trial and the time.
+
+**The user's preference (2026-12-26, at the close of WF-31):** "All of the rules should ideally be added as isolated
+LLM tests if possible, without having them in CLAUDE.md or AGENTS.md." Two first cases, both for `review`, neither
+with a rule in `CLAUDE.md`:
+- Code that moves or restores files in a developer's checkout misses a path that changes between file, folder and
+  link, or follows a linked folder. The defects of WF-31 (fixed in 11d9278 and d9b2e0b) are the material.
+- A test gives the code a command that must fail, and never checks what the command saw, so it passes whatever the
+  state was.
 
 **To settle:**
 - Where a project keeps the cases for its own rules, and whether a rule without a pair is reported, as
@@ -926,3 +940,24 @@ worktrees the user had to open another Obsidian workspace for every ticket (2026
 - Not tested yet: that Obsidian opens a file in a worktree through such a link.
 
 **Depends on:** nothing. Suggested tier: small to medium.
+
+## WF-42 Who writes the tests
+
+**Goal:** a decision on whether someone other than the builder writes the tests of a chunk, and if so, who.
+
+**Why:** the builder writes both the test and the code. WF-31 proves that a new check depends on the code, but for
+a new module the check fails without the code whatever its test asserts, so a weak test still passes there.
+
+**Two ways, which can be combined:**
+- A separate agent writes the tests from the spec before the builder starts. The factory runs them and sees them
+  fail, and the builder may not change them. This costs one more LLM call per chunk.
+- A person approves tests that were written during the design, and no chunk may change them. This was an open point
+  of WF-31, and of the discovery (section 9, "Who writes the acceptance tests").
+
+**To settle:**
+- A failing test in the project's own suite stops the approval today, and fails every chunk until its code exists.
+- What happens when a test is wrong and the builder finds out.
+- Whether real builds show weak tests at all: a replay of 52 checks on 2026-12-26 found none that passed without
+  the code.
+
+**Depends on:** WF-31, for `testPaths`, and WF-32, for the evidence. Suggested tier: medium or large.

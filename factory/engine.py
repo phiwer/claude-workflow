@@ -225,6 +225,13 @@ def build(run):
         if run.results and run.results[0]["verdict"] == "pass":   # the first step is preflight
             report.write(run, status, message)
             run.save(status, message)
+        if status == "passed":
+            try:
+                removed = report.notice(run)
+            except FactoryError:
+                removed = ""     # the report has the section, if it could be written
+            if removed:
+                run.notices.append(removed)
     finally:
         os.remove(run.lock)
     return status, message
