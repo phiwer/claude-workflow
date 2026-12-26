@@ -253,6 +253,59 @@ def _put_back(root, manifest, ref, shrink_only):
         raise FactoryError(f"cannot put the files back: {exc}\n" + set_aside_text(manifest, COPY_ADVICE))
 
 
+# --- what a person sees --------------------------------------------------------------------
+
+NOT_TRIED = "New checks are not tried without the code: testPaths is missing or empty in .factory/guardrails.json"
+
+
+def removed_lines(root, spec, finished, test_paths):
+    """[{"path", "oldPath", "deleted", "count", "lines"}] for the test files that existed before the first chunk and
+    lost lines. `oldPath` is None unless the file was renamed, `deleted` a boolean, `count` the number of lines
+    that are gone, `lines` their texts, all of them, or [] for a deleted file."""
+    if not finished or not test_paths:
+        return []
+    first = finished[min(finished)]
+    start = git(root, "rev-parse", "-q", "--verify", f"{first}^1", check=False).stdout.strip()
+    if not start:
+        return []
+    tip = head(root)
+    # One comparison of the two ends: what an earlier chunk added and a later one removed is no loss.
+    entries = git(root, "diff", "--name-status", "-z", "-M", "--no-ext-diff", start, tip, "--").stdout.split("\0")
+    found, index = [], 0
+    while index < len(entries) and entries[index]:
+        status = entries[index]
+        if status[0] in "RC":
+            old, new, index = entries[index + 1], entries[index + 2], index + 3
+        else:
+            old = new = entries[index + 1]
+            index += 2
+        if status[0] not in "MTDR" or not any(guardrails.glob_match(glob, old) for glob in test_paths):
+            continue
+        if status[0] == "D":
+            text = git(root, "show", "--no-textconv", f"{start}:{old}").stdout
+            count = sum(1 for line in text.splitlines() if line.strip())
+            if count:
+                found.append({"path": old, "oldPath": None, "deleted": True, "count": count, "lines": []})
+            continue
+        lines = _removed(root, f"{start}:{old}", f"{tip}:{new}")
+        if lines:
+            found.append({"path": new, "oldPath": old if status[0] == "R" else None, "deleted": False,
+                          "count": len(lines), "lines": lines})
+    return found
+
+
+def _removed(root, old, new):
+    """The non-blank lines of the blob `old` that `new` lacks, white space left out."""
+    patch = git(root, "diff", "-w", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", old, new).stdout
+    lines, hunks = [], False
+    for line in patch.splitlines():
+        if line.startswith("@@"):
+            hunks = True
+        elif hunks and line.startswith("-") and line[1:].strip():
+            lines.append(line[1:])
+    return lines
+
+
 # --- after a killed build ------------------------------------------------------------------
 
 def _manifest(root):

@@ -5,6 +5,7 @@ import json
 import os
 import re
 
+from . import against_repo, progress, proof
 from .common import (FactoryError, identity, commit_paths, current_ref, git, guardrails, head, load_script,
                      one_line, read_json, utc_now, write_json, write_text)
 
@@ -93,6 +94,35 @@ def _chunk_states(run):
             for c in run.spec["chunks"]}
 
 
+def _due_chunk(spec, check):
+    """The chunk where a new check becomes due: the last that covers a `new` criterion with it."""
+    ids = {c["id"] for c in spec["criteria"] if c["kind"] == "new" and c["check"] == check}
+    return max((c["number"] for c in spec["chunks"] if ids & set(c["covers"])), default=None)
+
+
+def _without_code(run):
+    """{check: what it did without the code}, for each new check: from the `Factory-Proof:` lines of the commit
+    of the chunk where it became due, or for a chunk that is not finished from its last proof in this run."""
+    texts = {text: result for result, text in progress.PROOF_TEXT.items()}
+    shown = {"fails": "fails", "passes": "passes", "only tests": "not tried, only tests changed"}
+    found, messages = {}, {}
+    for check in {c["check"] for c in run.spec["criteria"] if c["kind"] == "new"}:
+        chunk = _due_chunk(run.spec, check)
+        result = None
+        if chunk in run.finished:
+            commit = run.finished[chunk]
+            if commit not in messages:
+                messages[commit] = git(run.root, "show", "-s", "--no-show-signature", "--format=%B", commit).stdout
+            match = re.search(rf"^Factory-Proof: {re.escape(check)}: (.*)$", messages[commit], re.MULTILINE)
+            result = texts.get(match.group(1).strip()) if match else None
+        elif chunk is not None:
+            last = next((r["output"]["proof"] for r in reversed(run.results) if r["chunk"] == chunk
+                         and isinstance(r["output"], dict) and "proof" in r["output"]), [])
+            result = next((p["result"] for p in last if p["check"] == check), None)
+        found[check] = shown.get(result, "not tried")
+    return found
+
+
 def _criteria(run):
     """A table row per criterion. What holds now comes from this run's verify and nowhere else."""
     now = {}
@@ -102,12 +132,13 @@ def _criteria(run):
                    for c in r["output"]["checksRun"]} if r["verdict"] in ("pass", "fail") else {}
     open_keys = {key for chunk in run.spec["chunks"] if chunk["number"] not in run.finished
                  for key in chunk["covers"]}
-    rows = []
+    rows, without = [], _without_code(run)
     for c in run.spec["criteria"]:
         result = "not built" if c["id"] in open_keys else "to be checked by a person" \
             if c["kind"] == "manual" else now.get(c["check"], "not verified")
         before = run.approval["baseline"].get(c["check"], "unknown") if c["check"] else ""
-        rows.append(f"| {c['id']} | {c['kind']} | {c['check'] or ''} | {before} | {result} | "
+        proved = without.get(c["check"], "") if c["kind"] == "new" else ""
+        rows.append(f"| {c['id']} | {c['kind']} | {c['check'] or ''} | {before} | {proved} | {result} | "
                     f"{_cell(c['text'])} |")
     return rows
 
@@ -142,6 +173,49 @@ def _not_changed(run):
     return lines
 
 
+def _test_paths(run):
+    """testPaths of the committed config, or None when it cannot be read: then the report says nothing about it."""
+    try:
+        return against_repo.project_config(run.root)["testPaths"]
+    except FactoryError:
+        return None
+
+
+REMOVED_SHOWN = 30     # lines per file
+
+
+def _removed(run, test_paths):
+    """The lines that the build removed from test files that existed before it."""
+    lines = []
+    for entry in proof.removed_lines(run.root, run.spec, run.finished, test_paths or []):
+        after = ", deleted" if entry["deleted"] else f", was `{entry['oldPath']}`" if entry["oldPath"] else ""
+        lines.append(f"- `{entry['path']}`: {entry['count']} line{'' if entry['count'] == 1 else 's'}{after}")
+        if entry["lines"]:
+            shown, fence = entry["lines"][:REMOVED_SHOWN], "`" * max(3, _longest_ticks(entry["lines"]) + 1)
+            lines += ["", f"      {fence}"] + [f"      {line}".rstrip() for line in shown] + [f"      {fence}"]
+            rest = len(entry["lines"]) - len(shown)
+            if rest:
+                lines += ["", f"      and {rest} more line{'' if rest == 1 else 's'}"]
+            lines.append("")
+    while lines and not lines[-1]:
+        lines.pop()
+    return lines
+
+
+def _longest_ticks(lines):
+    return max((len(run) for line in lines for run in re.findall(r"`+", line)), default=0)
+
+
+def notice(run):
+    """The notice about removed test lines, or an empty text."""
+    entries = proof.removed_lines(run.root, run.spec, run.finished, _test_paths(run) or [])
+    if not entries:
+        return ""
+    count = sum(entry["count"] for entry in entries)
+    return (f"Existing tests: {count} line{'' if count == 1 else 's'} removed from {len(entries)} "
+            f"file{'' if len(entries) == 1 else 's'}, see the build report")
+
+
 def _render(run, status, message, results):
     spec, tip = run.spec, head(run.root)
     prompts = [r for r in results if r["kind"] == "prompt"]
@@ -170,10 +244,14 @@ def _render(run, status, message, results):
              "| Chunk | Title | Attempts |", "|-------|-------|----------|"]
     body += [f"| {c['number']} | {_cell(c['title'])} | {states[c['number']]} |" for c in spec["chunks"]]
     body += ["", "## Acceptance criteria", "",
-             "| Criterion | Kind | Check | Before the build | Now | Behaviour |",
-             "|-----------|------|-------|------------------|-----|-----------|"] + _criteria(run)
+             "| Criterion | Kind | Check | Before the build | Without the code | Now | Behaviour |",
+             "|-----------|------|-------|------------------|------------------|-----|-----------|"] + _criteria(run)
+    test_paths = _test_paths(run)
+    if test_paths == [] and any(c["kind"] == "new" for c in spec["criteria"]):
+        body += ["", proof.NOT_TRIED]
     for heading, lines in (("Deviations and spec gaps", _notes(run)),
-                           ("Listed under change, but not changed", _not_changed(run))):
+                           ("Listed under change, but not changed", _not_changed(run)),
+                           ("Removed from existing tests", _removed(run, test_paths))):
         if lines:
             body += ["", f"## {heading}", ""] + lines
     body += ["", "## Review", ""]

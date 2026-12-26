@@ -151,8 +151,8 @@ class FixtureBuildTest(BuildCase):
 
         text = self.report()
         for part in ("\nid: DEMO-2\nversion: 1\nsha256: \"" + self.spec()["sha256"] + "\"\nresult: passed\n",
-                     "| AC1 | new | slug-tests | fail | pass |", "| AC4 | unchanged | tests | pass | pass |",
-                     "| AC5 | manual |  |  | to be checked by a person |",
+                     "| AC1 | new | slug-tests | fail | not tried | pass |", "| AC4 | unchanged | tests | pass |  | pass |",
+                     "| AC5 | manual |  |  |  | to be checked by a person |",
                      "- Chunk 1: Deviation: named it differently\n- Chunk 1: Spec gap: tabs\n"):
             self.assertIn(part, text)
         self.assertNotIn("Listed under change", text)
@@ -189,8 +189,8 @@ class FixtureBuildTest(BuildCase):
 
     def test_from_a_parked_version_1_to_a_built_version_2(self):
         self.assertEqual(self.build(chunk_1(), chunk_2(**STOP)), 1)
-        self.assertIn("| AC1 | new | slug-tests | fail | not built |", self.report())
-        self.assertIn("| AC3 | new | rename-tests | fail | not verified |", self.report())
+        self.assertIn("| AC1 | new | slug-tests | fail | not tried | not built |", self.report())
+        self.assertIn("| AC3 | new | rename-tests | fail | not tried | not verified |", self.report())
         commands = self.output.split("Run:\n\n")[1].split("\n\nThen write version 2 there.")[0]
         subprocess.run(["sh", "-c", commands], cwd=self.root, check=True, capture_output=True)
         self.assertEqual(git(self.root, "branch", "--show-current").stdout.strip(), "demo-2-v2")
@@ -311,8 +311,8 @@ class FixtureBuildTest(BuildCase):
             self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 1, self.output)
         self.assertEqual(len(self.left), 1)
         self.assertIn("\nFailed: DEMO-2 version 1, ", self.output)
-        self.assertIn("| AC4 | unchanged | tests | pass | fail |", self.report())
-        self.assertIn("| AC1 | new | slug-tests | fail | pass |", self.report())
+        self.assertIn("| AC4 | unchanged | tests | pass |  | fail |", self.report())
+        self.assertIn("| AC1 | new | slug-tests | fail | not tried | pass |", self.report())
         os.remove(os.path.join(self.root, ".git", "late"))
         self.write("new.py", "from report import report_line\n")     # a `changed` name
         self.refused("new.py", "factory status DEMO-2")

@@ -13,7 +13,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
-from factory import engine, progress, proof, steps  # noqa: E402
+from factory import engine, progress, proof, report, steps  # noqa: E402
 from factory.common import FactoryError, git, guardrails, head  # noqa: E402
 from test_build import (REPORT, REVIEW, SLUGIFY, TEST_SHORTENED, TEXTKIT, BuildCase, call, chunk_1,  # noqa: E402
                         chunk_2)
@@ -410,6 +410,157 @@ class KilledTest(ProofCase):
         self.assertTrue(self.exists(SET_ASIDE))
         self.assertEqual(proof.put_back(self.root), [])
         self.assertFalse(self.exists(SET_ASIDE))
+
+
+NOT_TRIED = "New checks are not tried without the code: testPaths is missing or empty in .factory/guardrails.json"
+
+
+class ReportTest(ProofCase):
+    def row(self, report, criterion):
+        return next(line for line in report.splitlines() if line.startswith(f"| {criterion} |"))
+
+    def test_the_column_after_a_build_in_two_runs(self):
+        self.set_test_paths()
+        quiet = call({}, status="STOPPED", escalation="later")
+        self.assertEqual(self.build(chunk_1(), quiet), 1, self.output)
+        self.assertEqual(self.build(chunk_2(), REVIEW), 0, self.output)
+        report = self.report()
+        self.assertIn("| Criterion | Kind | Check | Before the build | Without the code | Now | Behaviour |\n"
+                      "|-----------|------|-------|------------------|------------------|-----|-----------|\n",
+                      report)
+        self.assertTrue(self.row(report, "AC3").startswith("| AC3 | new | rename-tests | fail | fails | pass |"))
+        self.assertTrue(self.row(report, "AC1").startswith("| AC1 | new | slug-tests | fail | fails | pass |"))
+        self.assertTrue(self.row(report, "AC4").startswith("| AC4 | unchanged | tests | pass |  | pass |"))
+        self.assertTrue(self.row(report, "AC5").startswith("| AC5 | manual |  |  |  | to be checked"))
+        self.assertNotIn(NOT_TRIED, report)
+
+    def test_a_chunk_that_is_not_finished_can_pass(self):
+        self.set_test_paths(maxAttempts=1)
+        self.assertEqual(self.build(chunk_1(files={"tests/test_shortened.py": PASSING})), 1, self.output)
+        report = self.report()
+        self.assertTrue(self.row(report, "AC3").startswith("| AC3 | new | rename-tests | fail | passes | not built"))
+        self.assertTrue(self.row(report, "AC1").startswith("| AC1 | new | slug-tests | fail | not tried |"))
+
+    def test_only_tests_changed_and_not_tried(self):
+        self.set_test_paths()
+        run = self.run_object()
+        run.approval = {"baseline": {"rename-tests": "fail", "slug-tests": "fail", "tests": "pass"}}
+        run.finished = {1: self.commit(progress.message(run.spec, 1, "run", ["fake (none)"],
+                                                        proofs=[{"check": "rename-tests", "result": "only tests"}]))}
+        rows = report._criteria(run)
+        self.assertTrue(rows[2].startswith("| AC3 | new | rename-tests | fail | not tried, only tests changed |"))
+        self.assertTrue(rows[0].startswith("| AC1 | new | slug-tests | fail | not tried | not built |"))
+        run.results.append({"step": "guardrails", "chunk": 2, "verdict": "fail",
+                            "output": {"proof": [{"check": "slug-tests", "result": "passes"}]}})
+        self.assertTrue(report._criteria(run)[0].startswith("| AC1 | new | slug-tests | fail | passes |"))
+        # Recorded by hand, or built by an older factory: no Factory-Proof line.
+        run.finished = {1: self.commit(progress.message(run.spec, 1, "run", ["fake (none)"]))}
+        self.assertTrue(report._criteria(run)[2].startswith("| AC3 | new | rename-tests | fail | not tried |"))
+
+    def test_the_sentence_without_test_paths(self):
+        for globs in (None, ()):
+            with self.subTest(globs=globs):
+                if globs is not None:
+                    git(self.root, "reset", "-q", "--hard", "main")
+                    git(self.root, "switch", "-q", "-C", "demo-2")
+                    self.setUp_again()
+                    self.set_test_paths(globs)
+                self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 0, self.output)
+                report = self.report()
+                table = report.index("## Acceptance criteria")
+                self.assertIn(f"| The new line in `CHANGELOG.md` tells an author what they can do now. |\n\n"
+                              f"{NOT_TRIED}\n\n", report[table:])
+                self.assertIn(f"\n\n{NOT_TRIED}\n\n", report)
+
+    def setUp_again(self):
+        """The spec approved on the branch again, after it was set back to main."""
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+
+
+LONG_TEST = "import unittest\n\n\nclass LongTest(unittest.TestCase):\n    def test_many(self):\n" + \
+    "".join(f"        self.assertEqual({n}, {n})\n" for n in range(40))
+REPORT_TEST = ("import unittest\nfrom report import report_line\n\nclass ReportTest(unittest.TestCase):\n"
+               "    def test_line(self):\n        self.assertEqual(report_line(\"a\"), \"* a\")\n"
+               "        self.assertTrue(report_line(\"b\"))\n")
+
+
+class RemovedLinesTest(ProofCase):
+    def respec_here(self, *changes):
+        self.edit(*changes)
+        self.commit("design")
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+
+    def test_lines_removed_from_existing_tests(self):
+        git(self.root, "reset", "-q", "--hard", "HEAD~1")     # approved again below, with the test files
+        self.write("tests/test_long.py", LONG_TEST)
+        self.write("tests/test_report.py", REPORT_TEST)
+        self.commit("tests")
+        self.respec_here(("- create `tests/test_shortened.py`: the cases for `shortened`",
+                          "- create `tests/test_shortened.py`: the cases for `shortened`\n"
+                          "- change `tests/test_long.py`: fewer cases\n"
+                          "- delete `tests/test_report.py`: moves\n"
+                          "- create `tests/test_lines.py`: moved here"))
+        self.set_test_paths()
+        lines = LONG_TEST.splitlines(keepends=True)
+        shorter = "".join(lines[:5] + lines[37:])     # 32 lines gone
+        moved = REPORT_TEST.replace("import unittest\n", "import unittest   \n").replace(
+            "        self.assertTrue(report_line(\"b\"))\n", "")
+        first = chunk_1(files={"tests/test_long.py": shorter, "tests/test_lines.py": moved})
+        first["shell"] += " tests/test_report.py"
+        self.assertEqual(self.build(first, chunk_2(), REVIEW), 0, self.output)
+        self.assertIn("Look at this: Existing tests: 38 lines removed from 3 files, see the build report",
+                      self.output)
+        text = self.report()
+        section = text[text.index("## Removed from existing tests\n"):]
+        self.assertTrue(section.endswith(text[text.index("## Review\n"):]))
+        self.assertIn("- `tests/test_lines.py`: 1 line, was `tests/test_report.py`\n\n      ```\n"
+                      "              self.assertTrue(report_line(\"b\"))\n      ```\n", section)
+        shown = "".join(f"              self.assertEqual({n}, {n})\n" for n in range(30))
+        self.assertIn(f"- `tests/test_long.py`: 32 lines\n\n      ```\n{shown}      ```\n\n"
+                      "      and 2 more lines\n", section)
+        self.assertNotIn("assertEqual(30, 30)", section)
+        self.assertIn("- `tests/test_textkit.py`: 5 lines, deleted\n", section)
+        self.assertNotIn("from textkit import shorten", section)
+        self.assertNotIn("test_shortened", section)
+
+    def test_the_entries(self):
+        self.write("tests/test_report.py", REPORT_TEST)
+        start = self.set_test_paths()
+        self.write("tests/test_report.py", REPORT_TEST.replace("        self.assertTrue(report_line(\"b\"))\n", ""))
+        os.remove(os.path.join(self.root, "tests/test_textkit.py"))
+        self.write("legacy.py", "gone = True\n")
+        one = self.commit(progress.message(self.spec(), 1, "run", ["fake (none)"]))
+        spec = self.spec()
+        self.assertEqual(proof.removed_lines(self.root, spec, {1: one}, ["tests/**"]), [
+            {"path": "tests/test_report.py", "oldPath": None, "deleted": False, "count": 1,
+             "lines": ["        self.assertTrue(report_line(\"b\"))"]},
+            {"path": "tests/test_textkit.py", "oldPath": None, "deleted": True, "count": 5, "lines": []}])
+        self.assertEqual(proof.removed_lines(self.root, spec, {1: one}, []), [])
+        self.assertEqual(proof.removed_lines(self.root, spec, {}, ["tests/**"]), [])
+        self.assertEqual(git(self.root, "rev-parse", f"{one}^").stdout.strip(), start)
+
+    def test_what_is_no_loss(self):
+        self.write("tests/test_report.py", REPORT_TEST)
+        self.set_test_paths()
+        spec = self.spec()
+        # Chunk 1 adds a line and a test file, chunk 2 removes both again, changes white space and removes a
+        # blank line; a commit by hand in between adds another test file.
+        self.write("tests/test_report.py", REPORT_TEST + "        self.assertTrue(True)\n")
+        self.write("tests/test_new.py", "import unittest\n\nx = 1\ny = 2\n")
+        one = self.commit(progress.message(spec, 1, "run", ["fake (none)"]))
+        self.write("tests/test_by_hand.py", "z = 3\n")
+        self.commit("by hand")
+        self.write("tests/test_report.py", REPORT_TEST.replace("\n\nclass", "\nclass").replace("    def", "\tdef"))
+        self.write("tests/test_new.py", "import unittest\n")
+        self.write("tests/test_by_hand.py", "")
+        two = self.commit(progress.message(spec, 2, "run", ["fake (none)"]))
+        self.assertEqual(proof.removed_lines(self.root, spec, {1: one, 2: two}, ["tests/**"]), [])
+
+    def test_no_section_and_no_notice(self):
+        self.set_test_paths(("tests/test_s*",))     # the deleted tests/test_textkit.py is no test file then
+        self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 0, self.output)
+        self.assertNotIn("Removed from existing tests", self.report())
+        self.assertNotIn("Existing tests:", self.output)
 
 
 if __name__ == "__main__":
