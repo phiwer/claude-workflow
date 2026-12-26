@@ -349,6 +349,7 @@ On yes:
      "testPaths": ["{glob}"]
    }
    ```
+   Leave the `testPaths` key out when the project has no tests.
 4. Tell the user to commit the file, since `factory build` reads it from `HEAD`, and that CI should
    run the same commands and protect the same paths.
 
