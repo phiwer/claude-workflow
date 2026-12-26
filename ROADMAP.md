@@ -11,7 +11,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 
 1. WF-35: worktrees become an option (put first later the same day), done
 2. WF-30: output that says what a result means, done
-3. WF-29: `factory close` starts the close session
+3. WF-29: `factory close` starts the close session, done
 4. WF-31: prove that the new tests test the change
 5. WF-32: one real delta-report ticket through the factory
 6. WF-7: the structural contract
@@ -474,6 +474,10 @@ vendor-neutral prompt and `factory review`. Until then, the same by hand:
 **Depends on:** WF-23. Comes before WF-26. Suggested tier: medium.
 
 ## WF-29 `factory close`: the close session starts from the factory, and no skill orchestrates
+
+**Status:** done, built and closed 2026-12-26:
+[docs/specs/wf/wf-29-factory-close.v1.md](docs/specs/wf/wf-29-factory-close.v1.md), with its
+[close record](docs/specs/wf/wf-29-factory-close.v1.close.md). Factory 0.9.0 (`factory close`), plugin 4.0.0.
 
 **Goal:** closing a ticket is started by one deterministic command, as designing is since WF-28:
 `factory close <ID>` finds the ticket's home, starts the interactive close session there, and then does the
