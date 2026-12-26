@@ -12,15 +12,15 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 1. WF-35: worktrees become an option (put first later the same day), done
 2. WF-30: output that says what a result means, done
 3. WF-29: `factory close` starts the close session, done
-4. WF-31: prove that the new tests test the change
-5. WF-32: one real delta-report ticket through the factory
-6. WF-7: the structural contract
-7. WF-33: `factory stats`, with WF-27 before it
+4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper)
+5. WF-31: prove that the new tests test the change
+6. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
+7. WF-32: one real delta-report ticket through the factory
+8. WF-7: the structural contract
+9. WF-33: `factory stats`, with WF-27 before it
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
-
-WF-38, the rework of the README, was added 2026-12-26; its place is not decided either.
 
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
@@ -817,6 +817,6 @@ show the main idea: which parts are deterministic code, which are an LLM's judgm
 - Where the upgrade sections and the full config reference go: files of their own under `docs/`, or the end of the README.
 - Whether a check guards the documentation, for example that every `factory` command in it exists and that relative
   links work.
-- Whether it comes before WF-32, so that its first real user can follow the README, or after it, with what WF-32 taught.
 
-**Depends on:** WF-29, which completes the flow it describes. Suggested tier: medium.
+**Depends on:** WF-29, which completes the flow it describes, and WF-31, by the order above. Before WF-32, whose trial
+follows the new README. Suggested tier: medium.
