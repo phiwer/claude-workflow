@@ -162,6 +162,16 @@ def _clear(root):
     shutil.rmtree(folder)
 
 
+def _is_file(full):
+    """A file or a link. A folder does not count: the files in it are listed on their own."""
+    return os.path.islink(full) or (os.path.lexists(full) and not os.path.isdir(full))
+
+
+def _digest(root, path):
+    """guardrails.file_digest, with a folder taken for no file."""
+    return guardrails.file_digest(root, path) if _is_file(os.path.join(root, path)) else None
+
+
 def _copy(source, target):
     """A file, or a link as a link, with its mode."""
     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -180,7 +190,7 @@ def _set_aside(run, chunk, before, paths, shrink_only):
     os.makedirs(back)
     try:
         for path in paths:
-            if os.path.lexists(os.path.join(root, path)):
+            if _is_file(os.path.join(root, path)):
                 _copy(os.path.join(root, path), os.path.join(aside, path))
         in_before = set(git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", before).stdout.split("\0"))
         wanted = [path for path in paths if path in in_before]
@@ -189,7 +199,7 @@ def _set_aside(run, chunk, before, paths, shrink_only):
             git(root, f"--work-tree={back}", "--literal-pathspecs", "restore", f"--source={before}", "--worktree",
                 "--pathspec-from-file=-", "--pathspec-file-nul", stdin="\0".join(wanted) + "\0")
         manifest = {"version": 1, "ticket": run.spec["id"], "chunk": chunk, "head": head(root), "files": [
-            {"path": path, "aside": guardrails.file_digest(aside, path), "back": guardrails.file_digest(back, path),
+            {"path": path, "aside": _digest(aside, path), "back": _digest(back, path),
              "baseline": any(guardrails.glob_match(glob, path) for glob in shrink_only)} for path in paths]}
         partial = os.path.join(folder, MANIFEST + ".new")
         with open(partial, "w", encoding="utf-8") as handle:
@@ -213,13 +223,22 @@ def _remove(root, path):
         parent = os.path.dirname(parent)
 
 
+def _remove_folder(folder):
+    """Deletes a folder that stands where a file goes, when it holds only compiled code and empty folders.
+    Anything else in it makes this raise OSError: nobody has a copy of it."""
+    for current, _, files in os.walk(folder, topdown=False):
+        if os.path.basename(current) == "__pycache__":
+            for name in files:
+                os.remove(os.path.join(current, name))
+        os.rmdir(current)
+
+
 def _restore(root, source, path):
-    """Gives the file in the checkout the content of the one in `source`, or deletes it when `source` has
-    none. A file gets a new modification time, so that no stale compiled code is taken for current."""
+    """Gives the file in the checkout the content of the one in `source`. A file gets a new modification time,
+    so that no stale compiled code is taken for current."""
     origin, target = os.path.join(source, path), os.path.join(root, path)
-    if not os.path.lexists(origin):
-        _remove(root, path)
-        return
+    if os.path.isdir(target) and not os.path.islink(target):
+        _remove_folder(target)
     old = os.lstat(target) if os.path.lexists(target) else None
     if old:
         os.remove(target)
@@ -232,8 +251,15 @@ def _restore(root, source, path):
 
 def _restore_all(root, manifest, side):
     source = os.path.join(root, FOLDER, side)
-    for entry in manifest["files"]:
-        _restore(root, source, entry["path"])
+    paths = [entry["path"] for entry in manifest["files"]]
+    present = {path for path in paths if _is_file(os.path.join(source, path))}
+    # Deletions first: a file and a folder can change places, and the one has to go before the other comes.
+    for path in paths:
+        if path not in present and _is_file(os.path.join(root, path)):
+            _remove(root, path)
+    for path in paths:
+        if path in present:
+            _restore(root, source, path)
 
 
 def _put_back(root, manifest, ref, shrink_only):
@@ -363,7 +389,7 @@ def _put_back_killed(root):
                            f"put back.\n{text}")
     # A baseline is always put back, whatever is in its place; any other file has to be one of the two copies.
     edited = [entry["path"] for entry in manifest["files"] if not entry["baseline"]
-              and guardrails.file_digest(root, entry["path"]) not in (entry["aside"], entry["back"])]
+              and _digest(root, entry["path"]) not in (entry["aside"], entry["back"])]
     if edited:
         raise FactoryError("These files were edited since a build was killed, so nothing was put back:" +
                            "".join(f"\n  {path}" for path in edited) + f"\n{text}")

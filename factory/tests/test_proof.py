@@ -218,6 +218,37 @@ class RestoreTest(ProofCase):
         self.assertFalse(self.exists("old"))
         self.assertFalse(self.exists(SET_ASIDE))
 
+    def replaced(self, command):
+        found = proof.prove(self.run_object(**{"rename-tests": (command, 60)}), 1, head(self.root))
+        self.assertEqual(found, [{"check": "rename-tests", "result": "fails"}])
+        self.assertFalse(self.exists(SET_ASIDE))
+
+    def test_a_file_that_the_chunk_made_a_folder(self):
+        self.write(".gitignore", "__pycache__/\n")
+        self.write("data", "old\n")
+        self.set_test_paths()
+        self.work_1()
+        os.remove(os.path.join(self.root, "data"))
+        self.write("data/new.py", "x = 1\n")
+        self.write("data/__pycache__/new.pyc", "compiled\n")
+        before = self.snapshot()
+        self.replaced("test -f data && grep -q old data && false")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.read("data/new.py"), "x = 1\n")
+
+    def test_a_folder_that_the_chunk_made_a_file(self):
+        self.write(".gitignore", "__pycache__/\n")
+        self.write("data/old.py", "x = 1\n")
+        self.set_test_paths()
+        self.work_1()
+        os.remove(os.path.join(self.root, "data/old.py"))
+        os.rmdir(os.path.join(self.root, "data"))
+        self.write("data", "new\n")
+        before = self.snapshot()
+        self.replaced("test -f data/old.py && mkdir data/__pycache__ && touch data/__pycache__/old.pyc; false")
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.read("data"), "new\n")
+
     def test_baselines_are_put_back(self):
         self.write("store/a.txt", "a\n")
         self.write("store/b.txt", "b\n")
