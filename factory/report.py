@@ -113,7 +113,7 @@ def _without_code(run):
             commit = run.finished[chunk]
             if commit not in messages:
                 messages[commit] = git(run.root, "show", "-s", "--no-show-signature", "--format=%B", commit).stdout
-            match = re.search(rf"^Factory-Proof: {re.escape(check)}: (.*)$", messages[commit], re.MULTILINE)
+            match = re.search(rf"^\s*Factory-Proof: {re.escape(check)}: (.*)$", messages[commit], re.MULTILINE)
             result = texts.get(match.group(1).strip()) if match else None
         elif chunk is not None:
             last = next((r["output"]["proof"] for r in reversed(run.results) if r["chunk"] == chunk

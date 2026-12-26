@@ -481,6 +481,13 @@ class ReportTest(ProofCase):
         rows = report._criteria(run)
         self.assertTrue(rows[2].startswith("| AC3 | new | rename-tests | fail | not tried, only tests changed |"))
         self.assertTrue(rows[0].startswith("| AC1 | new | slug-tests | fail | not tried | not built |"))
+        # A squash message may hold the lines of a chunk indented.
+        squashed = progress.message(run.spec, 1, "run", ["fake (none)"],
+                                    proofs=[{"check": "rename-tests", "result": "fails"}])
+        run.finished = {1: self.commit("Squash\n\n" + "".join(f"    {line}\n" for line in squashed.splitlines()))}
+        self.assertTrue(report._criteria(run)[2].startswith("| AC3 | new | rename-tests | fail | fails |"))
+        run.finished = {1: self.commit(progress.message(run.spec, 1, "run", ["fake (none)"],
+                                                        proofs=[{"check": "rename-tests", "result": "only tests"}]))}
         run.results.append({"step": "guardrails", "chunk": 2, "verdict": "fail",
                             "output": {"proof": [{"check": "slug-tests", "result": "passes"}]}})
         self.assertTrue(report._criteria(run)[0].startswith("| AC1 | new | slug-tests | fail | passes |"))
