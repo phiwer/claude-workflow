@@ -12,7 +12,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 1. WF-35: worktrees become an option (put first later the same day), done
 2. WF-30: output that says what a result means, done
 3. WF-29: `factory close` starts the close session, done
-4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper)
+4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper), done
 5. WF-31: prove that the new tests test the change
 6. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
 7. WF-32: one real delta-report ticket through the factory
@@ -646,6 +646,12 @@ run folders are local; and how fixes are told from other commits after the build
 **Depends on:** WF-27, or the tokens of phases that share a session are counted twice. Suggested tier: small.
 
 ## WF-34 Run the tests in parallel
+
+**Status:** done 2026-12-26, as a small ticket without a spec: `factory/tests/run_parallel.py` shares single
+tests, not files or classes, between processes, one per core and at most 8. The factory tests went from 116 to
+19 seconds on Linux with 20 cores, and in CI from 15 to 7 minutes on Windows (4 processes), from 7 to 3 on macOS
+(3) and from 2.5 to 1 on Linux (4), compared with the run of WF-30 on 2026-12-25. Not decided: whether the macOS
+job may block a merge.
 
 **Goal:** the factory tests take a fraction of the time, in CI and in every build and close, without testing less.
 
