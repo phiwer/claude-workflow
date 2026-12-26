@@ -226,6 +226,8 @@ def load_config(root, rev):
         "protectedPaths": _string_list(config, "protectedPaths"),
         "shrinkOnlyPaths": _string_list(config, "shrinkOnlyPaths"),
         "ruleFiles": _string_list(config, "ruleFiles"),
+        # Read here, used by the factory: the files that its proof of new checks never sets back.
+        "testPaths": _string_list(config, "testPaths"),
     }
 
 

@@ -21,12 +21,17 @@ def _subject(spec, number):
     return f"{spec['id']} {next(c['title'] for c in spec['chunks'] if c['number'] == number)}"
 
 
-def message(spec, number, run_id, workers=(), deviations=(), gaps=()):
-    """The message of a chunk commit. `workers` are texts like `opus (claude-opus-5-5)`."""
+PROOF_TEXT = {"fails": "fails without the code", "only tests": "not tried, only tests changed"}
+
+
+def message(spec, number, run_id, workers=(), deviations=(), gaps=(), proofs=()):
+    """The message of a chunk commit. `workers` are texts like `opus (claude-opus-5-5)`, `proofs` the list
+    that proof.prove returns."""
     notes = [f"- Deviation: {one_line(text)}" for text in deviations] + \
         [f"- Spec gap: {one_line(text)}" for text in gaps]
     lines = [progress_line(spec, number), f"Factory-Run: {run_id}"] + \
-        [f"Factory-Worker: {worker}" for worker in workers]
+        [f"Factory-Worker: {worker}" for worker in workers] + \
+        [f"Factory-Proof: {p['check']}: {PROOF_TEXT[p['result']]}" for p in proofs if p["result"] in PROOF_TEXT]
     blocks = [[_subject(spec, number)], list(dict.fromkeys(notes)), lines]
     return "\n\n".join("\n".join(block) for block in blocks if block) + "\n"
 

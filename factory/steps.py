@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, close, contract, progress, status
+from . import against_repo, approval, close, contract, progress, proof, status
 from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -269,7 +269,24 @@ def _guardrails(run, chunk, attempt, base, folder):
         return Outcome("stopped", "something was committed during the chunk", found)
     if found["result"] == "pass":
         _add_leftovers(run, path, found, chunk)
+    if found["result"] == "pass":
+        _prove(run, path, found, chunk, base)
     return Outcome(found["result"], _reasons(found), found)
+
+
+def _prove(run, report, found, chunk, base):
+    """A new check that passes without the chunk's code is a failure like the script's own, in the same
+    report, which also keeps the results under `proof`."""
+    found["proof"] = proof.prove(run, chunk, base)
+    found["failures"] += [{"kind": "unproven", "id": p["check"]} for p in found["proof"] if p["result"] == "passes"]
+    found["result"] = "fail" if found["failures"] else "pass"
+    write_json(os.path.join(run.root, report), found)
+
+
+def _proofs(run, chunk):
+    """The results of the chunk's last proof; [] without one."""
+    return next((r["output"]["proof"] for r in reversed(run.results) if r["chunk"] == chunk
+                 and isinstance(r["output"], dict) and "proof" in r["output"]), [])
 
 
 def _checks(run, chunk, attempt, base, folder):
@@ -314,7 +331,7 @@ def _commit(run, chunk, attempt, base, folder):
     message = progress.message(
         run.spec, chunk, run.run_id, workers,
         [d for r in answers for d in r["output"].get("deviations", [])],
-        [g for r in answers for g in r["output"].get("docGaps", [])])
+        [g for r in answers for g in r["output"].get("docGaps", [])], _proofs(run, chunk))
     try:
         sha = commit_paths(root, files, message)
     except FactoryError:
