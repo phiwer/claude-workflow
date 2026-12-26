@@ -22,6 +22,8 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
 
+WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place is not decided.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -792,6 +794,8 @@ show the main idea: which parts are deterministic code, which are an LLM's judgm
 - **The simplest use first:** one medium ticket, from install to merge, with only the commands it needs: `factory design`,
   `approve`, `build` and `close`. The defaults throughout, no Jira, worktrees, lenses or discovery, and
   `.factory/guardrails.json` with an empty list of checks. It shows what the person sees and is asked at each step.
+  `factory start` is not in it: `factory design` runs it. It is a helper, described in the reference with its uses: going
+  back to a ticket without a session, a spec written without Claude Code, and scripts.
 - **Then more rules, one at a time.** Each step says what problem it solves, shows the smallest example, and names the
   lane that enforces it:
   1. No checks: only the spec's own checks, its scope and the review.
@@ -820,3 +824,32 @@ show the main idea: which parts are deterministic code, which are an LLM's judgm
 
 **Depends on:** WF-29, which completes the flow it describes, and WF-31, by the order above. Before WF-32, whose trial
 follows the new README. Suggested tier: medium.
+
+## WF-39 `/wf-design` starts only from `factory design`
+
+**Goal:** a design session has one way in, `factory design <ID>`. The skill is the prompt of that session, and no longer
+starts tickets, looks for their home or sends the developer to another session.
+
+**Why:** since WF-29 every phase is started by a deterministic factory command and no skill orchestrates; `/wf-close` was
+removed for that. `/wf-design` is what is left. Opened by hand, it runs `factory start` itself, compares the home with
+its own folder and, for a worktree, saves the description and sends the developer to `factory design`. So the same
+start exists twice, once in code and once as instructions that an LLM has to follow. Found 2026-12-26, when the user
+asked why `factory start` is a command of its own.
+
+**Proposed:**
+- `/wf-design` opened by hand refuses and names `factory design <ID>`, as was decided for the close in WF-29.
+- The steps that find and switch to the ticket's home leave the skill, and so does the `description` in the context file.
+- `factory start` stays as a helper: to go back to a ticket without a session, for a spec written without Claude Code,
+  and for scripts.
+
+**To settle:**
+- How small tickets start. They have no spec, no branch from the factory and no build, and today `/wf-design` proposes the
+  tier and then makes the change itself. `factory design` switches to the ticket's branch before the tier is known.
+- A ticket without an ID: with Jira on, the skill can create the ticket first, but `factory design` needs the ID.
+- Whether the prompt moves into the factory, as `factory/prompts/closer.md` did, or stays a skill that refuses when the
+  factory did not start it; and in the second case, how it knows.
+- What starts the way back after a stopped build: `/phiwer:wf-design <ID>`, which the README names today, or
+  `factory design <ID>`.
+- Whether `/wf-discover` gets the same (`factory discover`, WF-22 step 2), here or there.
+
+**Depends on:** WF-28 and WF-29 (both done). Suggested tier: medium.
