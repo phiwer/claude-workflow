@@ -15,10 +15,10 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper), done
 5. WF-31: prove that the new tests test the change, done
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it)
-7. WF-40: `factory shell-init` (placed 2026-12-26, after WF-41)
-8. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
-9. WF-43: where review findings get fixed (placed 2026-12-26)
-10. WF-32: one real delta-report ticket through the factory
+7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
+8. WF-32: one real delta-report ticket through the factory
+9. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence)
+10. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
 11. WF-7: the structural contract
 12. WF-33: `factory stats`, with WF-27 before it
 
