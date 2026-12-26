@@ -361,7 +361,8 @@ this example. A project without check commands commits `{"version": 1, "checks":
   "ruleFiles": ["docs/adr/*.md"],
   "protectedPaths": ["CLAUDE.md", ".claude/rules/**", "docs/adr/**", "architecture-tests/**",
                      "build.gradle.kts"],
-  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"]
+  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"],
+  "testPaths": ["**/src/test/**"]
 }
 ```
 
@@ -380,6 +381,7 @@ ignored.
 | `protectedPaths` | no | list of globs: files the builder may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs: baselines of tolerated violations (such as ArchUnit's freeze store); lines may be removed, never added | `[]` |
 | `ruleFiles` | no | list of globs: files that are each one rule, such as ADRs (see Rule coverage) | `[]` |
+| `testPaths` | no | list of globs: the test files. The factory uses it to prove that each new check of a spec fails without the code of its chunk; without it, or empty, there is no proof (see [factory/README.md](factory/README.md#the-proof-of-new-checks)) | `[]` |
 
 - **Shell.** Each `run` string is executed as `<bash> -c "<run>"`, with the bash named by the
   environment variable `CLAUDE_CODE_GIT_BASH_PATH` if set, else `bash` from `PATH`, else the

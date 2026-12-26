@@ -313,7 +313,9 @@ deterministic checks that `factory build` runs on every chunk before it commits;
 
 If `.factory/guardrails.json` already exists, do not ask: say it exists, leave it untouched, count its
 `checks` for Step 7, and if it is not in `HEAD`
-(`git cat-file -e HEAD:.factory/guardrails.json` fails), tell the user to commit it.
+(`git cat-file -e HEAD:.factory/guardrails.json` fails), tell the user to commit it. If it has no
+`testPaths`, or an empty list, say that new checks are then not proved, and show the globs that step 1
+below would propose, for the user to add and commit.
 Otherwise use AskUserQuestion:
 - header: "Guardrails?"
 - question: "Write .factory/guardrails.json? factory build needs this file committed and does not run without it. It lists check commands (compile, architecture tests, tests) and protected paths. The factory runs the checks on every chunk, tries a failing chunk again up to maxAttempts times, and commits only what passes."
@@ -326,16 +328,25 @@ On yes:
    architecture or lint, then tests), each with an `id`, the `run` command and a `timeoutSec`.
    This is your judgment, not a fixed mapping. With no command found, offer
    `{"version": 1, "checks": []}`, which is valid and enough for a build.
-2. Show the proposed `checks` to the user and let them confirm or edit the list
-   (AskUserQuestion, header "Guardrail checks": "Use these checks?" with options "Use them" and
-   "Edit them"; on edit, take the user's list).
+   Together with the checks, propose `testPaths`: globs for the test files of the stack detected in
+   Step 1, from where its tests actually are in the repo (for example `**/src/test/**` for Maven or
+   Gradle, `tests/**` and `**/test_*.py` for Python, `**/*.test.ts` and `**/__tests__/**` for
+   JavaScript or TypeScript, `**/*_test.go` for Go), with their fixtures and test data. The factory
+   uses them to prove that each new check of a spec fails without the code of its chunk: every file
+   that does not match is set back for that. A test file that no glob matches is set back with the
+   code, and a glob that also matches code keeps that code in place, so both make a proof wrong. A
+   project without tests gets no key; then there is no proof.
+2. Show the proposed `checks` and `testPaths` to the user and let them confirm or edit them
+   (AskUserQuestion, header "Guardrail checks": "Use these checks and test paths?" with options "Use
+   them" and "Edit them"; on edit, take the user's lists).
 3. Write `.factory/guardrails.json` (never overwrite an existing file):
    ```json
    {
      "version": 1,
      "maxAttempts": 3,
      "checks": [{"id": "{id}", "run": "{command}", "timeoutSec": {seconds}}],
-     "protectedPaths": ["CLAUDE.md", ".claude/rules/**"]
+     "protectedPaths": ["CLAUDE.md", ".claude/rules/**"],
+     "testPaths": ["{glob}"]
    }
    ```
 4. Tell the user to commit the file, since `factory build` reads it from `HEAD`, and that CI should
