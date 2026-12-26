@@ -13,7 +13,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 2. WF-30: output that says what a result means, done
 3. WF-29: `factory close` starts the close session, done
 4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper), done
-5. WF-31: prove that the new tests test the change
+5. WF-31: prove that the new tests test the change, done
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it)
 7. WF-40: `factory shell-init` (placed 2026-12-26, after WF-41)
 8. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
@@ -584,6 +584,10 @@ person has to act on, are somewhere in the middle.
 
 ## WF-31 Prove that the new tests test the change
 
+**Status:** done, built and closed 2026-12-26:
+[docs/specs/wf/wf-31-prove-new-tests.v1.md](docs/specs/wf/wf-31-prove-new-tests.v1.md), with its
+[close record](docs/specs/wf/wf-31-prove-new-tests.v1.close.md).
+
 **Goal:** a chunk passes only when its new checks depend on the code it changed, and a person sees when a build
 took something out of an existing test.
 
@@ -747,6 +751,14 @@ not, and no case shows whether it finds a breach.
 - Harder cases from past tickets, first WF-16, 18, 23 and 28, which needed fixes after a clean review.
 - A comparison of several workers in one table: for the reviewer the breaches found and the false alarms, for the builder
   the pass rate, and for both the cost per passed trial and the time.
+
+**The user's preference (2026-12-26, at the close of WF-31):** "All of the rules should ideally be added as isolated
+LLM tests if possible, without having them in CLAUDE.md or AGENTS.md." Two first cases, both for `review`, neither
+with a rule in `CLAUDE.md`:
+- Code that moves or restores files in a developer's checkout misses a path that changes between file, folder and
+  link, or follows a linked folder. The defects of WF-31 (fixed in 11d9278 and d9b2e0b) are the material.
+- A test gives the code a command that must fail, and never checks what the command saw, so it passes whatever the
+  state was.
 
 **To settle:**
 - Where a project keeps the cases for its own rules, and whether a rule without a pair is reported, as
