@@ -23,6 +23,7 @@ WF-36 and WF-37, in that order, come after WF-32 (added later the same day); the
 not decided.
 
 WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place is not decided.
+The same goes for WF-40 (`factory shell-init`) and WF-41 (`factory view`), added the same day.
 
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
@@ -853,3 +854,58 @@ asked why `factory start` is a command of its own.
 - Whether `/wf-discover` gets the same (`factory discover`, WF-22 step 2), here or there.
 
 **Depends on:** WF-28 and WF-29 (both done). Suggested tier: medium.
+
+## WF-40 `factory shell-init`: the shell follows you into the ticket's folder
+
+**Goal:** after `factory design <ID>` or `factory start <ID>`, the developer's shell is in the ticket's home, also when
+that is a worktree, so that the next feature starts at once.
+
+**Why:** a program cannot change the folder of the shell that started it. Today that takes `cd "$(factory start <ID>)"`,
+and after `factory design` the developer is back where they ran it. The user's wish, 2026-12-26.
+
+**Proposed:**
+- `factory shell-init zsh` prints a shell function named `factory`, and one line in `~/.zshrc` loads it:
+  `eval "$(factory shell-init zsh)"`. Tools such as `zoxide` work the same way.
+- The function calls the real program, keeps its output and exit code, and then changes folder. It does so only for
+  `design` and `start`; every other command passes through unchanged.
+- Without the line in the shell's config, everything works as today.
+
+**To settle:**
+- How the function learns the folder after `design`, whose output belongs to the session: a second call such as
+  `factory start`, which could switch a checkout, or a file that the factory writes the path to.
+- That `cd "$(factory start <ID>)"` and scripts keep working when the function is loaded.
+- Whether the shell also moves when the design session was cancelled or ended with an error.
+- Which shells: zsh and bash first; fish and PowerShell perhaps later.
+
+**Depends on:** WF-28 (done). Most useful with worktrees on. Suggested tier: small to medium.
+
+## WF-41 `factory view`: read the spec in your own Markdown viewer
+
+**Goal:** a developer reads a ticket's spec in the viewer they like, such as Obsidian, with one command and without
+looking for the file, in the checkout or in a worktree.
+
+**Why:** the review of the spec is the person's most important step, and a terminal is a poor place to read it. With
+worktrees the user had to open another Obsidian workspace for every ticket (2026-12-26).
+
+**Proposed:**
+- `factory view <ID>` opens the highest version of the spec from the ticket's home. It changes nothing and never
+  switches a branch.
+- The design session offers to open the spec when it asks whether the person agrees. That is the best moment: the
+  comments go straight back into the session.
+- `factory approve` gets `o` for open at its question, beside `d` for details. If the file changed while the person was
+  reading, it checks the spec again before it can be approved.
+- The viewer is a personal setting, such as an environment variable, never in the committed `.factory/config.json`. The
+  default is the system's program for `.md` files. Obsidian takes a link, `obsidian://open?path=<path>`, with the
+  full path URL-encoded; it opens the file in the closest vault that contains it.
+- The documentation says how to use Obsidian with worktrees: they are beside the repo, so one vault on the folder that
+  holds both covers every ticket. That vault indexes the other projects in the folder too.
+
+**To settle:**
+- What `view` does when the ticket's branch is checked out nowhere: refuse and name `factory start <ID>`, or show the
+  file from the branch as a copy to read.
+- The form of the setting: a command with a `{path}`, and how it gets the URL-encoded path.
+- Whether it also opens the build report and the close record.
+- Systems without a desktop, such as a machine reached over SSH: print the path instead.
+- Not tested yet: that Obsidian opens a file in a worktree through such a link.
+
+**Depends on:** nothing. Suggested tier: small to medium.
