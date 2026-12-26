@@ -2,3 +2,6 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2026-12-26T14:01:21+00:00,WF-31,wf-design,Philip Werner,claude-opus-5-6,7340103,940916,2,8281019,phase,,,,,,,,
 2026-12-26T14:01:21+00:00,WF-31,wf-design,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,86,50432,7058499,231086
 2026-12-26T14:01:21+00:00,WF-31,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,2,,28,26323,711431,203134
+2026-12-26T14:38:16+00:00,WF-31,wf-build,Philip Werner,,0,7966139,5,7966139,phase,,,,,,,,
+2026-12-26T14:38:16+00:00,WF-31,wf-build,Philip Werner,claude-opus-5-5,,,,,subagent,factory:implement,medium,4,pass:4,186,103835,6600946,392149
+2026-12-26T14:38:16+00:00,WF-31,wf-build,Philip Werner,claude-opus-5-5,,,,,subagent,factory:review,medium,1,fail:1,26,21389,744956,102652
