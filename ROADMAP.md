@@ -14,16 +14,17 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 3. WF-29: `factory close` starts the close session, done
 4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper)
 5. WF-31: prove that the new tests test the change
-6. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
-7. WF-32: one real delta-report ticket through the factory
-8. WF-7: the structural contract
-9. WF-33: `factory stats`, with WF-27 before it
+6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it)
+7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
+8. WF-32: one real delta-report ticket through the factory
+9. WF-7: the structural contract
+10. WF-33: `factory stats`, with WF-27 before it
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
 
 WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place is not decided.
-The same goes for WF-40 (`factory shell-init`) and WF-41 (`factory view`), added the same day.
+The same goes for WF-40 (`factory shell-init`), added the same day.
 
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
