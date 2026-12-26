@@ -859,14 +859,21 @@ asked why `factory start` is a command of its own.
 ## WF-40 `factory shell-init`: the shell follows you into the ticket's folder
 
 **Goal:** after `factory design <ID>` or `factory start <ID>`, the developer's shell is in the ticket's home, also when
-that is a worktree, so that the next feature starts at once.
+that is a worktree, so that the next feature starts at once. This works in the shell that the developer uses, on Linux,
+macOS and Windows.
 
 **Why:** a program cannot change the folder of the shell that started it. Today that takes `cd "$(factory start <ID>)"`,
 and after `factory design` the developer is back where they ran it. The user's wish, 2026-12-26.
 
 **Proposed:**
-- `factory shell-init zsh` prints a shell function named `factory`, and one line in `~/.zshrc` loads it:
-  `eval "$(factory shell-init zsh)"`. Tools such as `zoxide` work the same way.
+- `factory shell-init <shell>` prints a shell function named `factory`, and one line in the shell's own config loads it,
+  for example `eval "$(factory shell-init zsh)"` in `~/.zshrc`. Tools such as `zoxide` work the same way.
+- The shells are zsh, bash, fish and PowerShell. PowerShell is there from the start, because the factory supports
+  Windows; fish can wait if the ticket gets too big.
+- As little shell code as possible: the function runs the program and changes folder, and everything else stays in
+  Python, so that the shells do not drift apart.
+- An unknown shell is refused, with a list of the supported ones. Nothing else in the factory needs the function.
+- Each shell is tested in CI, on the systems where it is normally used.
 - The function calls the real program, keeps its output and exit code, and then changes folder. It does so only for
   `design` and `start`; every other command passes through unchanged.
 - Without the line in the shell's config, everything works as today.
@@ -876,7 +883,9 @@ and after `factory design` the developer is back where they ran it. The user's w
   `factory start`, which could switch a checkout, or a file that the factory writes the path to.
 - That `cd "$(factory start <ID>)"` and scripts keep working when the function is loaded.
 - Whether the shell also moves when the design session was cancelled or ended with an error.
-- Which shells: zsh and bash first; fish and PowerShell perhaps later.
+- Whether zsh and bash share one function, and which versions count: macOS comes with bash 3.2, Windows with
+  PowerShell 5.1.
+- Git Bash on Windows, where the factory prints a Windows path.
 
 **Depends on:** WF-28 (done). Most useful with worktrees on. Suggested tier: small to medium.
 
@@ -896,7 +905,8 @@ worktrees the user had to open another Obsidian workspace for every ticket (2026
 - `factory approve` gets `o` for open at its question, beside `d` for details. If the file changed while the person was
   reading, it checks the spec again before it can be approved.
 - The viewer is a personal setting, such as an environment variable, never in the committed `.factory/config.json`. The
-  default is the system's program for `.md` files. Obsidian takes a link, `obsidian://open?path=<path>`, with the
+  default is the system's program for `.md` files: `xdg-open` on Linux, `open` on macOS, and on Windows what `start`
+  does. It is an ordinary command, so it works the same in every shell. Obsidian takes a link, `obsidian://open?path=<path>`, with the
   full path URL-encoded; it opens the file in the closest vault that contains it.
 - The documentation says how to use Obsidian with worktrees: they are beside the repo, so one vault on the folder that
   holds both covers every ticket. That vault indexes the other projects in the folder too.
