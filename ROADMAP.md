@@ -17,9 +17,10 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it)
 7. WF-40: `factory shell-init` (placed 2026-12-26, after WF-41)
 8. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
-9. WF-32: one real delta-report ticket through the factory
-10. WF-7: the structural contract
-11. WF-33: `factory stats`, with WF-27 before it
+9. WF-43: where review findings get fixed (placed 2026-12-26)
+10. WF-32: one real delta-report ticket through the factory
+11. WF-7: the structural contract
+12. WF-33: `factory stats`, with WF-27 before it
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
@@ -961,3 +962,38 @@ a new module the check fails without the code whatever its test asserts, so a we
   the code.
 
 **Depends on:** WF-31, for `testPaths`, and WF-32, for the evidence. Suggested tier: medium or large.
+
+## WF-43 Where review findings get fixed
+
+**Goal:** a serious finding is fixed with the same care as the code of a chunk, at a point in the flow that feels natural
+to the developer. Where that is, is what this ticket decides.
+
+**Why:** today a build says `Built` with a major finding open, and the code is fixed in the close session, by hand, without
+the build's limit on files or its retries. Closing is then two jobs: judging and recording, and writing code. In WF-31
+the first fix made one case worse, and its first tests passed whatever the code did; the review in the close caught
+both. The user questioned the developer experience of this on 2026-12-26.
+
+**What speaks against a quick answer:**
+- A finding can be wrong. Half of the major finding of WF-31 could not be reproduced.
+- WF-16, 18, 23 and 28 needed fixes after a clean review. A fix that only the build's own review starts would have
+  helped none of them.
+- Some findings show a gap in the spec. A better design, or a critic, prevents those; a fix only repairs them.
+
+**Ways to look at, which can be combined:**
+- *In the build, after the review:* the least work for the person, but it acts on findings that nobody has judged.
+- *In the build, per chunk:* a review before the commit, whose findings go into the next attempt. Costs a review per chunk
+  and does not see problems between chunks.
+- *A step of its own between build and close:* the person says which findings to fix, from the review or their own, and
+  the factory's builder fixes them. Close to the `gate` of WF-22. One more command.
+- *In the close, as today,* but the session hands the fix to the factory's builder instead of writing it.
+
+**Ideas for any of them, none decided:** reproduce a finding with a failing test before fixing it, use the proof of
+WF-31 on that test, limit the rounds, and leave minor findings and nits to the person.
+
+**To settle:**
+- Who decides that a finding gets fixed, and who fixes it. These are two questions.
+- What a build with an open serious finding is called, if not `Built`.
+- What a fix may change, when it needs a file that the approved spec does not list.
+- What WF-32 should try out by hand first, so that the choice rests on more than this repo.
+
+**Depends on:** WF-31 (done). Touches WF-22 (`gate`). Suggested tier: medium.
