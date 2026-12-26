@@ -228,9 +228,10 @@ factory template                      # print the spec format
 ```
 
 `factory close` exits with 0 when the ticket is closed (the close record is complete and committed), 1 when
-you have something left to do in the record, and 2 when it cannot close; `--record-only` exits the same
-way. Its session is the `close` key of `.factory/config.json`, beside `design`, and by default runs Claude
-Code with Sonnet. The details are in [factory/README.md](factory/README.md).
+you have something left to do in the record, and 2 when it cannot close. `--record-only` commits nothing, so
+its 0 only means that the record is complete; its 1 and 2 are the same. Its session is the `close` key of
+`.factory/config.json`, beside `design`, and by default runs Claude Code with Sonnet. The details are in
+[factory/README.md](factory/README.md).
 
 Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
 chunk and to review the result. An approved spec never changes: progress is in the commit messages,
