@@ -29,7 +29,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Factory tests
-        run: python -m unittest discover -s factory/tests
+        run: python factory/tests/run_parallel.py
       - name: Script tests
         if: ${{ !cancelled() }}
         run: python -m unittest discover -s phiwer/scripts/tests

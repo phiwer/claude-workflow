@@ -493,7 +493,7 @@ session in the ticket's home, `close_session.py` runs the close around its sessi
 and `session.py` runs an interactive session there, sharing the terminal.
 
 ```bash
-python3 -m unittest discover -s factory/tests    # no LLM calls
+python3 factory/tests/run_parallel.py            # no LLM calls
 ```
 
 ### Build this repo with the factory
