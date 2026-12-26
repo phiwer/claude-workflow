@@ -223,6 +223,26 @@ class RestoreTest(ProofCase):
         self.assertEqual(found, [{"check": "rename-tests", "result": "fails"}])
         self.assertFalse(self.exists(SET_ASIDE))
 
+    def test_a_folder_that_the_chunk_moved_and_linked_to(self):
+        for new in ("core", "lib"):     # one sorts before the link, one after
+            with self.subTest(new=new):
+                if new == "lib":
+                    git(self.root, "reset", "-q", "--hard", "main")
+                    git(self.root, "clean", "-qfd")
+                    git(self.root, "switch", "-q", "-C", "demo-2")
+                    self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+                self.write("data/old.py", "x = 1\n")
+                self.set_test_paths()
+                self.work_1()
+                os.rename(os.path.join(self.root, "data"), os.path.join(self.root, new))
+                os.symlink(new, os.path.join(self.root, "data"))
+                seen = os.path.join(self.tmp, f"seen-{new}")
+                before = self.snapshot()
+                self.replaced(f"test -f data/old.py && test ! -L data && test ! -e {new} && touch {seen}; false")
+                self.assertTrue(os.path.exists(seen))
+                self.assertEqual(self.snapshot(), before)
+                self.assertEqual(os.readlink(os.path.join(self.root, "data")), new)
+
     def test_a_file_that_the_chunk_made_a_folder(self):
         self.write(".gitignore", "__pycache__/\n")
         self.write("data", "old\n")
@@ -232,7 +252,9 @@ class RestoreTest(ProofCase):
         self.write("data/new.py", "x = 1\n")
         self.write("data/__pycache__/new.pyc", "compiled\n")
         before = self.snapshot()
-        self.replaced("test -f data && grep -q old data && false")
+        seen = os.path.join(self.tmp, "seen")
+        self.replaced(f"test -f data && grep -q old data && touch {seen}; false")
+        self.assertTrue(os.path.exists(seen))
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.read("data/new.py"), "x = 1\n")
 
@@ -245,7 +267,10 @@ class RestoreTest(ProofCase):
         os.rmdir(os.path.join(self.root, "data"))
         self.write("data", "new\n")
         before = self.snapshot()
-        self.replaced("test -f data/old.py && mkdir data/__pycache__ && touch data/__pycache__/old.pyc; false")
+        seen = os.path.join(self.tmp, "seen")
+        self.replaced(f"test -f data/old.py && touch {seen} && mkdir data/__pycache__ && "
+                      "touch data/__pycache__/old.pyc; false")
+        self.assertTrue(os.path.exists(seen))
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.read("data"), "new\n")
 

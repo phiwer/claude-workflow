@@ -162,14 +162,19 @@ def _clear(root):
     shutil.rmtree(folder)
 
 
-def _is_file(full):
-    """A file or a link. A folder does not count: the files in it are listed on their own."""
+def _is_file(base, path):
+    """A file or a link at `path` under `base`. A folder does not count: the files in it are listed on their own.
+    Nor does anything that is reached through a linked folder: the link stands for it."""
+    parts = path.split("/")
+    if any(os.path.islink(os.path.join(base, *parts[:end])) for end in range(1, len(parts))):
+        return False
+    full = os.path.join(base, path)
     return os.path.islink(full) or (os.path.lexists(full) and not os.path.isdir(full))
 
 
 def _digest(root, path):
     """guardrails.file_digest, with a folder taken for no file."""
-    return guardrails.file_digest(root, path) if _is_file(os.path.join(root, path)) else None
+    return guardrails.file_digest(root, path) if _is_file(root, path) else None
 
 
 def _copy(source, target):
@@ -190,7 +195,7 @@ def _set_aside(run, chunk, before, paths, shrink_only):
     os.makedirs(back)
     try:
         for path in paths:
-            if _is_file(os.path.join(root, path)):
+            if _is_file(root, path):
                 _copy(os.path.join(root, path), os.path.join(aside, path))
         in_before = set(git(root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", before).stdout.split("\0"))
         wanted = [path for path in paths if path in in_before]
@@ -252,10 +257,10 @@ def _restore(root, source, path):
 def _restore_all(root, manifest, side):
     source = os.path.join(root, FOLDER, side)
     paths = [entry["path"] for entry in manifest["files"]]
-    present = {path for path in paths if _is_file(os.path.join(source, path))}
+    present = {path for path in paths if _is_file(source, path)}
     # Deletions first: a file and a folder can change places, and the one has to go before the other comes.
     for path in paths:
-        if path not in present and _is_file(os.path.join(root, path)):
+        if path not in present and _is_file(root, path):
             _remove(root, path)
     for path in paths:
         if path in present:
