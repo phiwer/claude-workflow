@@ -20,6 +20,8 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
 
+WF-38, the rework of the README, was added 2026-12-26; its place is not decided either.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -765,3 +767,56 @@ of the others.
 - How a builder of another vendor is kept from committing and pushing, as `DENIED_TOOLS` does for Claude Code.
 
 **Depends on:** WF-36, to judge the result. Suggested tier: medium.
+
+## WF-38 A README that starts simple: who does what, then one rule at a time
+
+**Goal:** a developer who has never seen the workflow understands from the README who does what at each stage, takes
+one small ticket through it, and then knows how to add rules one at a time.
+
+**Why:** the workflow was reworked from 3.0.0 to 4.0.0 (the factory, `factory design`, `factory close`, optional
+worktrees), and the README was updated ticket by ticket. It opens with installing and five sections about upgrading,
+explains the flow in one dense table, and gives the simplest use and the rarest option equal weight. Nowhere does it
+show the main idea: which parts are deterministic code, which are an LLM's judgment, and which are a person's decision.
+
+**Proposed:**
+- **A diagram near the top**, a sequence diagram in lanes (the user's idea, 2026-12-26). The stages run horizontally:
+  start, design, approve, build, close, merge. The lanes are stacked vertically, one for each kind of determinism:
+  - *Human:* decides. Describes the change, argues the design, approves, checks the manual criteria, merges.
+  - *Software:* deterministic, the same input gives the same result. Branches, validation, checks, scope, commits,
+    records.
+  - *LLM:* judgment, can differ from run to run. Designs with the human, tests the spec, writes the code, reviews,
+    helps with the close.
+
+  Arrows show the hand-overs, including the loop in the build: the LLM writes, the software checks, and a failure goes
+  back to the LLM or, after the last attempt, to the human. A short text below says why each step is in its lane.
+- **The simplest use first:** one medium ticket, from install to merge, with only the commands it needs: `factory design`,
+  `approve`, `build` and `close`. The defaults throughout, no Jira, worktrees, lenses or discovery, and
+  `.factory/guardrails.json` with an empty list of checks. It shows what the person sees and is asked at each step.
+- **Then more rules, one at a time.** Each step says what problem it solves, shows the smallest example, and names the
+  lane that enforces it:
+  1. No checks: only the spec's own checks, its scope and the review.
+  2. The project's test command as the first check; then compile and lint, cheapest first.
+  3. A prose rule in `CLAUDE.md` or `.claude/rules/`, which an LLM follows and the reviewer judges.
+  4. The same rule with an id, enforced by a check that names it in `rules`: it moves from the LLM to the software. One
+     rule is followed all the way, such as GIT-1 and the check `branch-names` in this repo.
+  5. `protectedPaths`, `shrinkOnlyPaths` and ADRs as `ruleFiles`.
+  6. Critic lenses of the project's own, for the design.
+
+  The close session is where new rules come from: a lesson becomes a prose rule, and a prose rule can become a check.
+- **Then the options and the reference:** a stopped build, tiers, discovery, Jira, worktrees, the models, token usage,
+  and every config key. Nothing that is documented today is lost; it moves behind the simple path.
+- **One place per fact.** `README.md` is the guide, `factory/README.md` the reference for the factory. What is in both
+  today stays in one, and the other links to it.
+- Check every command, option, config key and example against the code, not against the old text.
+
+**To settle:**
+- How the diagram is made. Mermaid's `sequenceDiagram` puts the participants side by side and time downwards, the
+  other way round, and lanes built from flowchart subgraphs may not keep their layout. A committed SVG with its source
+  gives the wanted layout, but has to be readable in GitHub's light and dark mode and needs a text alternative.
+- One diagram, or a simple one at the top and a detailed one of the build loop further down.
+- Where the upgrade sections and the full config reference go: files of their own under `docs/`, or the end of the README.
+- Whether a check guards the documentation, for example that every `factory` command in it exists and that relative
+  links work.
+- Whether it comes before WF-32, so that its first real user can follow the README, or after it, with what WF-32 taught.
+
+**Depends on:** WF-29, which completes the flow it describes. Suggested tier: medium.
