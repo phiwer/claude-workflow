@@ -26,6 +26,8 @@ not decided.
 
 WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place is not decided.
 
+WF-42, who writes the tests, was added 2026-12-26; it is decided after WF-32.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -926,3 +928,24 @@ worktrees the user had to open another Obsidian workspace for every ticket (2026
 - Not tested yet: that Obsidian opens a file in a worktree through such a link.
 
 **Depends on:** nothing. Suggested tier: small to medium.
+
+## WF-42 Who writes the tests
+
+**Goal:** a decision on whether someone other than the builder writes the tests of a chunk, and if so, who.
+
+**Why:** the builder writes both the test and the code. WF-31 proves that a new check depends on the code, but for
+a new module the check fails without the code whatever its test asserts, so a weak test still passes there.
+
+**Two ways, which can be combined:**
+- A separate agent writes the tests from the spec before the builder starts. The factory runs them and sees them
+  fail, and the builder may not change them. This costs one more LLM call per chunk.
+- A person approves tests that were written during the design, and no chunk may change them. This was an open point
+  of WF-31, and of the discovery (section 9, "Who writes the acceptance tests").
+
+**To settle:**
+- A failing test in the project's own suite stops the approval today, and fails every chunk until its code exists.
+- What happens when a test is wrong and the builder finds out.
+- Whether real builds show weak tests at all: a replay of 52 checks on 2026-12-26 found none that passed without
+  the code.
+
+**Depends on:** WF-31, for `testPaths`, and WF-32, for the evidence. Suggested tier: medium or large.
