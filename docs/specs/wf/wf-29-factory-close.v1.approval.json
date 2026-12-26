@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-29",
+    "version": 1,
+    "file": "wf-29-factory-close.v1.md",
+    "sha256": "2ca177291f52a2ea249bfeb33579d6cb260688d55151962bbf07ad9dc2d06544"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-25T21:17:15+00:00",
+  "confirmedBy": "prompt",
+  "commit": "d0ac79ee8ec7a62586be93e4bb7ef6ef343d3fa1",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "close-flow": "fail",
+    "close-refuse": "fail",
+    "close-prompt": "fail",
+    "close-cleanup": "fail",
+    "close-status": "fail",
+    "skill-gone": "fail",
+    "factory-version": "fail",
+    "plugin-version": "fail"
+  }
+}

@@ -89,7 +89,7 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.7.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.9.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -153,7 +153,7 @@ information.
   5. The spec has an approval file, but its text is another one than was approved: see "The approved text
      was changed" below.
   6. The commits do not fit this version: read `references/stopped-build.md` and follow it.
-  7. A build of this text passed: point at `/wf-close {TICKET}`. If the report could not be committed,
+  7. A build of this text passed: point at `factory close {TICKET}`, in a terminal. If the report could not be committed,
      give the build command that it prints instead.
   8. Not approved, and there is no approval file: resume the design (below).
   9. Approved and not started: give the build command that it prints, with the files to commit or put
@@ -184,7 +184,7 @@ information.
   without a close record" (or "has a close record"), without running `factory start` again. If it is still
   not there, list the commit's branches with `git branch -a --contains <commit>`, tell the user which branch
   has the spec, and stop. If `ls-tree` does not list it, the spec was removed there after
-  its close (`deleteSpecOnClose`): say so and stop. Do not start a second spec.
+  its close: say so and stop. Do not start a second spec.
 - **Only an old-format doc exists** (see Step 0). Tell the user, read it as input, like a
   discovery, and go on with Step 2 to write a new-format spec. Ask the user before deleting the old
   file.
@@ -213,7 +213,7 @@ and why (if Jira is active, also post a one-line comment on what will change; se
 `jira.md`), then implement
 directly in this session, following CLAUDE.md and `.claude/rules/`, with tests. Stop using this
 skill's remaining steps. If Jira is active, finish by commenting a short summary (`Design:`
-label, 2 lines at most) and transitioning to `statuses.inReview` (no `/wf-close` runs for small tickets); Jira
+label, 2 lines at most) and transitioning to `statuses.inReview` (no `factory close` runs for small tickets); Jira
 state is session-only, nothing is written to a context file. Escalate to medium if the change
 turns out bigger than it looked.
 
@@ -244,8 +244,8 @@ Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed
 For medium and large:
 
 1. **Write the context file** at `{ROOT}/.claude/workflow/{TICKET}-context.json` (Step 0), in the
-   ticket's home. This phase's token usage is recorded against this file, and `/wf-close` reads it
-   there. If the file already exists, update the keys below and keep the others, such as
+   ticket's home. This phase's token usage is recorded against this file, and the close session of
+   `factory close` reads it there. If the file already exists, update the keys below and keep the others, such as
    `tokenUsage`.
    ```json
    {
@@ -366,7 +366,7 @@ How to behave while planning:
   overrides its Plan, and the close records of later tickets, with lines like `supersedes <ID>` and
   `changes <ID>` (grep `{specDir}` for them in `*.close.md`). List the specs you relied on under
   Earlier specs in Context. If this design replaces or changes an earlier spec, say so there, and
-  what; `/wf-close` records it in this ticket's close record.
+  what; the close session of `factory close` records it in this ticket's close record.
 - **Record the losers.** Every rejected option goes in Decisions (`D<n>: X over Y, because Z`) and,
   with the argument, in Alternatives. This prevents the same idea from being re-proposed during the
   build.
@@ -507,7 +507,7 @@ to match the approved scope (`jira.md` "Refreshing an existing ticket", key
 4. Display, with `{branch}` the branch that is checked out in `ROOT`:
    > Spec ready: `{path}`, committed on `{branch}`. In a terminal, in `{ROOT}`:
    > `factory approve {TICKET}` (it runs the checks, asks you and commits the approval), then
-   > `factory build {TICKET}`. After the build, run `/wf-close {TICKET}` in a session in `{ROOT}`.
+   > `factory build {TICKET}`. After the build, `factory close {TICKET}`, in a terminal.
    >
    > The builder's model is set in `.factory/config.json`, or for one run with
    > `--worker builder=<name>`.

@@ -1,13 +1,15 @@
 # Jira integration reference
 
-Shared by `/wf-init`, `/wf-design` and `/wf-close`. Skills read this file only when
+Shared by `/wf-init`, `/wf-design` and the close session that `factory close` starts. They read
+this file only when
 `jira.enabled` is true in `.claude/workflow/project-config.json` and the ticket's context `jira`
 object has neither `noIssue` nor `disabled` set. Absent `jira` or `enabled: false` means the skill
 behaves exactly as it did without Jira. Every Jira branch in a skill starts with that check.
 
 Only the orchestrating session (design, close) calls Jira, posting comments from the verdicts
 subagents report. Subagents (goldfish, critic, reviewer) never call Jira. Neither does the factory:
-during a build nothing is posted, and `/wf-close` reports on the build afterwards (`build-reported`).
+during a build nothing is posted, and the close session of `factory close` reports on the build
+afterwards (`build-reported`).
 
 ## Config schema
 
@@ -49,7 +51,7 @@ of truth for the design; this is only bookkeeping.
 - `commented`: milestone keys already posted. Check it before posting so a resumed session does
   not repost. See `Milestone keys`. Status transitions are idempotent by themselves (already in
   the target status: do nothing).
-- `skipped`: updates the user chose to skip after a failure. `/wf-close` lists them; never cleared.
+- `skipped`: updates the user chose to skip after a failure. The close session lists them; never cleared.
 - `disabled`: the user chose "stop using Jira for this ticket"; later phases skip Jira.
 - `noIssue`: the ticket has no Jira issue (user declined creation and gave a non-Jira ID); later
   phases skip Jira.

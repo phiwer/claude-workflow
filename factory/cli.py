@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-from . import against_repo, approval, close, contract, design, evals, progress, status, ticket, workflow
+from . import against_repo, approval, close, close_session, contract, design, evals, progress, status, ticket, workflow
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -130,8 +130,12 @@ def cmd_approve(args):
 
 def cmd_close(args):
     """1 means that a person has something to do, so whatever else goes wrong is a FactoryError: 2."""
-    root = _home(args)
+    if args.record_only and args.force:
+        raise FactoryError("use --record-only or --force, not both")
     try:
+        if not args.record_only:
+            return close_session.run(repo_root(os.getcwd()), args.spec, args.force)
+        root = _home(args)
         path, problems = close.close(root, workflow.load_config(root), ticket.target_in(root, args.spec))
     except FactoryError:
         raise
@@ -139,8 +143,7 @@ def cmd_close(args):
         raise FactoryError("interrupted; the close record is not complete")
     except Exception as exc:
         raise FactoryError(f"unexpected {type(exc).__name__}: {exc}")
-    for problem in problems:
-        print(problem if isinstance(problem, str) else contract.format_problems(path, [problem]), file=sys.stderr)
+    close.print_problems(path, problems)
     if problems:
         return 1
     print(f"{path} is complete")
@@ -289,8 +292,14 @@ def main(argv=None):
     state.add_argument("spec", help="ticket ID or path of the spec")
     state.set_defaults(run=cmd_status)
 
-    closing = commands.add_parser("close", help="check and complete the close record of a built spec")
-    closing.add_argument("spec", help="ticket ID or path of the spec")
+    closing = commands.add_parser("close", help="close a built spec: the close session in the ticket's home, "
+                                  "then the close record is checked, completed and committed")
+    closing.add_argument("spec", help="ticket ID or path of the spec; a path counts only for its ID, "
+                         "except with --record-only")
+    closing.add_argument("--record-only", action="store_true", help="only check and complete the close "
+                         "record, as scripts and the close session do: no terminal, no session, no commit")
+    closing.add_argument("--force", action="store_true", help="start the close session also when the "
+                         "close record is complete")
     closing.set_defaults(run=cmd_close)
 
     template = commands.add_parser("template", help="print the spec template")

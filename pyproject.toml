@@ -21,7 +21,11 @@ path = "factory/__init__.py"
 packages = ["factory"]
 exclude = ["factory/tests"]
 
-# One source for the two scripts: the plugin's skills still run them from phiwer/scripts.
+# One source for what the factory and the plugin share: the plugin's skills still run the scripts from
+# phiwer/scripts, and the close session of `factory close` runs them and reads jira.md from the install.
 [tool.hatch.build.targets.wheel.force-include]
 "phiwer/scripts/run-guardrails.py" = "factory/scripts/run-guardrails.py"
 "phiwer/scripts/record-token-usage.py" = "factory/scripts/record-token-usage.py"
+"phiwer/scripts/check-rule-citations.py" = "factory/scripts/check-rule-citations.py"
+"phiwer/scripts/check-rule-coverage.py" = "factory/scripts/check-rule-coverage.py"
+"phiwer/references/jira.md" = "factory/references/jira.md"

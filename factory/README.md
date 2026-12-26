@@ -25,10 +25,11 @@ factory check DEMO-1                    # validate the spec, show its summary; -
 factory approve DEMO-1                  # run its checks, show a summary, ask, record and commit the approval
 factory build DEMO-1                    # build it, in the ticket's home
 factory status DEMO-1                   # show where it stands and how to go on; changes nothing
-factory close DEMO-1                    # check and complete the close record of a built spec
+factory close DEMO-1                    # the close session in the ticket's home, then check and commit the record
+factory close --record-only DEMO-1      # only check and complete the close record: no session, no commit
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.8.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.9.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -49,8 +50,12 @@ It exits with 2 when it cannot tell: there is no such spec, or the spec or a bui
 `design` exits with the session's exit code (128 + n when a signal n killed it), or with 2 when it refuses
 before the session: no terminal, an invalid ID or config, a program that cannot be started, or a start that
 `start` refuses. No terminal is noticed before anything is switched.
-`close` exits with 0 when the close record is complete, 1 when a person has something to do, and 2 when
-it cannot close at all.
+`close` exits with 0 when the ticket is closed: the close record is complete and committed. It exits with
+1 when a person has something to do, and with 2 when it cannot close at all, or refuses before the session:
+no terminal, an invalid ID, no home, no committer identity, no passed build, or a program that cannot be
+started. The session's own exit code decides nothing; when it is not 0, `close` says so on standard error.
+`close --record-only` exits with 0 when the record is complete, 1 and 2 as `close`, and commits nothing.
+`--record-only` and `--force` exclude each other.
 
 ## Where a ticket is worked on
 
@@ -123,9 +128,16 @@ DEMO-1` when that command would get there.
    by anyone. If its text differs from the approved one, or the repo has moved on so that it no longer
    fits, the build refuses before any LLM call. If the spec's design output is all that is uncommitted,
    it commits it for you.
-4. **Close.** On the build's branch, before the merge, `/wf-close` or a person fills in
-   [the close record](#5-the-close-record), and `close` checks and completes it. After a rebase, a merge
-   or commits that followed the build, it runs every check again and searches for removed names.
+4. **Close.** On the build's branch, before the merge, `factory close DEMO-1` in a terminal, anywhere in
+   the repo. It refuses a ticket without a home, writes the skeleton of
+   [the close record](#5-the-close-record), and starts the close session in the home, sharing the
+   terminal. The session goes through the record with you; the factory then checks it again, whatever the
+   session did or how it ended, completes it, commits it with the ticket's uncommitted design output as
+   `DEMO-1 Close version 1` with the line `Factory-Close: DEMO-1 v1`, and prints the commands for after the
+   merge, running none. A complete record needs no session: it is only committed; `--force` opens the
+   session anyway. `--record-only` only checks and completes the record, for scripts and for the session's
+   own feedback. After a rebase, a merge or commits that followed the build, it runs every check again and
+   searches for removed names.
 
 `check` prints the same summary, with `Valid, and fits the repo.` and the approval's state under the path,
 and says `Checks: not run` unless `--run-checks` runs them too, without asking. `--details` adds the details
@@ -390,6 +402,18 @@ stripped of white space around it. A project's `design` replaces the default who
 After the session, `factory design` prints `factory status` of the ticket and, when the spec is not
 approved, validates it as `factory check` does, without running its checks.
 
+`close` is the interactive session that `factory close` starts in the ticket's home, in the same way.
+`{ticket}` becomes the ID and `{prompt_file}` the path, relative to the home, of the prompt that the factory
+writes to `.factory/runs/<id>/close/prompt.md`: the facts of the ticket, then
+[`prompts/closer.md`](prompts/closer.md). A project's `close` replaces the default whole:
+
+```json
+{
+  "version": 1,
+  "close": {"command": ["claude", "--model", "sonnet", "Read {prompt_file} and follow it, to close {ticket}."]}
+}
+```
+
 A builder has a shell and is **not sandboxed**. The guardrails judge what it leaves in the repo,
 not what it does elsewhere. Run builds in a container when that matters.
 
@@ -407,9 +431,10 @@ not what it does elsewhere. Run builds in a container when that matters.
 ### 5. The close record
 
 One Markdown file beside the spec, `<spec without .md>.close.md`, `type: Close Record`. The first
-`factory close` writes its skeleton and exits with 1; run it again when these parts are filled in:
+`factory close` writes its skeleton; the close session fills in these parts with you, and
+`factory close --record-only` checks them:
 
-| Section | What a person or `/wf-close` writes |
+| Section | What a person or the close session writes |
 |---|---|
 | Manual criteria | `- AC3 [pass]: <what was seen>` or `- AC3 [accepted]: <why>`, for each `manual` criterion |
 | After the build | `- build review: <text>` when the build's review was not clean; `- review <from>..<to>: <text>` when commits followed the build, up to the newest one, with commit ids and not names such as `HEAD` |
@@ -426,7 +451,10 @@ checks ran again, the cost and the tokens.
 - **Commits that do not count** as coming after the build: those that only change the ID's specs,
   approvals, assets, ledger, build reports or close record, and those with the line
   `Factory-Close: DEMO-1 v1` in their message. A merge always counts.
-- `close` never commits, and any other uncommitted file is a problem.
+- `close.py` never commits, and any other uncommitted file is a problem. The close session commits fixes,
+  and rule and roadmap changes with the `Factory-Close:` line, but never the record: `factory close`
+  commits it after the session, with the ticket's uncommitted design output such as the token ledger. A
+  record that is complete but not committed makes `factory status` name `factory close DEMO-1`.
 
 ## Evals
 
@@ -461,7 +489,8 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `against_repo.py` compares it with the repo, `approval.py` writes and verifies the approval,
 `progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
 on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
-session in the ticket's home.
+session in the ticket's home, `close_session.py` runs the close around its session and commits the record,
+and `session.py` runs an interactive session there, sharing the terminal.
 
 ```bash
 python3 -m unittest discover -s factory/tests    # no LLM calls

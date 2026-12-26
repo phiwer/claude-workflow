@@ -1,6 +1,6 @@
 # Guardrails reference
 
-Shared by `/wf-init` and `/wf-close`. A **guardrail** is a deterministic check with a pass or fail
+Shared by `/wf-init` and the close session of `factory close`. A **guardrail** is a deterministic check with a pass or fail
 result, run by `phiwer/scripts/run-guardrails.py`. (The word "gate" stays reserved for the six
 planning gates.) The same working tree, config, scope file and check output always get the same
 verdict.
@@ -173,6 +173,6 @@ last.
   Pattern `[A-Z][A-Z0-9]*-\d+`. Ticket tags stay in parentheses, `(TRA-1475)`, so they never
   collide.
 - A check names what it enforces in `rules`: an entry with `/` is a rule-file path, anything else
-  a bracketed id. `phiwer/scripts/check-rule-coverage.py` (run by `/wf-close`) prints which rules
+  a bracketed id. `phiwer/scripts/check-rule-coverage.py` (run by the close session of `factory close`) prints which rules
   have a check behind them and which are prose only. A check usually enforces part of a rule, so
   reviewers keep judging every rule.

@@ -10,7 +10,7 @@ rule is still actively relevant to how work gets reviewed and implemented.
 
 A rule whose origin ticket is never cited again is not necessarily wrong -- it may just not
 have come up -- but it is a legitimate candidate for a human to reconsider during the next
-/wf-close rule-update pass, rather than assuming every rule earns permanent shelf
+`factory close` rule-update pass, rather than assuming every rule earns permanent shelf
 space by default.
 
 Usage:
@@ -166,7 +166,7 @@ def main():
             stale.append(ticket)
 
     if stale:
-        print(f"\n**{len(stale)} rule(s) never cited again — candidates for the next /wf-close "
+        print(f"\n**{len(stale)} rule(s) never cited again — candidates for the next factory close "
               f"rule-update pass to reconsider (not necessarily wrong, just unconfirmed "
               f"since origin):** {', '.join(stale)}")
     else:
