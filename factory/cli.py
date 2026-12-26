@@ -4,7 +4,8 @@ import json
 import os
 import sys
 
-from . import against_repo, approval, close, close_session, contract, design, evals, progress, status, ticket, workflow
+from . import (against_repo, approval, close, close_session, contract, design, evals, progress, proof, status, ticket,
+               workflow)
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -164,6 +165,14 @@ def cmd_template(args):
     return 0
 
 
+def _set_aside(root):
+    """Whether a proof left files set aside."""
+    try:
+        return bool(proof.pending(root))
+    except FactoryError:
+        return True     # a manifest that cannot be read: the copies are still there
+
+
 def cmd_build(args):
     here = repo_root(os.getcwd())
     root = ticket.require_home(here, args.spec)
@@ -190,9 +199,10 @@ def cmd_build(args):
         if person:
             print("\nFor you to check:\n" + "\n".join(person))
         print(f"\nNext: factory {'status' if run.warning else 'close'} {spec['id']}")
-    # The ways on are commands for the build's branch: not shown when the checkout is on another one.
+    # The ways on are commands for the build's branch: not shown when the checkout is on another one, nor
+    # while files are set aside, when the reason says what to do.
     if result != "passed" and run.results and run.results[0]["verdict"] == "pass" \
-            and current_ref(root) == run.branch:     # it got past preflight
+            and current_ref(root) == run.branch and not _set_aside(root):     # it got past preflight
         try:
             text = status.ways_on(root, spec, config, progress.read(root, spec, config), here)
         except FactoryError as exc:

@@ -293,5 +293,124 @@ class RestoreTest(ProofCase):
         self.assertFalse(self.exists(SET_ASIDE))
 
 
+class Killed(BaseException):
+    """A kill: nothing that the proof would do on its way out happens."""
+
+
+class KilledTest(ProofCase):
+    LISTED = "Files are set aside in .factory/runs/set-aside, from DEMO-2 chunk 1:\n  legacy.py\n  report.py\n" \
+             "  textkit.py\n"
+
+    def kill(self, during=None, **test_paths):
+        """A build of chunk 1 that is killed while its proof runs a check; it leaves its lock. `during` runs
+        then, in the set-back tree."""
+        self.set_test_paths(**test_paths)
+        real = guardrails.run_check
+
+        def run_check(check, root, shell):
+            if os.path.exists(os.path.join(root, SET_ASIDE, "manifest.json")):
+                if during:
+                    during()
+                raise Killed
+            return real(check, root, shell)
+
+        with mock.patch.object(guardrails, "run_check", side_effect=run_check), \
+                mock.patch.object(proof, "_put_back"), self.assertRaises(Killed):
+            self.build(chunk_1())
+        self.write(".factory/runs/lock", "1")
+        self.assertEqual(self.read("textkit.py"), git(self.root, "show", "HEAD:textkit.py").stdout)
+        self.assertEqual(proof.pending(self.root),
+                         ["legacy.py", "report.py"] + (["store/a.txt", "store/b.txt"] if test_paths else []) +
+                         ["textkit.py"])
+
+    def aside(self):
+        return sorted((folder, sorted(dirs), sorted(files)) for folder, dirs, files in
+                      os.walk(os.path.join(self.root, SET_ASIDE)))
+
+    def test_status_names_the_files_and_changes_nothing(self):
+        self.kill()
+        before, aside = self.snapshot(), self.aside()
+        self.assertEqual(self.build(command="status"), 0, self.output)
+        lock = os.path.join(self.root, ".factory", "runs", "lock")
+        self.assertIn(f"A build is running here. If it is not, delete {lock}\n\n{self.LISTED}"
+                      "The next factory build puts them back.\n", self.output)
+        os.remove(lock)
+        self.assertEqual(self.build(command="status"), 0, self.output)
+        self.assertIn("Branch: ", self.output)
+        self.assertTrue(self.output.endswith(f"\n\n{self.LISTED}The next factory build puts them back.\n"),
+                        self.output)
+        self.assertNotIn("Ways on", self.output)
+        self.assertEqual((self.snapshot(), self.aside()), (before, aside))
+
+    def test_a_build_with_the_lock_restores_nothing(self):
+        self.kill()
+        before, aside = self.snapshot(), self.aside()
+        self.assertEqual(self.build(chunk_1()), 2, self.output)
+        self.assertIn("another build is running here", self.output)
+        self.assertEqual((self.snapshot(), self.aside()), (before, aside))
+
+    def test_the_next_build_puts_them_back_first(self):
+        self.kill()
+        os.remove(os.path.join(self.root, ".factory", "runs", "lock"))
+        # Of any ticket: the folder belongs to the checkout.
+        manifest = json.loads(self.read(f"{SET_ASIDE}/manifest.json"))
+        self.write(f"{SET_ASIDE}/manifest.json", json.dumps(dict(manifest, ticket="OTHER-1")))
+        self.assertEqual(self.build(chunk_2(), REVIEW), 0, self.output)
+        self.assertIn("Put back 3 files that a killed build had set aside", self.output)
+        self.assertIn("Factory-Proof: rename-tests: fails without the code", self.message(1))
+        self.assertFalse(self.exists(SET_ASIDE))
+        self.assertFalse(self.exists("legacy.py"))
+        self.assertEqual(self.read("textkit.py"), TEXTKIT + SLUGIFY)
+
+    def test_baselines_are_put_back_whatever_is_in_their_place(self):
+        self.write("store/a.txt", "a\n")
+        self.write("store/b.txt", "b\n")
+        self.commit("store")
+
+        def during():
+            self.write("store/a.txt", "changed\n")
+            os.remove(os.path.join(self.root, "store/b.txt"))
+            self.write("store/c.txt", "made\n")
+
+        self.kill(during, shrinkOnlyPaths=["store/**"])
+        os.remove(os.path.join(self.root, ".factory", "runs", "lock"))
+        self.assertEqual(proof.put_back(self.root), ["legacy.py", "report.py", "store/a.txt", "store/b.txt",
+                                                     "textkit.py"])
+        self.assertEqual((self.read("store/a.txt"), self.read("store/b.txt")), ("a\n", "b\n"))
+        self.assertFalse(self.exists("store/c.txt"))
+        self.assertEqual(self.read("textkit.py"), TEXTKIT)
+        self.assertFalse(self.exists(SET_ASIDE))
+
+    def refused(self, *texts):
+        before, aside = self.snapshot(), self.aside()
+        self.assertEqual(self.build(chunk_1()), 2, self.output)
+        for text in texts + (self.LISTED + proof.COPY_ADVICE,):
+            self.assertIn(text, self.output)
+        self.assertNotIn("Ways on", self.output)
+        self.assertEqual((self.snapshot(), self.aside()), (before, aside))
+        self.assertEqual(len(self.left), 1)
+
+    def test_a_file_edited_since(self):
+        self.kill()
+        os.remove(os.path.join(self.root, ".factory", "runs", "lock"))
+        self.write("report.py", "mine\n")
+        self.refused("These files were edited since a build was killed, so nothing was put back:\n  report.py\n")
+        self.assertEqual(self.read("report.py"), "mine\n")
+
+    def test_head_moved(self):
+        self.kill()
+        os.remove(os.path.join(self.root, ".factory", "runs", "lock"))
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "moved")
+        self.refused("HEAD is no longer the commit that a killed build set files aside at, so nothing was put back.")
+
+    def test_nothing_or_no_manifest(self):
+        self.assertEqual((proof.pending(self.root), proof.put_back(self.root)), ([], []))
+        self.write(f"{SET_ASIDE}/aside/half.py", "x\n")
+        self.assertEqual(proof.pending(self.root), [])
+        self.assertTrue(self.exists(SET_ASIDE))
+        self.assertEqual(proof.put_back(self.root), [])
+        self.assertFalse(self.exists(SET_ASIDE))
+
+
 if __name__ == "__main__":
     unittest.main()

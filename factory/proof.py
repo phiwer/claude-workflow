@@ -15,6 +15,7 @@ from .common import FactoryError, current_ref, git, guardrails, head, read_json,
 FOLDER = ".factory/runs/set-aside"
 MANIFEST = "manifest.json"
 COPY_ADVICE = "Copy what you need from its folder aside, then delete .factory/runs/set-aside."
+NEXT_BUILD = "The next factory build puts them back."
 MTIME_STEP = 2     # seconds; Python takes a .pyc for current when the size and the second are the same
 
 
@@ -250,3 +251,74 @@ def _put_back(root, manifest, ref, shrink_only):
         shutil.rmtree(os.path.join(root, FOLDER))
     except OSError as exc:
         raise FactoryError(f"cannot put the files back: {exc}\n" + set_aside_text(manifest, COPY_ADVICE))
+
+
+# --- after a killed build ------------------------------------------------------------------
+
+def _manifest(root):
+    """The manifest in set-aside/, or None when there is none."""
+    path = os.path.join(root, FOLDER, MANIFEST)
+    if not os.path.lexists(path):
+        return None
+    try:
+        manifest = read_json(path)
+    except FactoryError as exc:
+        manifest = str(exc)
+    keys = {"path", "aside", "back", "baseline"}
+    if not (isinstance(manifest, dict) and {"ticket", "chunk", "head", "files"} <= set(manifest)
+            and isinstance(manifest["files"], list)
+            and all(isinstance(entry, dict) and keys <= set(entry) for entry in manifest["files"])):
+        raise FactoryError(f"{FOLDER}/{MANIFEST} cannot be read. Files are set aside in {FOLDER}. {COPY_ADVICE}")
+    return manifest
+
+
+def pending(root):
+    """The paths that are set aside, without changing anything; [] when there are none."""
+    manifest = _manifest(root)
+    return [entry["path"] for entry in manifest["files"]] if manifest else []
+
+
+def notice(root, then=NEXT_BUILD):
+    """The message about the files that are set aside, or an empty text when there are none."""
+    manifest = _manifest(root)
+    return set_aside_text(manifest, then) if manifest else ""
+
+
+def put_back(root):
+    """At the start of a build: restores what a killed build set aside. Returns the restored paths, [] when there
+    is nothing. Raises FactoryError, and restores nothing, when that would lose someone's work."""
+    try:
+        return _put_back_killed(root)
+    except guardrails.GuardrailError as exc:
+        raise FactoryError(exc.message)
+    except OSError as exc:
+        raise FactoryError(f"cannot put back the files that a killed build set aside: {exc}\n"
+                           f"Files are set aside in {FOLDER}. {COPY_ADVICE}")
+
+
+def _put_back_killed(root):
+    folder = os.path.join(root, FOLDER)
+    if not os.path.lexists(folder):
+        return []
+    manifest = _manifest(root)
+    if manifest is None:     # killed before anything in the checkout changed
+        shutil.rmtree(folder)
+        return []
+    text = set_aside_text(manifest, COPY_ADVICE)
+    if head(root) != manifest["head"]:
+        raise FactoryError(f"HEAD is no longer the commit that a killed build set files aside at, so nothing was "
+                           f"put back.\n{text}")
+    # A baseline is always put back, whatever is in its place; any other file has to be one of the two copies.
+    edited = [entry["path"] for entry in manifest["files"] if not entry["baseline"]
+              and guardrails.file_digest(root, entry["path"]) not in (entry["aside"], entry["back"])]
+    if edited:
+        raise FactoryError("These files were edited since a build was killed, so nothing was put back:" +
+                           "".join(f"\n  {path}" for path in edited) + f"\n{text}")
+    shrink_only = against_repo.project_config(root)["shrinkOnlyPaths"]
+    _restore_all(root, manifest, "aside")
+    listed = {entry["path"] for entry in manifest["files"]}
+    for path in _baselines(root, shrink_only):
+        if path not in listed:
+            _remove(root, path)
+    shutil.rmtree(folder)
+    return [entry["path"] for entry in manifest["files"]]

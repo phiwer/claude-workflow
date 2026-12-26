@@ -152,6 +152,10 @@ def _uses(run, step, chunk, attempt, base, feedback, folder):
 def _preflight(run, chunk, attempt, base, folder):
     """Settles that the build starts from an approved, unchanged spec and a repo that fits it."""
     root, spec, config = run.root, run.spec, run.config
+    indent = " " * 8     # under the step's numbered line; baseline indents its own lines by 2
+    restored = proof.put_back(root)     # before anything looks at the tree
+    if restored:
+        run.log(f"{indent}Put back {len(restored)} files that a killed build had set aside")
     run.approval = approval.verify(root, spec)
     run.finished = progress.read(root, spec, config)
     problem = _settle_tree(run)
@@ -160,7 +164,6 @@ def _preflight(run, chunk, attempt, base, folder):
 
     problems, results = against_repo.compare(root, spec, config, run.finished, "HEAD"), {}
     lost = bool(against_repo.files(root, spec, run.finished, "HEAD"))
-    indent = " " * 8     # under the step's numbered line; baseline indents its own lines by 2
     if not problems and (run.finished or run.resume):
         run.log(indent + "the checks are not run, because the build of this version has begun")
     elif not problems:

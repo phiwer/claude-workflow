@@ -7,7 +7,7 @@ import re
 import shlex
 import textwrap
 
-from . import approval, close, contract, progress, ticket
+from . import approval, close, contract, progress, proof, ticket
 from .common import FactoryError, changed_files, git, guardrails, lock_path, read_json, read_text
 
 RUNS = ".factory/runs"
@@ -24,12 +24,16 @@ def describe(root, config, target, here=None):
     else:
         spec_id = target.upper()
     branch = _branch(root)
+    try:
+        aside = proof.notice(root)
+    except FactoryError as exc:     # a manifest that cannot be read
+        aside = str(exc)
     newer = _newer_elsewhere(root, config, spec_id, branch) if spec_id else ""
     if newer:
-        return newer
+        return f"{aside}\n\n{newer}" if aside else newer
     lock = lock_path(root)
     if os.path.lexists(lock):
-        return f"A build is running here. If it is not, delete {lock}"
+        return f"A build is running here. If it is not, delete {lock}" + (f"\n\n{aside}" if aside else "")
 
     spec = approval.load(root, approval.find(root, config, target))
     reports = close.reports(root, spec["id"], config["reportDir"])
@@ -50,6 +54,8 @@ def describe(root, config, target, here=None):
     work, design = split_changes(root, spec, config, chunk)
     home = _home(root, spec)        # once, so that the header and the commands agree
     lines = _header(root, spec, state, branch, reports + kept, finished, work, design, home)
+    if aside:     # the next build puts them back first, so nothing else can be told yet
+        return "\n".join(lines) + "\n\n" + aside
     return "\n".join(lines) + "\n\n" + _next(root, spec, config, branch, finished, misfit, refusal, started,
                                              work, design, reports, kept, here, home)
 
