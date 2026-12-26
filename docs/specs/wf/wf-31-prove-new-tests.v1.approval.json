@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-31",
+    "version": 1,
+    "file": "wf-31-prove-new-tests.v1.md",
+    "sha256": "55b36b1334d2c8ed3a2434d6e55c48fc15ad91001314f268d58c4200cc4b9d36"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-26T14:05:25+00:00",
+  "confirmedBy": "prompt",
+  "commit": "841016d498e8c6784b84fb7ddf44078b01916370",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "prove": "fail",
+    "test-paths": "fail",
+    "restore": "fail",
+    "killed": "fail",
+    "proof-report": "fail",
+    "removed-lines": "fail",
+    "versions": "fail",
+    "docs": "fail"
+  }
+}
