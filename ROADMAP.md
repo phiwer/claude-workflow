@@ -29,6 +29,8 @@ WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place 
 
 WF-42, who writes the tests, was added 2026-12-26; it is decided after WF-32.
 
+WF-44, `factory init`, was added 2026-12-28; its place is not decided.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -1001,3 +1003,23 @@ WF-31 on that test, limit the rounds, and leave minor findings and nits to the p
 - What WF-32 should try out by hand first, so that the choice rests on more than this repo.
 
 **Depends on:** WF-31 (done). Touches WF-22 (`gate`). Suggested tier: medium.
+
+## WF-44 `factory init`: set up a project from the terminal
+
+**Goal:** one command in the terminal prepares a project for its first ticket.
+
+**Why:** the TL;DR of WF-38 shows four commands per ticket, but setting up a project means writing
+`.factory/guardrails.json` and lines in `.gitignore` by hand, or running `/phiwer:wf-init` in Claude Code, which also
+asks about agents, a lens file, sharing and Jira. The user prefers deterministic factory commands to skills.
+
+**Proposed:**
+- `factory init` writes `.factory/guardrails.json`, with the test command and the test paths that the person gives, and
+  adds `.claude/workflow/` to `.gitignore`. It never replaces a file that exists.
+- The section "Set up a project" of the README becomes shorter.
+
+**To settle:**
+- Whether it guesses the test command from the build tool, or only asks.
+- Whether it commits what it wrote.
+- What is left for `/phiwer:wf-init`.
+
+**Depends on:** WF-38, whose README it shortens. Suggested tier: medium.
