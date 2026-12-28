@@ -55,7 +55,11 @@ Tried 2026-12-28 with Claude Code 2.1.358, outside `/tmp`, because below `/tmp` 
   folder's own `CLAUDE.md`, and the rules and subagents of every repo, are there from the start.
 
 ## Decisions
-None
+- D1: one `repos.json` in the workspace, with a git URL, a purpose and other names per repo, over a table in `AGENTS.md`
+  beside it, because two lists drift apart. `AGENTS.md` points to the file.
+- D2: `factory repo add <git URL>` clones a repo beside the workspace and commits its entry, over clones inside the
+  workspace, because developers keep their normal checkouts. A checkout of the same repo that exists is used and never
+  changed.
 
 ## Impact
 None: not worked out yet
@@ -104,14 +108,13 @@ It works, also with relative paths. It lost because it is specific to one vendor
   the repos beside it until they were added as folders.
 - 2026-12-28, user: the repos are in a configuration that the factory reads; the factory also checks a repo out and adds
   it to that configuration.
+- 2026-12-28, user: agreed to D1 and D2. The repos of a ticket are ideally found during discovery and added before the
+  design starts.
 
 ## Open questions
 - How `factory design` finds the workspace, and how `/wf-design` works from a start folder that is not the spec's repo.
-- The configuration. Proposed by Claude: `repos.json` in the workspace, the only list, with a name, git URL, purpose and
-  other names per repo; `AGENTS.md` points to it and has no table of its own.
-- The command. Proposed by Claude: `factory repo add <git URL>` clones the repo beside the workspace, or uses the checkout
-  that is there when its `origin` matches, and never changes that one. It then adds the entry and commits it.
-- How a session that is running gets access to a repo that is added during the design.
+- How the repos that a discovery finds reach the configuration before the design starts.
+- Whether a repo that is added during the design needs more than a restart of `factory design`. It should be rare.
 - Whether a session gets access to every repo of the list or only to some.
 - How a repo is added during the design, and whether a later session has to name the repos again.
 - How the specs name each other and where their order is written.
