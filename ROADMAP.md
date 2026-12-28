@@ -34,6 +34,8 @@ WF-44, `factory init`, was added 2026-12-28; its place is not decided.
 WF-45, designing a ticket that touches several repos, was added 2026-12-28. The user wants it before the design of OPS-19 in
 `server-provisioning`; its place in the list above is not decided. WF-46 and WF-47 were split from it the same day, and come after it.
 
+WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not decided.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -1073,15 +1075,20 @@ with OPS-15.
 - Example of a contract: `five-forks/.github/workflows/recipes-deploy.yaml` publishes the image that
   `server-provisioning/roles/recipes` deploys, and git can change before the image is there (OPS-15).
 
+**What Claude Code loads when the session starts in the folder above the repos,** tried 2026-12-28 with Claude Code
+2.1.358, in throwaway repos, one a worktree and one a clone:
+- At the start: nothing from the repos. After Claude reads a file in a repo, with Read or `cat`: that repo's `CLAUDE.md`
+  and `.claude/rules/`, and the `CLAUDE.md` of the subfolder it read in. A worktree and a clone behave the same.
+- A search with `rg` loads nothing, so a session that only searches a repo has not seen its rules.
+- A repo's skills load after Read, but were not there after `cat`. Its subagents never loaded.
+- Settings and hooks load only from the start folder, by the docs; not tried.
+- An `AGENTS.md` in a repo is skipped without a word when the start folder has a `CLAUDE.md` (WF-48).
+
 **To settle:**
 - How the specs of one ticket name each other, and who keeps the order between them. Each spec has its own approval,
   build and close; the order is kept by hand here.
 - Where the map lives: a small repo of its own, or a folder in one of the repos until WF-22's workspace exists.
 - How `factory start` and `factory design` learn which repos a ticket needs, and whether one can be added during the design.
-- Whether Claude Code loads the `CLAUDE.md`, skills and subagents of each repo when the session starts in the folder
-  above them. Its docs say that a `CLAUDE.md` and skills below the start folder load when Claude works with files there,
-  but not whether that holds for a repo of its own, and that settings and hooks load only from the start folder. Not
-  tried.
 - What a reviewer, a goldfish and a builder may read and write in the other repos. A builder has a shell and is not
   sandboxed.
 - Repos without `.factory/guardrails.json`, such as `five-forks`, and repos owned by someone else, such as
@@ -1157,3 +1164,41 @@ For this, a map entry also needs the owning team, and what data and rules the se
 - Who writes these parts of an entry, and how they stay true when a service changes.
 
 **Depends on:** WF-45, for the map. Suggested tier: medium.
+
+## WF-48 From `CLAUDE.md` to `AGENTS.md`
+
+**Goal:** a project's rules are in `AGENTS.md`, which other coding agents read too, and the factory's builder, reviewers
+and checks follow and protect them there.
+
+**Why:** the user asked for it 2026-12-28. It fits the vendor-neutral design of WF-22: a worker or a design session from
+another vendor does not read `CLAUDE.md` by itself.
+
+**What Claude Code does,** by its docs, and tried 2026-12-28 with 2.1.358 where it says so:
+- It reads `AGENTS.md` itself from 2.1.277. By default it does so only when there is no `CLAUDE.md` or `CLAUDE.local.md`
+  in the start folder or above it.
+- Tried: with a `CLAUDE.md` in the start folder, the `AGENTS.md` of a repo below it is skipped without a word. With an
+  `AGENTS.md` in the start folder, both a repo with `CLAUDE.md` and one with `AGENTS.md` load.
+- Tried: a `CLAUDE.md` with only the line `@AGENTS.md` loads it in that case too.
+- A soft link from `CLAUDE.md` to `AGENTS.md` works as well, but not on Windows without extra rights.
+
+**Proposed, not decided:** the rules move to `AGENTS.md`, and `CLAUDE.md` stays as the one line `@AGENTS.md`. Without
+that line, one stray `CLAUDE.md` or `CLAUDE.local.md` higher up turns the project's rules off.
+
+**What names `CLAUDE.md` today:**
+- The prompts of the implementer, the reviewer and the closer in `factory/prompts/`, and the agents `code-reviewer` and
+  `critic`.
+- `protectedPaths` in `.factory/guardrails.json`: `AGENTS.md` must be protected as `CLAUDE.md` is, or a build can change
+  its own rules.
+- `check-rule-coverage.py` and `check-rule-citations.py`: their examples, and the default of the second.
+- `/phiwer:wf-design` and `/phiwer:wf-init`, the README, `docs/reference.md` and `guardrails.md`.
+- The repos in `factory/evals/`, and the tests.
+
+**To settle:**
+- Whether the factory reads both names, or only `AGENTS.md`. Other projects still have `CLAUDE.md`.
+- What happens to `.claude/rules/`, which other agents do not read: stay, or become `AGENTS.md` files in subfolders.
+- Whether a worker loads an `AGENTS.md` without the `@AGENTS.md` line, since the factory starts it with
+  `--setting-sources project`. Not tried.
+- How much is left to move, when rules should ideally be isolated LLM tests (WF-36).
+
+**Depends on:** nothing that is open. Best before the map of WF-45 is written, so that the map has the right name from
+the start. Suggested tier: medium.
