@@ -176,6 +176,9 @@ of the list with another URL, and a folder that is another repo.
    needs: each repo's main checkout, its `<main checkout>.worktrees` folder, and the ticket's home when that
    is somewhere else. Each argument is made from `design.folder`, by default `--add-dir={folder}`. A missing
    `.worktrees` folder is created for the session and removed afterwards if it is still empty.
+   Claude Code asks whether you trust a repo that you have not trusted before, because the repo's skills and
+   git settings can run commands. `--add-dir` gives access and does not answer that, and a yes there holds
+   for that session only. To be asked no more, start `claude` once in the repo's folder and accept it there.
 4. Afterwards it warns about each main checkout whose branch, `HEAD` or uncommitted files changed, commits
    the ticket's folder (`ops/ops-15`) in the workspace when it has uncommitted files, as
    `OPS-15 Update the ticket's folder`, prints `factory status OPS-15`, and validates the spec in each home
