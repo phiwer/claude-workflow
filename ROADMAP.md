@@ -45,6 +45,9 @@ before WF-32 (decided later the same day), and is done.
 WF-52, where the roadmap of a ticket in several repos belongs, was added 2026-12-28, during the design of WF-51; its place is
 not decided.
 
+WF-53, a new worktree is ready for the checks, was added 2026-12-28, while setting up utopia-game for WF-32; its place is not
+decided.
+
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
 
@@ -1347,3 +1350,30 @@ spans several, or should there be one for all repos? It did not need to be decid
 - What a team with an issue tracker needs, where the tracker may already be the joint roadmap.
 
 **Depends on:** WF-51. Suggested tier: small.
+
+## WF-53 A new worktree is ready for the checks
+
+**Goal:** a ticket's worktree can run the project's checks as soon as the factory has created it. The developer does not have
+to know which packages to install, or go to the folder to do it.
+
+**Why:** found 2026-12-28, while setting up utopia-game for WF-32. A new worktree has only the files that git tracks, so
+`frontend/node_modules` is missing and the frontend checks fail, though the code is fine. In a workspace every ticket gets a
+worktree (WF-51), so this hits every project that keeps its packages in the repo's folder. The user: this should be a part of
+the factory.
+
+**Stopgap in utopia-game:** a first check, `frontend-install`, runs `pnpm install --frozen-lockfile`. It took 62 s in a new
+worktree and about a second after that. But it is a step dressed up as a check: it runs again after every chunk, shows up as a
+guardrail, and does nothing for a design session that wants to run a test before the first check.
+
+**Proposed, not decided:** a project names its setup command in `.factory/config.json`, and `factory start` runs it when it
+has created a worktree.
+
+**To settle:**
+- When it runs: only for a new worktree, or also when the lock file has changed, for example after a rebase or in a chunk that
+  adds a package.
+- What happens when it fails: whether the worktree stays, and how the developer runs the command again.
+- Whether `factory build` runs it too, for a home that was made before the setting existed.
+- Files that git ignores and a check needs, such as `.env`: here, or in WF-24, which lists copying them.
+- That a setup command from the repo runs on `factory start`, before the developer has looked at the branch.
+
+**Depends on:** WF-51 (done). Related: WF-24, WF-44, which could ask for the command. Suggested tier: small to medium.
