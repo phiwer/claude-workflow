@@ -16,7 +16,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 5. WF-31: prove that the new tests test the change, done
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it), done
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
-8. WF-32: one real delta-report ticket through the factory
+8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28)
 9. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence)
 10. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
 11. WF-7: the structural contract
@@ -64,8 +64,8 @@ and 10.
 **To settle:**
 - The format of the declared block, and how a project supplies its current public surface (proposed in the
   discovery: a configured command).
-- What WF-32 shows: which structure a builder adds undeclared in a real Java project, and how much of it
-  ArchUnit rules already catch.
+- What WF-32 shows: which structure a builder adds undeclared in a real Java project. How much of it ArchUnit
+  rules already catch has to come from another project, because utopia-game does not use ArchUnit.
 - Whether the constraints file, the contract critic lens and the change-request format belong here or in a
   ticket of their own.
 
@@ -636,23 +636,29 @@ still passes there. The reviewer stays the only guard for that.
 
 **Depends on:** nothing. Suggested tier: medium.
 
-## WF-32 One real delta-report ticket through the factory
+## WF-32 One real utopia-game ticket through the factory
 
-**Goal:** one real ticket of delta-report goes from design to close with the factory, and what goes wrong
-becomes tickets here.
+**Goal:** one real ticket of utopia-game goes from design to close with the factory, and what goes wrong
+becomes tickets here. The ticket is SF-202, Age Reset Removes Provinces (decided 2026-12-28, in place of a
+delta-report ticket).
 
-**Why:** the factory has only built this repo, which is Python with the standard library only. delta-report is
-a Java project with Maven and ArchUnit, so it tests what this repo cannot: slow checks, a real build tool and
-architecture rules as a gate.
+**Why:** the factory has only built this repo, which is Python with the standard library only. utopia-game has
+three Maven modules, a React frontend and Postgres, so it tests what this repo cannot: slow checks, a real build
+tool, tests that need Docker, and a ticket that crosses several modules. SF-202 is needed anyway, and probably
+adds some structure, as input for WF-7.
 
 **Proposed:**
-- Set delta-report up by hand: `.factory/guardrails.json` with its compile, unit test and ArchUnit checks, and
-  `.factory/config.json` where the defaults do not fit. The workspace of WF-22 is not needed first.
-- Pick a medium ticket that is needed anyway and that adds some structure, as input for WF-7.
+- Set utopia-game up by hand: `.factory/guardrails.json` with its compile and test checks, and
+  `.factory/config.json` where the defaults do not fit. What is awkward is input for WF-44. The workspace of
+  WF-22 is not needed first.
+- If the design shows that SF-202 is larger than medium, split it, for example the Chancellery button.
 - Note the time and cost per phase, the attempts, the hand-backs, the fixes after the build's review, and the
   structure that the builder added without the spec asking for it.
 
-**To settle:** which ticket, and which checks are fast enough to run after every chunk.
+**Known limit:** utopia-game does not use ArchUnit, so this trial does not show how much of the undeclared
+structure ArchUnit rules catch. WF-7 needs that from another project, such as delta-report.
+
+**To settle:** which checks are fast enough to run after every chunk.
 
 **Depends on:** WF-31, by the order above. Suggested tier: none, it is a trial; the ticket has its own.
 
