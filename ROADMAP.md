@@ -14,7 +14,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 3. WF-29: `factory close` starts the close session, done
 4. WF-34: run the tests in parallel (placed 2026-12-26, because it makes the extra check runs of WF-31 cheaper), done
 5. WF-31: prove that the new tests test the change, done
-6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it)
+6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it), done
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it)
 8. WF-32: one real delta-report ticket through the factory
 9. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence)
@@ -911,6 +911,10 @@ and after `factory design` the developer is back where they ran it. The user's w
 **Depends on:** WF-28 (done). Most useful with worktrees on. Suggested tier: small to medium.
 
 ## WF-41 `factory view`: read the spec in your own Markdown viewer
+
+**Status:** done, built and closed 2026-12-28:
+[docs/specs/wf/wf-41-factory-view.v1.md](docs/specs/wf/wf-41-factory-view.v1.md), with its
+[close record](docs/specs/wf/wf-41-factory-view.v1.close.md).
 
 **Goal:** a developer reads a ticket's spec in the viewer they like, such as Obsidian, with one command and without
 looking for the file, in the checkout or in a worktree.
