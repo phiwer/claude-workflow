@@ -42,6 +42,9 @@ the design of WF-45. Both come after it; their places are not decided.
 WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15. It is next,
 before WF-32 (decided later the same day).
 
+WF-52, where the roadmap of a ticket in several repos belongs, was added 2026-12-28, during the design of WF-51; its place is
+not decided.
+
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
 
@@ -1309,3 +1312,30 @@ already do not: they find the ticket's home by its ID. The folder still shows in
   less once no command needs the folder.
 
 **Depends on:** WF-45 (done). Suggested tier: medium.
+
+## WF-52 Where the roadmap of a ticket in several repos belongs
+
+**Goal:** it is decided whether each repo keeps its own roadmap, the workspace has a joint one, or both, and the design
+session and the docs follow that.
+
+**Why:** the user's question, 2026-12-28, during the design of WF-51: should the roadmap be in each repo, even when a ticket
+spans several, or should there be one for all repos? It did not need to be decided then.
+
+**Known:**
+- In the user's own repos, the prefix of a ticket ID says which repo is the source of the ticket. In the user's team, the
+  prefix is the team's and names no repo. So the factory cannot go by the prefix.
+- WF-51, as designed, moves no roadmap. The design session searches for the exact ID in a `ROADMAP.md` of the workspace, if
+  there is one, and in the roadmap of each repo, so each option below works with it.
+
+**Options:**
+- One per repo: the entry is beside the code and changes in the same pull request. There is no single order of priority.
+- One in the workspace: a single order of priority, but every ticket needs a commit in a second repo, and someone with only
+  the code repo does not see its plans.
+- Both: a roadmap per repo, and one in the workspace only for tickets that belong to no single repo. Claude's proposal, not
+  decided.
+
+**To settle:**
+- How often tickets of different repos have to be weighed against each other: the strongest reason for a joint one.
+- What a team with an issue tracker needs, where the tracker may already be the joint roadmap.
+
+**Depends on:** WF-51. Suggested tier: small.
