@@ -193,6 +193,9 @@ class TestPathsTest(ProofCase):
 
 class RestoreTest(ProofCase):
     def test_the_tree_is_as_it_was(self):
+        # Git for Windows writes links as text files, unless a setting says otherwise. The
+        # installer may make that setting for the system, but the tests leave the system settings out.
+        git(self.root, "config", "core.symlinks", "true")
         # Git Bash on Windows takes a file for executable by its first line, not by its mode.
         self.write("tool.sh", "#!/bin/sh\necho a\n")
         os.chmod(os.path.join(self.root, "tool.sh"), 0o755)
@@ -208,13 +211,16 @@ class RestoreTest(ProofCase):
         os.rmdir(os.path.join(self.root, "old"))
         self.write("new/deep/made.py", "y = 2\n")
         seen = os.path.join(self.tmp, "seen").replace(os.sep, "/")     # for a shell
-        command = (f"test -e old/gone.py && test ! -e new && test -x tool.sh && grep -q a tool.sh && "
-                   f"test \"$(readlink link)\" = textkit.py && test ! -x CHANGELOG.md && touch {seen}; "
-                   "echo x >> textkit.py; python3 -m unittest tests.test_shortened")
+        wrong = "".join(f"{test} || echo {name} >> {seen}; " for name, test in {
+            "deleted": "test -e old/gone.py", "new": "test ! -e new", "mode": "test -x tool.sh",
+            "content": "grep -q a tool.sh", "link": 'test "$(readlink link)" = textkit.py',
+            "other-mode": "test ! -x CHANGELOG.md"}.items())
+        command = f"touch {seen}; {wrong}echo x >> textkit.py; python3 -m unittest tests.test_shortened"
         before = self.snapshot()
         found = proof.prove(self.run_object(**{"rename-tests": (command, 60)}), 1, head(self.root))
         self.assertEqual(found, [{"check": "rename-tests", "result": "fails"}])
-        self.assertTrue(os.path.exists(seen))
+        with open(seen, encoding="utf-8") as handle:
+            self.assertEqual(handle.read().split(), [])
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.exists("old"))
         self.assertFalse(self.exists(SET_ASIDE))
