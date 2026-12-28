@@ -15,7 +15,8 @@ Needs git, and uv or pipx. Python 3.10 or newer, which uv can fetch itself. On W
 Windows and the native install of Claude Code (the npm version starts through a `.cmd` file, which the
 factory does not support).
 
-Tested on Linux, macOS and Windows without an LLM, in CI. A build with an LLM has only been run on Linux.
+Tested on Linux, macOS and Windows without an LLM, in CI: a branch on Linux only, `main` on all three.
+A build with an LLM has only been run on Linux.
 
 ```bash
 factory start DEMO-1                    # switch this checkout to the ticket's branch; prints its folder

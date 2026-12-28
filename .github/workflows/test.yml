@@ -12,13 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            python: "3.10"
-          - os: macos-latest
-            python: "3.14"
-          - os: windows-latest
-            python: "3.14"
+        # A branch waits only for Linux; main, and a run started by hand, also try macOS and Windows.
+        include: >-
+          ${{ fromJSON((github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+          && '[{"os": "ubuntu-latest", "python": "3.10"},
+          {"os": "macos-latest", "python": "3.14"},
+          {"os": "windows-latest", "python": "3.14"}]'
+          || '[{"os": "ubuntu-latest", "python": "3.10"}]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:

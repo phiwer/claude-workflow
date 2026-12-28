@@ -57,6 +57,8 @@ def main(argv=None):
     if args.jobs < 1:
         parser.error("--jobs must be 1 or more")
 
+    # What a failing test printed may not fit the encoding of the output, such as cp1252 on Windows.
+    sys.stdout.reconfigure(errors="backslashreplace")
     began = time.monotonic()
     loader = unittest.TestLoader()
     names = [test.id() for test in flat(loader.discover(args.folder))]
