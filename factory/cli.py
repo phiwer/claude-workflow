@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import (against_repo, approval, close, close_session, contract, design, evals, progress, proof, status, ticket,
-               workflow)
+               viewer, workflow)
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -218,6 +218,21 @@ def cmd_status(args):
     return 0
 
 
+def cmd_view(args):
+    """The absolute path on standard output, before anything is opened; everything else on standard error."""
+    root = ticket.home(repo_root(os.getcwd()), args.spec)
+    config = workflow.load_config(root)
+    target = ticket.target_in(root, args.spec)
+    if not target.endswith(".md") and contract.SPEC_ID.fullmatch(target.upper()):
+        newer = status.newer_version(root, config, target.upper())
+        if newer:
+            raise FactoryError(newer)
+    path = os.path.normpath(os.path.join(root, contract.find(root, config["specDir"], target)))
+    print(path, flush=True)
+    print(viewer.show(path, root), file=sys.stderr)
+    return 0
+
+
 def cmd_eval(args):
     try:
         root = repo_root(os.getcwd())
@@ -301,6 +316,11 @@ def main(argv=None):
     state = commands.add_parser("status", help="show where a spec stands and how to go on; changes nothing")
     state.add_argument("spec", help="ticket ID or path of the spec")
     state.set_defaults(run=cmd_status)
+
+    view = commands.add_parser("view", help="open the spec in your viewer: FACTORY_VIEWER, else the system's "
+                               "program for .md files; prints the path and changes nothing")
+    view.add_argument("spec", help="ticket ID, which opens its highest version, or path of the spec")
+    view.set_defaults(run=cmd_view)
 
     closing = commands.add_parser("close", help="close a built spec: the close session in the ticket's home, "
                                   "then the close record is checked, completed and committed")

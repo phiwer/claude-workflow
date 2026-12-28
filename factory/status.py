@@ -183,8 +183,9 @@ def _home(root, spec):
     return ticket.find(root, spec["id"])
 
 
-def _state(paths, config, spec_id):
-    """(the highest version, its newest run id or an empty text) that these file names show."""
+def _state(paths, config, spec_id, reports=True):
+    """(the highest version, its newest run id or an empty text) that these file names show; without
+    `reports`, only the specs count."""
     specs, folder = (posixpath.normpath(config[key]) for key in ("specDir", "reportDir"))
     home, key, found = f"{specs}/{spec_id.lower().split('-')[0]}", spec_id.lower(), [(0, "")]
     for path in paths:
@@ -192,18 +193,26 @@ def _state(paths, config, spec_id):
         spec = contract.FILE_NAME.fullmatch(name) if parent == home else None
         if spec and spec.group(1) == key:
             found.append((int(spec.group(3)), ""))
-        report = re.fullmatch(rf"{re.escape(key)}-v(\d+)-({close.RUN_ID})\.md", name) if parent == folder else None
+        report = re.fullmatch(rf"{re.escape(key)}-v(\d+)-({close.RUN_ID})\.md", name) \
+            if reports and parent == folder else None
         if report:
             found.append((int(report.group(1)), report.group(2)))
     return max(found)
 
 
-def _newer_elsewhere(root, config, spec_id, branch):
-    """Which other branches have a higher version or a newer build of the same one, or an empty text."""
+def newer_version(root, config, spec_id):
+    """Which other branches have a higher version of the spec than this checkout, or an empty text.
+    Builds do not count: the text of a version is the same on every branch."""
+    return _newer_elsewhere(root, config, spec_id, _branch(root), reports=False)
+
+
+def _newer_elsewhere(root, config, spec_id, branch, reports=True):
+    """Which other branches have a higher version or, with `reports`, a newer build of the same one, or
+    an empty text."""
     folders = [f"{posixpath.normpath(config['specDir'])}/{spec_id.lower().split('-')[0]}",
                posixpath.normpath(config["reportDir"])]
     here = _state([f"{folder}/{name}" for folder in folders if os.path.isdir(os.path.join(root, folder))
-                   for name in os.listdir(os.path.join(root, folder))], config, spec_id)
+                   for name in os.listdir(os.path.join(root, folder))], config, spec_id, reports)
     refs = git(root, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)",
                "refs/heads", "refs/remotes").stdout
     states, by_commit = {}, {}
@@ -214,7 +223,7 @@ def _newer_elsewhere(root, config, spec_id, branch):
         if commit not in by_commit:
             names = git(root, "ls-tree", "-z", "--name-only", "--full-tree", commit, "--",
                         *(f"{folder}/" for folder in folders), check=False).stdout.split("\0")
-            by_commit[commit] = _state(names, config, spec_id)
+            by_commit[commit] = _state(names, config, spec_id, reports)
         states[ref] = by_commit[commit]
     best = max(states.values(), default=here)
     if best <= here:
