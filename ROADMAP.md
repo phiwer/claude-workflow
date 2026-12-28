@@ -1039,6 +1039,10 @@ asks about agents, a lens file, sharing and Jira. The user prefers deterministic
 
 ## WF-45 Design a ticket that touches several repos
 
+**Status:** done, built and closed 2026-12-28:
+[docs/specs/wf/wf-45-several-repos.v1.md](docs/specs/wf/wf-45-several-repos.v1.md), with its
+[close record](docs/specs/wf/wf-45-several-repos.v1.close.md).
+
 **Goal:** a developer designs a change that touches more than one repo in one session, and the session finds what it
 needs in each repo quickly, without being told where to look. Each repo gets its own spec, build and close, as today.
 
