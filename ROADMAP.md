@@ -39,7 +39,9 @@ WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not d
 WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
 the design of WF-45. Both come after it; their places are not decided.
 
-WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
+WF-25, commands without the ID, comes right after WF-45 (decided 2026-12-28; it was paused until WF-32 was done).
+
+WF-22 stays active beside this list. WF-24 is paused until WF-32 is done.
 
 ## WF-7 The structural contract
 
@@ -385,7 +387,7 @@ chunk by hand, should not take more than one command.
 
 ## WF-25 The ticket from the branch you are on
 
-**Status:** paused 2026-12-25, until WF-32 is done.
+**Status:** next after WF-45 (decided 2026-12-28). It was paused on 2026-12-25 until WF-32 was done.
 
 **Goal:** in the ticket's own checkout the ID is never typed: `factory build`, `factory status` and the rest
 take it from the branch that is checked out. The ID is needed only where no ticket's branch is.
@@ -395,12 +397,13 @@ branch checked out. Typing the ID there repeats what the folder already says. In
 branch out could run `factory build` with nothing else.
 
 **Proposed:**
-- `check`, `approve`, `build`, `status` and `close` take the ID as optional. Without it, the ticket comes from
+- `check`, `approve`, `build`, `status`, `view` and `close` take the ID as optional. Without it, the ticket comes from
   the branch checked out where the command runs: the reverse of WF-23's `ticket.version_of` (`wf-23` and
   `wf-23-v2` give `WF-23`). `start` keeps the ID required, since it creates the branch.
 - No guessing. On the default branch, on a detached HEAD (in the middle of a rebase) or on a branch that is not
   a ticket's, the command exits 2 and asks for the ID. A branch that only looks like one (`feature-12`) gets
   "no spec for FEATURE-12 on this branch; give the ID".
+- In a workspace (WF-45) the ID stays required, because it has no ticket branch.
 - An ID given explicitly works as in WF-23, from any checkout. When it differs from the branch's ticket, the
   command says in its first line which ticket's home it works in.
 - The skills drop the ID when their session runs in the ticket's home; `factory status` prints commands
@@ -411,7 +414,7 @@ branch out could run `factory build` with nothing else.
   always print it so that they can be pasted anywhere.
 - Whether `--` or another marker is needed to tell an omitted ID from a spec path in the future.
 
-**Depends on:** WF-23. Suggested tier: small to medium.
+**Depends on:** WF-23 (done), and WF-45, which changes the same commands. Suggested tier: small to medium.
 
 ## WF-26 The branch-name rule as a guardrail check
 
