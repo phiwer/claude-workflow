@@ -36,6 +36,14 @@ the later ones on your own default model. The `design` key of `.factory/config.j
 whole session, see [Workers](../factory/README.md#3-workers). How `/wf-design` and the `factory` commands
 work together is in [factory/README.md](../factory/README.md#from-spec-to-build).
 
+**A ticket in several repos.** When a ticket changes more than one repo, design it in a workspace: a git
+repo beside the code repos with `.factory/repos.json`, the list of repos, which `factory repo add` fills.
+`factory design <ID>` there starts one session with access to every repo of the list. `/wf-design` keeps the
+shared decisions, the contracts and the order of the work in `notes.md` of the ticket's folder in the
+workspace, writes a spec only in the repos that need one, each in a worktree of its own, and never writes in
+your own checkouts. `factory status <ID>` in the workspace shows each repo's home. See
+[A ticket in several repos](../factory/README.md#a-ticket-in-several-repos).
+
 The six agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
 `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
 specialists that `/wf-design` can use for research or as a lens critic.

@@ -44,6 +44,10 @@ one: an earlier session saved it there when it sent the user to `factory design`
 Find two folders first:
 - `ROOT`: the session's repo root, `git rev-parse --show-toplevel`. The spec, the ledger, the reports
   and the context file are read and written under `ROOT`.
+
+  **A workspace.** When `ROOT` has the file `.factory/repos.json`, `ROOT` is a workspace beside the code
+  repos, and the ticket may touch several of them. Read `references/several-repos.md` now and follow it:
+  from here on it leads, and it wins over this file where they differ.
 - `GIT_MAIN_ROOT`: the main checkout, the parent folder of
   `git rev-parse --path-format=absolute --git-common-dir`. It is used only to read the config below,
   which a worktree lacks, because `.claude/workflow/` is git-ignored. If reading it there is refused,
@@ -89,7 +93,7 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.11.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.12.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
