@@ -39,8 +39,8 @@ WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not d
 WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
 the design of WF-45. Both come after it; their places are not decided.
 
-WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15. It is next,
-before WF-32 (decided later the same day).
+WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15. It was put next,
+before WF-32 (decided later the same day), and is done.
 
 WF-52, where the roadmap of a ticket in several repos belongs, was added 2026-12-28, during the design of WF-51; its place is
 not decided.
@@ -1281,7 +1281,9 @@ systems, but does not say which repos they are in.
 
 ## WF-51 The developer never needs to know the ticket's folder
 
-**Status:** next (decided 2026-12-28), before WF-25 and WF-32.
+**Status:** done, built and closed 2026-12-28:
+[docs/specs/wf/wf-51-workspace-commands.v1.md](docs/specs/wf/wf-51-workspace-commands.v1.md), with its
+[close record](docs/specs/wf/wf-51-workspace-commands.v1.close.md).
 
 **Goal:** the developer gives a ticket ID, and every `factory` command finds the right repo and checkout, also from the
 workspace. Whether the ticket has a worktree is the factory's business. A path may be shown as information, for example
