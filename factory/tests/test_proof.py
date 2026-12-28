@@ -206,7 +206,7 @@ class RestoreTest(ProofCase):
         os.remove(os.path.join(self.root, "old/gone.py"))
         os.rmdir(os.path.join(self.root, "old"))
         self.write("new/deep/made.py", "y = 2\n")
-        seen = os.path.join(self.tmp, "seen")
+        seen = os.path.join(self.tmp, "seen").replace(os.sep, "/")     # for a shell
         command = (f"test -e old/gone.py && test ! -e new && test -x tool.sh && grep -q a tool.sh && "
                    f"test \"$(readlink link)\" = textkit.py && test ! -x CHANGELOG.md && touch {seen}; "
                    "echo x >> textkit.py; python3 -m unittest tests.test_shortened")
@@ -236,7 +236,7 @@ class RestoreTest(ProofCase):
                 self.work_1()
                 os.rename(os.path.join(self.root, "data"), os.path.join(self.root, new))
                 os.symlink(new, os.path.join(self.root, "data"))
-                seen = os.path.join(self.tmp, f"seen-{new}")
+                seen = os.path.join(self.tmp, f"seen-{new}").replace(os.sep, "/")     # for a shell
                 before = self.snapshot()
                 self.replaced(f"test -f data/old.py && test ! -L data && test ! -e {new} && touch {seen}; false")
                 self.assertTrue(os.path.exists(seen))
@@ -252,7 +252,7 @@ class RestoreTest(ProofCase):
         self.write("data/new.py", "x = 1\n")
         self.write("data/__pycache__/new.pyc", "compiled\n")
         before = self.snapshot()
-        seen = os.path.join(self.tmp, "seen")
+        seen = os.path.join(self.tmp, "seen").replace(os.sep, "/")     # for a shell
         self.replaced(f"test -f data && grep -q old data && touch {seen}; false")
         self.assertTrue(os.path.exists(seen))
         self.assertEqual(self.snapshot(), before)
@@ -267,7 +267,7 @@ class RestoreTest(ProofCase):
         os.rmdir(os.path.join(self.root, "data"))
         self.write("data", "new\n")
         before = self.snapshot()
-        seen = os.path.join(self.tmp, "seen")
+        seen = os.path.join(self.tmp, "seen").replace(os.sep, "/")     # for a shell
         self.replaced(f"test -f data/old.py && touch {seen} && mkdir data/__pycache__ && "
                       "touch data/__pycache__/old.pyc; false")
         self.assertTrue(os.path.exists(seen))
@@ -318,7 +318,8 @@ class RestoreTest(ProofCase):
         self.set_test_paths()
         self.work_1()
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
-        command = f"{sys.executable} -c 'import mod; assert mod.X == 2'"
+        python = sys.executable.replace(os.sep, "/")     # for a shell
+        command = f"'{python}' -c 'import mod; assert mod.X == 2'"
         run = self.run_object(**{"rename-tests": (command, 60)})
         with mock.patch.dict(os.environ, env, clear=True):
             while time.time() % 1 > 0.2:     # all of it within one second, as far as that goes

@@ -11,13 +11,14 @@ PASSES = "    def test_passes(self):\n        print('quiet')\n"
 
 
 class RunParallelTest(unittest.TestCase):
-    def run_tests(self, *args, **files):
+    def run_tests(self, *args, env=None, **files):
         with tempfile.TemporaryDirectory() as folder:
             for name, body in files.items():
                 with open(os.path.join(folder, name + ".py"), "w", encoding="utf-8") as handle:
                     handle.write("import os, subprocess, sys, unittest\n\n\nclass Small(unittest.TestCase):\n" + body)
             done = subprocess.run([sys.executable, RUNNER, "-j", "2", *args, folder], capture_output=True,
-                                  text=True, encoding="utf-8", timeout=120)
+                                  text=True, encoding="utf-8", timeout=120,
+                                  env={**os.environ, **(env or {})})
         self.output = done.stdout + done.stderr
         return done.returncode
 
@@ -37,6 +38,12 @@ class RunParallelTest(unittest.TestCase):
                      "Ran 3 of 3 tests in ", "FAILED: 1 tests\n  test_b.Small.test_fails\n"):
             self.assertIn(text, self.output)
         self.assertNotIn("quiet", self.output)
+
+    def test_output_that_the_encoding_does_not_have(self):
+        fails = "    def test_fails(self):\n        self.fail('before \\uf03a after')\n"
+        self.assertEqual(self.run_tests(test_a=fails, env={"PYTHONIOENCODING": "cp1252"}), 1, self.output)
+        self.assertIn("before \\uf03a after", self.output)
+        self.assertIn("FAILED: 1 tests\n  test_a.Small.test_fails\n", self.output)
 
     def test_a_process_that_dies(self):
         dies = "    def test_dies(self):\n        os._exit(0)\n"
