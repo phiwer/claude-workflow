@@ -193,13 +193,14 @@ class TestPathsTest(ProofCase):
 
 class RestoreTest(ProofCase):
     def test_the_tree_is_as_it_was(self):
-        self.write("tool.sh", "echo a\n")
+        # Git Bash on Windows takes a file for executable by its first line, not by its mode.
+        self.write("tool.sh", "#!/bin/sh\necho a\n")
         os.chmod(os.path.join(self.root, "tool.sh"), 0o755)
         os.symlink("textkit.py", os.path.join(self.root, "link"))
         self.write("old/gone.py", "x = 1\n")
         self.set_test_paths()
         self.work_1()
-        self.write("tool.sh", "echo b\n")
+        self.write("tool.sh", "#!/bin/sh\necho b\n")
         os.remove(os.path.join(self.root, "link"))
         os.symlink("report.py", os.path.join(self.root, "link"))
         os.chmod(os.path.join(self.root, "CHANGELOG.md"), 0o755)
