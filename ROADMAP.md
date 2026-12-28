@@ -31,6 +31,9 @@ WF-42, who writes the tests, was added 2026-12-26; it is decided after WF-32.
 
 WF-44, `factory init`, was added 2026-12-28; its place is not decided.
 
+WF-45, designing a ticket that touches several repos, was added 2026-12-28. The user wants it before the design of OPS-19 in
+`server-provisioning`; its place in the list above is not decided. WF-46 and WF-47 were split from it the same day, and come after it.
+
 WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -311,9 +314,7 @@ can become a repo of its own that holds the work of several repos and teams.
 - The interactive adapter's contract: how the prompt is passed, how a session is resumed, and what the
   agent is allowed to write, per vendor.
 - Whether `factory review` also runs during the session (the Elephant calls it) or only at its end.
-- Several repos: chunks that name their repo, paths qualified with it, an approval that pins the base
-  commit of each repo, a merge order section, and an optional check across repos at verify. A new spec
-  format. Each repo keeps its own `.factory/guardrails.json`.
+- Several repos, and the catalogue of services: moved to WF-45, WF-46 and WF-47 (2026-12-28).
 - Several teams in a workspace repo: whether approval stays a local commit when the workspace's main
   branch is protected.
 
@@ -329,7 +330,7 @@ There is no separate plugin left to depend on it.
    the prompts and the marketplace goes. Possibly two tickets: the reviews first, then the session.
 3. The ticket folder, with the workspace configurable inside a code repo. delta-report moves in.
 4. `gate` and `close` apart.
-5. Several repos, with the new spec format.
+5. Several repos, with the new spec format. This is WF-45, then WF-46.
 6. The workspace as a repo of its own, with several teams. delta-report moves out.
 
 **Depends on:** WF-18. Replaces the first `/wf-init` upgrade of delta-report, still open since WF-16.
@@ -1023,3 +1024,136 @@ asks about agents, a lens file, sharing and Jira. The user prefers deterministic
 - What is left for `/phiwer:wf-init`.
 
 **Depends on:** WF-38, whose README it shortens. Suggested tier: medium.
+
+## WF-45 Design a ticket that touches several repos
+
+**Goal:** a developer designs a change that touches more than one repo in one session, and the session finds what it
+needs in each repo quickly, without being told where to look. Each repo gets its own spec, build and close, as today.
+
+**Kept small on purpose (the user, 2026-12-28):** the map with its contracts, a ticket folder with one worktree per repo,
+and one spec per repo that names the others. One spec for all repos is WF-46, and the check for an existing service is
+WF-47.
+
+**Why:** the factory works in one repo. `server-provisioning` is the first case: it deploys what other repos build.
+OPS-15 there changes its own deploy script and a workflow in `five-forks`, and the planned observability work (OPS-20)
+reaches into `utopia-game` and this repo. The user wants this settled before OPS-19, which is to be designed together
+with OPS-15.
+
+**Two questions that can be decided apart:**
+1. *Where the session runs:* how the repos of a ticket are laid out on disk.
+2. *What it reads:* the information model, so that it does not search every repo for every question.
+
+**Where the session runs, ways to look at:**
+- *A workspace with soft links to the repos.* Little to set up, but tried 2026-12-28: `rg`, `grep -r` and `find`, started
+  in the folder above, skip what is behind a link and say nothing. A link also leads to the main checkout and not to the
+  ticket's branch, and making links needs extra rights on Windows.
+- *A root repo with links to the others inside it.* The same problems, an untracked link stops `factory start` in that
+  checkout, and one repo owns the knowledge about the others.
+- *A ticket folder with one worktree per repo*, such as `ops-19/server-provisioning` and `ops-19/five-forks`. Real
+  folders, on the ticket's branch in each. Tried 2026-12-28 with these two repos: `rg` and `find` from the folder above
+  reach both, but plain `rg` skips hidden folders such as `.github`, where the workflows are (`--hidden` finds them).
+  Proposed 2026-12-28, not decided.
+
+**The information model, proposed 2026-12-28, not decided.** Four layers, read in this order:
+
+| Layer | Holds | Read |
+|---|---|---|
+| Map | an entry per repo: purpose, path, other names, how it ships | always; under about 100 lines |
+| Contracts | what one repo relies on in another, with the file on each side | when a ticket crosses repos |
+| Repo rules | each repo's own `CLAUDE.md` | when working in that repo |
+| Code | found by searching | on demand |
+
+- The map and the contracts hold only what no single repo can tell: names, ownership, connections. The rest is a
+  pointer, because a copied fact goes stale.
+- A script checks that every path they name exists. It cannot see that a service behaves differently, so before a
+  spec relies on a contract, a researcher confirms it in the other repo's code, in a read-only copy, and the spec
+  records the commit it read.
+- The contracts layer holds the contracts that exist. A new or changed one is in the ticket's spec, and close updates
+  the layer.
+- Example of a contract: `five-forks/.github/workflows/recipes-deploy.yaml` publishes the image that
+  `server-provisioning/roles/recipes` deploys, and git can change before the image is there (OPS-15).
+
+**To settle:**
+- How the specs of one ticket name each other, and who keeps the order between them. Each spec has its own approval,
+  build and close; the order is kept by hand here.
+- Where the map lives: a small repo of its own, or a folder in one of the repos until WF-22's workspace exists.
+- How `factory start` and `factory design` learn which repos a ticket needs, and whether one can be added during the design.
+- Whether Claude Code loads the `CLAUDE.md`, skills and subagents of each repo when the session starts in the folder
+  above them. Its docs say that a `CLAUDE.md` and skills below the start folder load when Claude works with files there,
+  but not whether that holds for a repo of its own, and that settings and hooks load only from the start folder. Not
+  tried.
+- What a reviewer, a goldfish and a builder may read and write in the other repos. A builder has a shell and is not
+  sandboxed.
+- Repos without `.factory/guardrails.json`, such as `five-forks`, and repos owned by someone else, such as
+  `malinbjelle`.
+- The merge order, and what happens when one repo's build passes and the other's parks.
+- Whether this is enough for OPS-19 with OPS-15.
+- Who writes the entries of the map, and how they stay true when a service changes.
+
+**Depends on:** nothing that is open. The first part of "Several repos" from WF-22, step 5; must fit its ticket folder.
+Suggested tier: medium.
+
+## WF-46 One spec for all repos of a ticket
+
+**Goal:** a ticket that touches several repos has one spec, with chunks that each belong to one repo, and one pull
+request per repo. The developer runs the same commands as for one repo.
+
+**Why:** with WF-45 each repo has its own spec, and the order between them is kept by hand. Split from WF-45 on
+2026-12-28; the text comes from WF-22. Proposed, not decided:
+
+- The factory writes a `repos.md` in the ticket folder: the repos in scope and why, their local paths and base commits,
+  and the contracts between them. This folder with the worktrees is local and never committed; WF-22's ticket folder,
+  with the spec and the records, is another one, and is.
+- `factory design <ID> --repo <name>`, with `--repo` repeated, creates the worktrees and starts the session in the
+  ticket folder. Research runs with one researcher per repo. `factory repo add <ID> <name>` adds a repo during the
+  design.
+- The spec names the repo of each chunk, qualifies paths with it, and has two new parts: the contracts between the repos
+  (request, response, errors, an example), and the merge order. A new spec format.
+- `approve` pins the base commit of each repo.
+- `build` runs each chunk inside its own repo, with that repo's `CLAUDE.md` and `.factory/guardrails.json`. The worker
+  gets the contracts from the spec and must not edit another repo; nothing enforces that yet. A contract that turns out
+  wrong stops the build and needs a new version. Chunks run one at a time at first.
+- `gate` shows the diffs of all repos together. `close` opens one pull request per repo, linked, with the merge order in
+  each. `factory status` shows which of them are merged.
+- The merges are not atomic, so each pull request must be safe to deploy before the next one is merged: a
+  backward-compatible contract or a feature flag.
+
+Example, with a frontend, a monolith and a supporting service (customers download an invoice as a PDF):
+
+| Chunk | Repo | Needs |
+|---|---|---|
+| 1. Render the PDF | service | - |
+| 2. Endpoint and access check | monolith | the service's contract |
+| 3. Download button | frontend | the monolith's contract |
+
+**To settle:**
+- Whether one spec for all repos is worth a new spec format, from how WF-45 went on real tickets.
+- Whether the check across repos at verify is required. Proposed: optional per ticket, with a reason in the spec
+  when it is skipped.
+- Whether version 2 keeps the finished chunks of a repo whose chunks and contracts did not change. WF-18 builds
+  version 2 without version 1's chunks.
+
+**Depends on:** WF-45, used on at least one real ticket. Suggested tier: large.
+
+## WF-47 The catalogue: check a spec for a service that already does it
+
+**Goal:** before a spec is approved, it is known whether an existing service already does what it needs, or should be
+responsible for it.
+
+**Why:** split from WF-45 on 2026-12-28; the idea comes from WF-22. Not decided:
+
+The map is also an abstract catalogue of the
+services, by what they can do and not by their code. When a spec is written, it is checked against the map for a service
+that may already do what the spec needs, or that should be responsible for it. A match is only a suggestion, because an
+entry can be out of date; a researcher confirms it in the service's code, as in WF-45.
+
+For this, a map entry also needs the owning team, and what data and rules the service is responsible for.
+
+**To settle:**
+- When a service fits, whether its repo is then checked out so that the ticket can change it, if a change is
+  required. Open. One option: using the service as it is needs only its contract; a change adds the repo to the ticket,
+  after the developer agrees; and a service that another team owns gets a ticket of its own.
+- When the check runs: during the design session, as a step of `factory review`, or both.
+- Who writes these parts of an entry, and how they stay true when a service changes.
+
+**Depends on:** WF-45, for the map. Suggested tier: medium.
