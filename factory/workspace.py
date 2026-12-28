@@ -6,8 +6,13 @@ import sys
 import urllib.parse
 import urllib.request
 
-from . import ticket
-from .common import FactoryError, commit_paths, current_ref, git, one_line, read_json, validate, write_json
+from . import approval, contract, status, ticket, workflow
+from .common import (FactoryError, changed_files, commit_paths, current_ref, git, one_line, read_json, tree_state,
+                     validate, write_json)
+from .session import foreground
+
+# What reading a repo's files can raise.
+READ_ERRORS = (FactoryError, OSError, ValueError)
 
 LIST = ".factory/repos.json"
 EMPTY = '{"version": 1, "repos": {}}'
@@ -203,3 +208,197 @@ def _commit(root, name, folder, message):
         raise FactoryError(f"{name} is in {folder} and in {LIST}, but the commit failed: {exc}\nRun the same "
                            "factory repo add again to commit it")
     return git(root, "rev-parse", "--short", commit).stdout.strip()
+
+
+# --- the other commands --------------------------------------------------------------------
+
+def refuse(root, command, target):
+    """Raises in a workspace: the command works in one of its repos."""
+    if is_workspace(root):
+        spec_id = ticket.spec_id_of(target) or target
+        raise FactoryError(f"{root} is a workspace. Run factory {command} {spec_id} in one of its repos; "
+                           f"factory status {spec_id} shows where")
+
+
+def ticket_folder(spec_id):
+    """The ticket's folder in the workspace: <prefix>/<id>, in lower case."""
+    return f"{spec_id.split('-')[0].lower()}/{spec_id.lower()}"
+
+
+def _branch(path):
+    ref = current_ref(path)
+    return ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+
+
+def _main_and_parent(path):
+    """The main checkout of the repo at `path`, and its .worktrees folder."""
+    main = ticket.checkouts(path)[0]["path"]
+    return main, os.path.join(os.path.dirname(main), os.path.basename(main) + ".worktrees")
+
+
+def _inside(path, folder):
+    full, outer = (os.path.normcase(os.path.realpath(p)) for p in (path, folder))
+    try:
+        return os.path.commonpath([full, outer]) == outer
+    except ValueError:      # another drive
+        return False
+
+
+# --- factory status ------------------------------------------------------------------------
+
+def describe(root, target):
+    """`factory status <ID>` in a workspace: a block for each repo with a home for the ticket."""
+    spec_id = target.upper()
+    if target.endswith(".md") or not contract.SPEC_ID.fullmatch(spec_id):
+        raise FactoryError(f"{root} is a workspace, so factory status needs a ticket ID, like WF-14, "
+                           f"not {target}")
+    blocks = []
+    for name, repo in load(root).items():
+        if not os.path.isdir(repo["path"]):
+            continue
+        try:
+            home = ticket.find(repo["path"], spec_id)
+        except FactoryError as exc:
+            blocks.append(f"== {name}\n{exc}")
+            continue
+        if not home:
+            continue
+        try:
+            text = status.describe(home, workflow.load_config(home), spec_id, home)
+        except READ_ERRORS as exc:
+            text = f"{exc}\n{_where_it_stands(home)}"
+        blocks.append(f"== {name}: run its commands in {home}\n{text}")
+    if not blocks:
+        return f"No repo of this workspace has a home for {spec_id} yet"
+    return "\n\n".join(blocks)
+
+
+def _where_it_stands(home):
+    """The branch and the uncommitted files of a home without a spec to tell about."""
+    try:
+        files = sorted(changed_files(home))
+    except FactoryError as exc:
+        return f"Branch: {_branch(home) or 'none'}\nUncommitted files: {exc}"
+    listed = "".join(f"\n  {path}" for path in files) if files else " none"
+    return f"Branch: {_branch(home) or 'none'}\nUncommitted files:{listed}"
+
+
+# --- factory design ------------------------------------------------------------------------
+
+def _count(files):
+    return "no uncommitted files" if not files else f"{len(files)} uncommitted file{'s' if len(files) > 1 else ''}"
+
+
+def _usable(root, repos, log):
+    """The repos whose folders the session gets, after the question about missing ones."""
+    present, missing = {}, []
+    for name, repo in repos.items():
+        if not os.path.lexists(repo["path"]):
+            missing.append(name)
+            continue
+        reason = problem(repo["path"], repo["url"])
+        if reason:
+            log(f"warning: {repo['path']} {reason}, so {name} is left out; see {LIST} in {root}")
+            continue
+        present[name] = repo
+    if missing:
+        for name in missing:
+            log(f"{name} is not checked out: {repos[name]['path']}")
+        if approval._ask("Clone them now?") == "yes":
+            for name in missing:
+                _clone(repos[name]["path"], repos[name]["url"], log)
+                present[name] = repos[name]
+        else:
+            log(f"Without {', '.join(missing)}")
+    return {name: repo for name, repo in repos.items() if name in present}
+
+
+def _before(main):
+    """Branch, HEAD and the uncommitted files of a main checkout."""
+    return current_ref(main), tree_state(main)
+
+
+def design(root, spec_id, description, log, worktree=None):
+    """`factory design` in a workspace: the session runs here, with access to every repo of the list; the
+    ticket's folder is committed after it. Creates no branch or worktree. The session's exit code."""
+    from . import design as designing     # design.py hands over to this module
+    if worktree is not None:
+        raise FactoryError(f"{root} is a workspace, where factory design creates no worktree and switches no "
+                           f"checkout; the session runs factory start --worktree {spec_id} in a repo before it "
+                           "writes that repo's spec. Leave out --worktree and --no-worktree")
+    if not current_ref(root):
+        raise FactoryError(f"{root} has a detached HEAD, so the commit of the ticket's folder would be lost; "
+                           "switch it to a branch first")
+    repos = load(root)
+    if not repos:
+        raise FactoryError(f"{LIST} in {root} lists no repo; add them with factory repo add <git URL>")
+    config = workflow.load_config(root)
+    usable = _usable(root, repos, log)
+    for name, repo in usable.items():
+        files = changed_files(repo["path"])
+        log(f"{name}: {_branch(repo['path']) or 'no branch'}, {_count(files)}")
+    if not usable:
+        log("warning: the session has no repo to read")
+    folders, mains = [], {}
+    for name, repo in usable.items():
+        main, parent = _main_and_parent(repo["path"])
+        mains[name] = main
+        folders += [main, parent]
+        try:
+            home = ticket.find(repo["path"], spec_id)
+        except FactoryError as exc:
+            log(f"warning: {name}: {exc}")
+            continue
+        if home and not ticket.same_path(home, main) and not _inside(home, parent):
+            folders.append(home)
+    if folders and ("{folders}" not in config["design"]["command"] or not config["design"].get("folder")):
+        log("warning: design.command has no {folders}, or design.folder is missing, so the session gets no "
+            "access to the repos")
+    before = {name: _before(main) for name, main in mains.items()}
+    created = []
+    try:
+        for folder in folders:
+            if not os.path.lexists(folder):
+                os.makedirs(folder)
+                created.append(folder)
+        code = foreground(designing.command(config, spec_id, description, folders), root)
+    finally:
+        for folder in reversed(created):
+            try:
+                os.rmdir(folder)        # only when it is still empty
+            except OSError:
+                pass
+    for name, main in mains.items():
+        try:
+            if _before(main) != before[name]:
+                log(f"warning: the session changed the main checkout of {name}, {main}: its branch, HEAD or "
+                    "uncommitted files are not the same as before")
+        except READ_ERRORS as exc:
+            log(f"factory: {name}: {exc}")
+    _commit_folder(root, spec_id)
+    try:
+        print(describe(root, spec_id))
+    except READ_ERRORS as exc:
+        print(f"factory: {exc}", file=sys.stderr)
+    for name, repo in usable.items():
+        try:
+            home = ticket.find(repo["path"], spec_id)
+            if not home:
+                continue
+            home_config = workflow.load_config(home)
+            contract.find(home, home_config["specDir"], spec_id)
+        except READ_ERRORS:
+            continue        # no home or no spec, or the status has said what is wrong
+        print(f"== {name}")
+        designing.validate(home, home_config, spec_id)
+    return code
+
+
+def _commit_folder(root, spec_id):
+    """Commits the ticket's folder when it has uncommitted files; a failure is only told."""
+    folder = ticket_folder(spec_id)
+    try:
+        if git(root, "status", "--porcelain", "--untracked-files=all", "--", folder).stdout.strip():
+            commit_paths(root, [folder], f"{spec_id} Update the ticket's folder")
+    except FactoryError as exc:
+        print(f"factory: the commit of {folder} in {root} failed: {exc}", file=sys.stderr)

@@ -29,6 +29,15 @@ def _home(args):
     return ticket.home(repo_root(os.getcwd()), args.spec)
 
 
+def _refuse_in_workspace(command, target):
+    """Part of every command that works in one repo: a workspace sends the user to its repos."""
+    try:
+        root = repo_root(os.getcwd())
+    except FactoryError:
+        return      # the command itself says what is wrong
+    workspace.refuse(root, command, target)
+
+
 def _setup(args, root):
     config = workflow.load_config(root)
     flow = workflow.load(args.workflow or workflow.default_path(root))
@@ -59,6 +68,7 @@ def _plan(spec, flow, config, overrides, finished=()):
 
 
 def cmd_check(args):
+    _refuse_in_workspace("check", args.spec)
     root, config, flow, overrides = _setup(args, _home(args))
     spec = approval.load(root, contract.find(root, config["specDir"], ticket.target_in(root, args.spec)))
     finished = progress.read(root, spec, config)
@@ -103,6 +113,7 @@ def _run_checks(root, spec, out):
 
 
 def cmd_start(args):
+    _refuse_in_workspace("start", args.id)
     spec_id = args.id.upper()
     if not contract.SPEC_ID.fullmatch(spec_id):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
@@ -129,6 +140,7 @@ def cmd_repo(args):
 
 
 def cmd_approve(args):
+    _refuse_in_workspace("approve", args.spec)
     root = ticket.require_home(repo_root(os.getcwd()), args.spec)
     try:
         return approval.approve(root, workflow.load_config(root), ticket.target_in(root, args.spec), args.yes,
@@ -140,6 +152,7 @@ def cmd_approve(args):
 
 def cmd_close(args):
     """1 means that a person has something to do, so whatever else goes wrong is a FactoryError: 2."""
+    _refuse_in_workspace("close", args.spec)
     if args.record_only and args.force:
         raise FactoryError("use --record-only or --force, not both")
     try:
@@ -183,6 +196,7 @@ def _set_aside(root):
 
 
 def cmd_build(args):
+    _refuse_in_workspace("build", args.spec)
     here = repo_root(os.getcwd())
     root = ticket.require_home(here, args.spec)
     refuse_own_repo(root)
@@ -222,6 +236,9 @@ def cmd_build(args):
 
 def cmd_status(args):
     here = repo_root(os.getcwd())
+    if workspace.is_workspace(here):
+        print(workspace.describe(here, args.spec))
+        return 0
     root = ticket.home(here, args.spec)
     print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec), here))
     return 0
@@ -229,6 +246,7 @@ def cmd_status(args):
 
 def cmd_view(args):
     """The absolute path on standard output, before anything is opened; everything else on standard error."""
+    _refuse_in_workspace("view", args.spec)
     root = ticket.home(repo_root(os.getcwd()), args.spec)
     config = workflow.load_config(root)
     target = ticket.target_in(root, args.spec)
@@ -303,7 +321,9 @@ def main(argv=None):
     _worktree_option(begin)
     begin.set_defaults(run=cmd_start)
 
-    designing = commands.add_parser("design", help="start the design session in the ticket's home")
+    designing = commands.add_parser("design", help="start the design session in the ticket's home; in "
+                                    "a workspace, a git repo with .factory/repos.json, in the workspace, with "
+                                    "access to every repo of its list")
     designing.add_argument("id", help="ticket ID")
     designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
     _worktree_option(designing)
@@ -334,7 +354,8 @@ def main(argv=None):
                      "branch, and checks the open chunk's uncommitted work first")
     run.set_defaults(run=cmd_build)
 
-    state = commands.add_parser("status", help="show where a spec stands and how to go on; changes nothing")
+    state = commands.add_parser("status", help="show where a spec stands and how to go on; in a "
+                                "workspace, for each of its repos with a home for the ticket; changes nothing")
     state.add_argument("spec", help="ticket ID or path of the spec")
     state.set_defaults(run=cmd_status)
 

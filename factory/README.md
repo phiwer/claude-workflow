@@ -520,12 +520,16 @@ Built-in defaults, overlaid by `.factory/config.json`. `roles` maps a role to a 
 `design` is the interactive session that `factory design` starts in the ticket's home, sharing the
 terminal. Its `command` is an argv, not a shell string. `{ticket}` becomes the ID in upper case and
 `{description}` the description's words joined by single spaces; an argument with `{description}` is
-stripped of white space around it. A project's `design` replaces the default whole:
+stripped of white space around it. `{folders}`, as a whole argument, becomes one argument per folder that
+the session needs in a workspace, each made from `design.folder` with `{folder}` as the folder's absolute
+path; in a code repo it becomes nothing. A project's `design` replaces the default whole, so keep
+`folder` when you change `command`:
 
 ```json
 {
   "version": 1,
-  "design": {"command": ["claude", "--model", "opus", "/phiwer:wf-design {ticket} {description}"]}
+  "design": {"command": ["claude", "--model", "opus", "{folders}", "/phiwer:wf-design {ticket} {description}"],
+             "folder": "--add-dir={folder}"}
 }
 ```
 
@@ -567,7 +571,8 @@ files.
 | `maxCostUsdPerRun` | the cost limit of one build, in USD: once its LLM calls have cost this much, it stops before the next one | `25` |
 | `worktrees` | `true`: a new ticket gets a worktree of its own; `false`: `factory start` switches the checkout it runs in, see [Where a ticket is worked on](#where-a-ticket-is-worked-on) | `false` |
 | `design` | the design session of `factory design`; replaces the default whole | |
-| `design.command` | its argv, with `{ticket}` and `{description}` | `["claude", "/phiwer:wf-design {ticket} {description}"]` |
+| `design.command` | its argv, with `{ticket}`, `{description}` and `{folders}`, which as a whole argument becomes one argument per folder of the repos in a workspace, and nothing in a code repo | `["claude", "{folders}", "/phiwer:wf-design {ticket} {description}"]` |
+| `design.folder` | one argument of `{folders}`, with `{folder}`, the absolute path of a folder | `--add-dir={folder}` |
 | `close` | the close session of `factory close`; replaces the default whole | |
 | `close.command` | its argv, with `{ticket}` and `{prompt_file}` | `["claude", "--model", "sonnet", "Read {prompt_file} and follow it, to close {ticket}."]` |
 | `roles` | the worker of each role, `builder` and `reviewer`; `--worker <role>=<name>` overrides one for a run | `{"builder": "opus", "reviewer": "opus"}` |
