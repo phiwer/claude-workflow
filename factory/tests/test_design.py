@@ -67,7 +67,7 @@ class DesignCase(TicketCase):
         self.write_in(self.home, DOC, text)
 
     def described(self):
-        return status.describe(self.home, workflow.load_config(self.home), "DEMO-1", self.root)
+        return status.describe(self.home, workflow.load_config(self.home), "DEMO-1")
 
 
 class LaunchTest(DesignCase):

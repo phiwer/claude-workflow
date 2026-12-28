@@ -7,7 +7,7 @@ import shlex
 import shutil
 import sys
 
-from . import against_repo, close, progress, ticket, workflow
+from . import against_repo, close, commands, progress, ticket, workflow
 from .common import (HERE, REFERENCES, SCRIPTS, FactoryError, changed_files, commit_paths, current_ref,
                      default_branch, git, read_text, write_text)
 from .session import foreground, interactive
@@ -21,8 +21,9 @@ def run(here, target, force):
     spec_id = ticket.spec_id_of(target)
     if not interactive():
         name = spec_id or target
-        raise FactoryError(f"factory close needs a terminal for standard input and output; run factory close "
-                           f"{name} in a terminal, or in a script, use factory close --record-only {name}")
+        raise FactoryError(f"factory close needs a terminal for standard input and output; run "
+                           f"{commands.factory('close', name)} in a terminal, or in a script, use "
+                           f"{commands.factory('close', name, '--record-only')}")
     if not spec_id:
         raise FactoryError(f"{target} is not an ID like WF-14")
     home = ticket.require_home(here, spec_id)
@@ -43,7 +44,7 @@ def run(here, target, force):
         path, problems = _close(home, config, spec_id)
         if problems:
             close.print_problems(path, problems)
-            print(f"Go on with: factory close {spec_id}", file=sys.stderr)
+            print(f"Go on with: {commands.factory('close', spec_id)}", file=sys.stderr)
             return 1
     spec = close.passed_build(home, config, spec_id)[0]
     print(f"{path} is complete")
@@ -56,7 +57,7 @@ def _close(home, config, spec_id):
     try:
         return close.close(home, config, spec_id)
     except close.NoPassedBuild as exc:
-        raise FactoryError(f"{exc}\nRun: factory status {spec_id}")
+        raise FactoryError(f"{exc}\nRun: {commands.factory('status', spec_id)}")
 
 
 def _commit(home, config, spec, record):
@@ -111,30 +112,37 @@ def write_prompt(home, config, spec, report):
 
 
 def after_merge(home, spec):
-    """The clean-up after the merge, as commands for the main checkout. Runs none of them."""
+    """The clean-up after the merge, as commands for the main checkout, with -C when the command was
+    started elsewhere. Runs none of them."""
     spec_id, version = spec["id"], spec["version"]
     ref = current_ref(home)
     branch = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
     main = ticket.checkouts(home)[0]["path"]
+    away = commands.elsewhere(main)
+
+    def line(*argv):
+        return "  " + shlex.join(commands.git(main, ["git", *argv]))
+
     lines = [f"{spec_id} version {version} is closed on {branch}, ready to merge. A commit made after this "
-             f"needs another", f"factory close {spec_id} before the merge.", "",
-             f"After the merge, in {main}:"]
+             f"needs another", f"{commands.factory('close', spec_id)} before the merge.", "",
+             "After the merge:" if away else f"After the merge, in {main}:"]
     if not ticket.same_path(home, main):
-        lines.append(f"  git worktree remove {shlex.quote(home)}")
+        lines.append(line("worktree", "remove", home))
     else:
         name = default_branch(home)
-        lines.append(f"  git switch {shlex.quote(name)}" if name else
-                     "  (first switch this checkout to the branch that the ticket was merged into)")
-    lines.append(f"  git branch -d {shlex.quote(branch)}")
+        lines.append(line("switch", name) if name else
+                     f"  (first switch {main if away else 'this checkout'} to the branch that the ticket was "
+                     "merged into)")
+    lines.append(line("branch", "-d", branch))
     earlier = [name for number, (name, local) in sorted(ticket._branches(home, spec_id).items())
                if local and number < version and name != branch]
     if earlier:
         lines.append("Not merged, from earlier versions; -D also deletes the commits that stayed behind there:")
-        lines += [f"  git branch -D {shlex.quote(name)}" for name in earlier]
+        lines += [line("branch", "-D", name) for name in earlier]
     stashes = _stashes(home, spec_id)
     if stashes:
         lines.append("Left-over stashes, when nothing in them is needed any more:")
-        lines += [f"  git stash drop 'stash@{{{index}}}'" for index in reversed(stashes)]
+        lines += [line("stash", "drop", f"stash@{{{index}}}") for index in reversed(stashes)]
     return "\n".join(lines)
 
 

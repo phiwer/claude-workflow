@@ -264,7 +264,7 @@ def describe(root, target):
         if not home:
             continue
         try:
-            text = status.describe(home, workflow.load_config(home), spec_id, home)
+            text = status.describe(home, workflow.load_config(home), spec_id)
         except READ_ERRORS as exc:
             text = f"{exc}\n{_where_it_stands(home)}"
         blocks.append(f"== {name}: run its commands in {home}\n{text}")

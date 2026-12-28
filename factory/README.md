@@ -409,7 +409,7 @@ files and the stashes. If another branch has a newer version or a newer build, i
 |---|---|
 | Neither the code nor the plan, for example a cost limit or a crashed worker | Run it again. Or stash the chunk's uncommitted work and start the chunk over. |
 | The code | Fix it in the files that the chunk lists, then build again. When every chunk is committed, for example after a failed `verify`, commit the fix and build: that goes straight to `verify`. |
-| The plan | Run the printed git commands in the home, then write version 2. |
+| The plan | Run the printed git commands, then write version 2 in the home. |
 
 `/phiwer:wf-design DEMO-1` helps you choose: it runs `factory status`, reads the build report, says what failed
 and recommends a way on. For the first two it prints the command and ends. For the third it runs the printed git
@@ -423,7 +423,9 @@ and it goes to a worker only if it fails. The commit still lists the deviations 
 reported, as long as that run's folder exists. Any other uncommitted file is refused, with a pointer to
 `factory status DEMO-1`; so are the spec's own records, such as its token ledger, when they are uncommitted
 and the chunk does not list them: commit or restore them first. When `status` runs outside the home, its
-ways on start with `In <home>:`, because their git commands run there.
+ways on start with `The files are in <home>.`, and each git command has `-C <home>`, so that it works where you
+are. The same goes for the clean-up after a close, which has `git -C <main checkout>` when `close` runs in a
+worktree, and for the command that records a chunk.
 
 **Where version 2 starts:**
 
@@ -755,7 +757,8 @@ on, and `close.py` checks and completes the close record. `design.py` starts the
 session in the ticket's home, `close_session.py` runs the close around its session and commits the record,
 and `session.py` runs an interactive session there, sharing the terminal. `workspace.py` handles a
 workspace: the list of repos, `repo add`, and `design` and `status` for several repos. `viewer.py` opens a spec for
-`view` and `approve`, with `FACTORY_VIEWER` or the system's program.
+`view` and `approve`, with `FACTORY_VIEWER` or the system's program. `commands.py` prints the commands that
+messages name so that they work in the folder where the command was started.
 
 ```bash
 python3 factory/tests/run_parallel.py            # no LLM calls

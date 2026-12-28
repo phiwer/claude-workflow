@@ -3,8 +3,8 @@ command derives the home from git; no file records it."""
 import os
 import re
 
-from . import contract, workflow
-from .common import FactoryError, changed_files, current_ref, default_branch, git, lock_path
+from . import commands, contract, workflow
+from .common import FactoryError, changed_files, current_ref, default_branch, git, lock_path, same_path
 
 
 def version_of(branch, spec_id):
@@ -16,11 +16,6 @@ def version_of(branch, spec_id):
         return 1
     match = re.fullmatch(re.escape(key) + r"-v([1-9][0-9]*)", branch)
     return int(match.group(1)) if match and int(match.group(1)) >= 2 else None
-
-
-def same_path(a, b):
-    """Whether two paths name the same folder, after links and, on Windows, case."""
-    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
 def checkouts(root):
@@ -120,7 +115,7 @@ def require_home(root, target):
     found = find(root, spec_id)
     if not found:
         raise FactoryError(f"{spec_id} is not started: no checkout has its branch {spec_id.lower()}. "
-                           f"Run: factory start {spec_id}")
+                           f"Run: {commands.factory('start', spec_id)}")
     require_branch(found, spec_id)
     return found
 
@@ -186,7 +181,7 @@ def _in_checkout(root, spec_id, log):
     parent = os.path.join(os.path.dirname(main), os.path.basename(main) + ".worktrees")
     if same_path(os.path.dirname(os.path.realpath(root)), parent):
         raise FactoryError(f"{root} is the worktree of another ticket, and switching it would take that "
-                           f"ticket's home away. Run factory start {spec_id} in the main checkout {main}, "
+                           f"ticket's home away. Run {commands.factory('start', spec_id)} in the main checkout {main}, "
                            f"or use --worktree")
     lock = lock_path(root)
     if os.path.lexists(lock):

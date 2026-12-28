@@ -3,7 +3,7 @@ and tells where the ticket stands when the session has ended."""
 import os
 import sys
 
-from . import against_repo, approval, contract, progress, status, ticket, workflow, workspace
+from . import against_repo, approval, commands, contract, progress, status, ticket, workflow, workspace
 from .common import FactoryError
 from .session import foreground, interactive
 
@@ -30,7 +30,7 @@ def run(here, spec_id, description, log, worktree=None):
     """Starts the ticket, runs the session in its home, prints the status; the session's exit code. In a
     workspace, workspace.design does the work."""
     if not interactive():
-        advice = "" if workspace.is_workspace(here) else f"; in a script, use factory start {spec_id}"
+        advice = "" if workspace.is_workspace(here) else f"; in a script, use {commands.factory('start', spec_id)}"
         raise FactoryError(f"factory design needs a terminal for standard input and output{advice}")
     if workspace.is_workspace(here):
         return workspace.design(here, spec_id, description, log, worktree)
@@ -38,7 +38,7 @@ def run(here, spec_id, description, log, worktree=None):
     config = workflow.load_config(home)
     code = foreground(command(config, spec_id, description), home)
     try:
-        print(status.describe(home, config, spec_id, here))
+        print(status.describe(home, config, spec_id))
     except READ_ERRORS as exc:
         print(f"factory: {exc}", file=sys.stderr)
     validate(home, config, spec_id)

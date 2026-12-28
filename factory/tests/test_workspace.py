@@ -516,7 +516,7 @@ class StatusTest(TicketCase):
 
     def test_shows_each_home_as_its_own_status_does(self):
         home = self.home_in("alpha", SPEC)
-        text = status.describe(home, workflow.load_config(home), "DEMO-1", home)
+        text = status.describe(home, workflow.load_config(home), "DEMO-1")
         self.assertEqual(self.status(), 0, self.err)
         self.assertEqual(self.out, f"== alpha: run its commands in {home}\n{text}\n")
 

@@ -4,8 +4,8 @@ import json
 import os
 import sys
 
-from . import (against_repo, approval, close, close_session, contract, design, evals, progress, proof, status, ticket,
-               viewer, workflow, workspace)
+from . import (against_repo, approval, close, close_session, commands, contract, design, evals, progress, proof, status,
+               ticket, viewer, workflow, workspace)
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -197,8 +197,7 @@ def _set_aside(root):
 
 def cmd_build(args):
     _refuse_in_workspace("build", args.spec)
-    here = repo_root(os.getcwd())
-    root = ticket.require_home(here, args.spec)
+    root = ticket.require_home(repo_root(os.getcwd()), args.spec)
     refuse_own_repo(root)
     root, config, flow, overrides = _setup(args, root)
     spec = approval.load(root, approval.find(root, config, ticket.target_in(root, args.spec)))
@@ -221,13 +220,13 @@ def cmd_build(args):
         person = approval.manual(spec)
         if person:
             print("\nFor you to check:\n" + "\n".join(person))
-        print(f"\nNext: factory {'status' if run.warning else 'close'} {spec['id']}")
+        print(f"\nNext: {commands.factory('status' if run.warning else 'close', spec['id'])}")
     # The ways on are commands for the build's branch: not shown when the checkout is on another one, nor
     # while files are set aside, when the reason says what to do.
     if result != "passed" and run.results and run.results[0]["verdict"] == "pass" \
             and current_ref(root) == run.branch and not _set_aside(root):     # it got past preflight
         try:
-            text = status.ways_on(root, spec, config, progress.read(root, spec, config), here)
+            text = status.ways_on(root, spec, config, progress.read(root, spec, config))
         except FactoryError as exc:
             text = str(exc)     # the build's own result stays the exit code
         print(f"\n{text}")
@@ -240,7 +239,7 @@ def cmd_status(args):
         print(workspace.describe(here, args.spec))
         return 0
     root = ticket.home(here, args.spec)
-    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec), here))
+    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec)))
     return 0
 
 
@@ -301,12 +300,12 @@ def main(argv=None):
     parser.add_argument("--version", action="version",
                         version=f"factory {identity()}, spec format {contract.SPEC_FORMAT}, "
                                 f"close format {contract.CLOSE_FORMAT}")
-    commands = parser.add_subparsers(dest="command", required=True)
+    subcommands = parser.add_subparsers(dest="command", required=True)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--workflow", help="workflow file (default: .factory/build.json, else built in)")
     common.add_argument("--worker", action="append", metavar="ROLE=NAME", help="use this worker for a role")
 
-    check = commands.add_parser("check", parents=[common], help="validate a spec and show the plan")
+    check = subcommands.add_parser("check", parents=[common], help="validate a spec and show the plan")
     check.add_argument("spec", help="ticket ID or path of the spec")
     check.add_argument("--json", action="store_true", help="print the build input as JSON")
     check.add_argument("--run-checks", action="store_true", help="also run every check, without "
@@ -315,13 +314,13 @@ def main(argv=None):
                        "criterion, the names under Impact and the steps of the build")
     check.set_defaults(run=cmd_check)
 
-    begin = commands.add_parser("start", help="find the ticket's home, or switch this checkout to the "
+    begin = subcommands.add_parser("start", help="find the ticket's home, or switch this checkout to the "
                                 "ticket's branch (or create a worktree on it); prints the path")
     begin.add_argument("id", help="ticket ID")
     _worktree_option(begin)
     begin.set_defaults(run=cmd_start)
 
-    designing = commands.add_parser("design", help="start the design session in the ticket's home; in "
+    designing = subcommands.add_parser("design", help="start the design session in the ticket's home; in "
                                     "a workspace, a git repo with .factory/repos.json, in the workspace, with "
                                     "access to every repo of its list")
     designing.add_argument("id", help="ticket ID")
@@ -329,7 +328,7 @@ def main(argv=None):
     _worktree_option(designing)
     designing.set_defaults(run=cmd_design)
 
-    repos = commands.add_parser("repo", help="in a workspace, a git repo with .factory/repos.json: add a repo "
+    repos = subcommands.add_parser("repo", help="in a workspace, a git repo with .factory/repos.json: add a repo "
                                 "to that list, clone it beside the workspace when its folder is missing, and "
                                 "commit the list; never pushes")
     repos.add_argument("action", choices=["add"], help="add: put the repo into the list")
@@ -341,7 +340,7 @@ def main(argv=None):
                        "repo is known by; can be repeated")
     repos.set_defaults(run=cmd_repo)
 
-    approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
+    approve = subcommands.add_parser("approve", help="check a spec against the repo and approve its text")
     approve.add_argument("spec", help="ticket ID or path of the spec")
     approve.add_argument("--yes", action="store_true", help="run the spec's commands and approve "
                          "without asking")
@@ -349,22 +348,22 @@ def main(argv=None):
                          "criterion and the names under Impact right after the summary")
     approve.set_defaults(run=cmd_approve)
 
-    run = commands.add_parser("build", parents=[common], help="build an approved spec")
+    run = subcommands.add_parser("build", parents=[common], help="build an approved spec")
     run.add_argument("spec", help="ticket ID or path of the spec; builds in the ticket's home, on its "
                      "branch, and checks the open chunk's uncommitted work first")
     run.set_defaults(run=cmd_build)
 
-    state = commands.add_parser("status", help="show where a spec stands and how to go on; in a "
+    state = subcommands.add_parser("status", help="show where a spec stands and how to go on; in a "
                                 "workspace, for each of its repos with a home for the ticket; changes nothing")
     state.add_argument("spec", help="ticket ID or path of the spec")
     state.set_defaults(run=cmd_status)
 
-    view = commands.add_parser("view", help="open the spec in your viewer: FACTORY_VIEWER, else the system's "
+    view = subcommands.add_parser("view", help="open the spec in your viewer: FACTORY_VIEWER, else the system's "
                                "program for .md files; prints the path and changes nothing")
     view.add_argument("spec", help="ticket ID, which opens its highest version, or path of the spec")
     view.set_defaults(run=cmd_view)
 
-    closing = commands.add_parser("close", help="close a built spec: the close session in the ticket's home, "
+    closing = subcommands.add_parser("close", help="close a built spec: the close session in the ticket's home, "
                                   "then the close record is checked, completed and committed")
     closing.add_argument("spec", help="ticket ID or path of the spec; a path counts only for its ID, "
                          "except with --record-only")
@@ -374,10 +373,10 @@ def main(argv=None):
                          "close record is complete")
     closing.set_defaults(run=cmd_close)
 
-    template = commands.add_parser("template", help="print the spec template")
+    template = subcommands.add_parser("template", help="print the spec template")
     template.set_defaults(run=cmd_template)
 
-    ev = commands.add_parser("eval", parents=[common], help="test single steps on fixture repos")
+    ev = subcommands.add_parser("eval", parents=[common], help="test single steps on fixture repos")
     ev.add_argument("case", help="all, a step id, or <step>/<case>")
     ev.add_argument("--trials", type=int, default=1, help="runs per LLM case (default 1)")
     ev.add_argument("--baseline", help="an earlier results.json to compare with")
@@ -388,7 +387,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     try:
-        return args.run(args)
+        here = repo_root(os.getcwd())
+    except FactoryError:
+        here = None     # the command itself says what is wrong, if it needs a repo
+    try:
+        with commands.started_in(here):
+            return args.run(args)
     except FactoryError as exc:
         print(f"factory: {exc}", file=sys.stderr)
         return 2
