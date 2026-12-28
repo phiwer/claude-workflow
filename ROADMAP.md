@@ -39,10 +39,11 @@ WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not d
 WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
 the design of WF-45. Both come after it; their places are not decided.
 
-WF-25, commands without the ID, comes right after WF-45 (decided 2026-12-28; it was paused until WF-32 was done).
+WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15. It is next,
+before WF-32 (decided later the same day).
 
-WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15; its place is
-not decided.
+WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
+to do it right after WF-45).
 
 WF-22 stays active beside this list. WF-24 is paused until WF-32 is done.
 
@@ -390,7 +391,8 @@ chunk by hand, should not take more than one command.
 
 ## WF-25 The ticket from the branch you are on
 
-**Status:** next after WF-45 (decided 2026-12-28). It was paused on 2026-12-25 until WF-32 was done.
+**Status:** paused until WF-51 is done (decided 2026-12-28); then decide whether it is still worth doing. WF-51 makes the ID
+work from anywhere, so leaving it out helps only on a ticket's own branch, and not in a workspace.
 
 **Goal:** in the ticket's own checkout the ID is never typed: `factory build`, `factory status` and the rest
 take it from the branch that is checked out. The ID is needed only where no ticket's branch is.
@@ -417,7 +419,7 @@ branch out could run `factory build` with nothing else.
   always print it so that they can be pasted anywhere.
 - Whether `--` or another marker is needed to tell an omitted ID from a spec path in the future.
 
-**Depends on:** WF-23 (done), and WF-45, which changes the same commands. Suggested tier: small to medium.
+**Depends on:** WF-23 and WF-45 (both done), and WF-51, which changes the same commands. Suggested tier: small to medium.
 
 ## WF-26 The branch-name rule as a guardrail check
 
@@ -1275,6 +1277,8 @@ systems, but does not say which repos they are in.
 **Depends on:** WF-45, for `repos.json` and `factory repo add`. Suggested tier: small.
 
 ## WF-51 The developer never needs to know the ticket's folder
+
+**Status:** next (decided 2026-12-28), before WF-25 and WF-32.
 
 **Goal:** the developer gives a ticket ID, and every `factory` command finds the right repo and checkout, also from the
 workspace. Whether the ticket has a worktree is the factory's business. A path may be shown as information, for example
