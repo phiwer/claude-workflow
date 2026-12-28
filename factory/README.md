@@ -195,14 +195,16 @@ that records a chunk as done. After a reverted chunk, it asks for a new version.
 ### The viewer
 
 `factory view DEMO-1` opens the highest version of the spec in the ticket's home, and `factory view <path>`
-that file; a draft that is not valid yet opens too. It never switches a branch. When only another branch has
-the spec, or a higher version of it, it opens nothing and names the branch, as `status` does:
+that file; a draft that is not valid yet opens too. It never switches a branch.
 
 ```
 $ factory view WF-41
 /repo/docs/specs/wf/wf-41-factory-view.v1.md
 Opened with the system's program for .md files
 ```
+
+When only another branch has the spec, or a higher version of it, it opens nothing and names the branch, as
+`status` does.
 
 Without a setting it opens the file with the program that the system opens `.md` files with: `xdg-open` on
 Linux, `open` on macOS, `os.startfile` on Windows. If that is Obsidian, it needs no setting: Obsidian
