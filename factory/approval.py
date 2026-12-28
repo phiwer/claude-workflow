@@ -3,7 +3,7 @@
 import os
 import sys
 
-from . import against_repo, contract, progress, proof
+from . import against_repo, contract, progress, proof, viewer
 from .common import (FactoryError, changed_files, commit_paths, git, head, read_json, utc_now, validate,
                      write_json)
 
@@ -207,11 +207,28 @@ def details(root, spec, config, results):
     return "\n\n".join("\n".join(part) for part in parts if part)
 
 
-def _ask(question, more=False):
-    """`yes`, `no`, or with `more` also `details`, when the answer is d."""
-    print(f"{question} [y/N{', d for details' if more else ''}] ", end="", flush=True)
+def _ask(question, more=False, offer_open=False):
+    """`yes`, `no`, with `more` also `details` when the answer is d, and with `offer_open` also `open`
+    when it is o."""
+    print(f"{question} [y/N{', d for details' if more else ''}{', o to open it' if offer_open else ''}] ",
+          end="", flush=True)
     answer = sys.stdin.readline().strip().lower()
-    return "yes" if answer in ("y", "yes") else "details" if more and answer == "d" else "no"
+    if answer in ("y", "yes"):
+        return "yes"
+    if more and answer == "d":
+        return "details"
+    return "open" if offer_open and answer == "o" else "no"
+
+
+def _open(root, doc):
+    """Prints the spec's absolute path, opens it, and prints how; or why it could not be opened."""
+    path = os.path.normpath(os.path.join(root, doc))
+    print(path, flush=True)
+    try:
+        text = viewer.show(path, root)
+    except FactoryError as exc:
+        text = f"Could not open it: {exc}"
+    print(text + "\n", flush=True)
 
 
 def _commit(root, config, spec):
@@ -260,12 +277,15 @@ def approve(root, config, target, yes=False, more=False):
     if more:
         print(details(root, spec, config, results) + "\n")
     while not yes:
-        answer = _ask("Approve this spec? Nothing can change it afterwards.", more=not more)
+        answer = _ask("Approve this spec? Nothing can change it afterwards.", more=not more, offer_open=True)
         if answer == "yes":
             break
         if answer == "no":
             print("The spec is not approved.")
             return 1
+        if answer == "open":
+            _open(root, doc)
+            continue
         more = True     # the checks have run already: d shows what they found, and asks again
         print("\n" + details(root, spec, config, results) + "\n")
 

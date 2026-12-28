@@ -19,14 +19,16 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
-from factory import cli, viewer  # noqa: E402
+from factory import against_repo, cli, viewer  # noqa: E402
 from factory.common import FactoryError, git, read_json  # noqa: E402
+from test_approval import APPROVAL, DOC as FIXTURE_DOC, FixtureCase, Terminal  # noqa: E402
 from test_factory import DOC, SPEC  # noqa: E402
 from test_ticket import TicketCase, norm  # noqa: E402
 
 FAKE = os.path.join(HERE, "fake_session.py")
 DOC_2 = "docs/specs/demo/demo-1-thing.v2.md"
 DESKTOP = ("DISPLAY", "WAYLAND_DISPLAY", "SSH_CONNECTION")
+QUESTION = "Approve this spec? Nothing can change it afterwards."
 
 
 def quoted(*argv):
@@ -363,6 +365,84 @@ class ViewTest(EnvCase, TicketCase):
         self.assertEqual(self.out, os.path.join(self.root, os.path.normpath(DOC)) + "\n")
         self.assertEqual(self.err, viewer.NO_DESKTOP + "\n")
         self.assertIsNone(self.opened())
+
+
+class ApproveTest(EnvCase, FixtureCase):
+    """`o` at the last question of `factory approve`. The viewer is fake_session.py, in a terminal."""
+    def setUp(self):
+        super().setUp()
+        self.log = os.path.join(self.tmp, "viewer.json")
+        os.environ["FAKE_SESSION_LOG"] = self.log
+        os.environ[viewer.SETTING] = quoted(sys.executable, FAKE)
+        self.terminal(True)
+        self.path = os.path.join(self.root, os.path.normpath(FIXTURE_DOC))
+        patch = mock.patch("factory.approval.against_repo.baseline", side_effect=against_repo.baseline)
+        self.baseline = patch.start()
+        self.addCleanup(patch.stop)
+
+    def opened(self):
+        """How often the viewer was started with the spec."""
+        if not os.path.exists(self.log):
+            return 0
+        found = read_json(self.log)
+        os.remove(self.log)
+        self.assertEqual(found["argv"], [self.path])
+        return 1
+
+    def test_o_opens_the_spec_and_asks_again(self):
+        terminal = Terminal("y", "o", "y", before={3: lambda: self.assertEqual(self.opened(), 1)})
+        self.assertEqual(self.approve(stdin=terminal), 0, self.err)
+        self.assertEqual(terminal.asked, 3)
+        self.assertEqual(self.baseline.call_count, 1)
+        offer = f"{QUESTION} [y/N, d for details, o to open it] "
+        self.assertIn(f"{offer}{self.path}\n{viewer.OPENED}\n\n{offer}Approved: {APPROVAL}\n", self.out)
+        self.assertTrue(self.exists(APPROVAL))
+
+    def test_o_after_the_details_and_capital_o(self):
+        terminal = Terminal("y", "d", "O", "y")
+        self.assertEqual(self.approve(stdin=terminal), 0, self.err)
+        self.assertEqual(terminal.asked, 4)
+        self.assertEqual(self.opened(), 1)
+        self.assertEqual(self.baseline.call_count, 1)
+        offer = f"{QUESTION} [y/N, o to open it] "
+        self.assertIn(f"{offer}{self.path}\n{viewer.OPENED}\n\n{offer}Approved: ", self.out)
+        self.assertEqual(self.out.count("d for details"), 1)
+        self.assertEqual(self.out.count("Files:"), 1)
+
+    def test_a_viewer_that_fails_each_time(self):
+        os.environ["FAKE_SESSION_EXIT"] = "3"
+        terminal = Terminal("y", "o", "o", "n")
+        self.assertEqual(self.approve(stdin=terminal), 1)
+        self.assertEqual(terminal.asked, 4)
+        failed = f"{self.path}\nCould not open it: {program(sys.executable)} ended with exit code 3\n\n{QUESTION}"
+        self.assertEqual(self.out.count(failed), 2, self.out)
+        self.assertIn("The spec is not approved.", self.out)
+        self.assertFalse(self.exists(APPROVAL))
+
+    def test_no_desktop(self):
+        del os.environ[viewer.SETTING]
+        self.platform("linux")
+        terminal = Terminal("y", "o", "y")
+        self.assertEqual(self.approve(stdin=terminal), 0, self.err)
+        self.assertIn(f"{self.path}\n{viewer.NO_DESKTOP}\n\n{QUESTION}", self.out)
+        self.assertEqual(self.opened(), 0)
+
+    def test_a_spec_changed_in_the_viewer_is_not_approved(self):
+        os.environ[viewer.SETTING] = quoted(sys.executable, "-c",
+                                            "import sys; open(sys.argv[1], 'a').write('An edit.\\n')")
+        terminal = Terminal("y", "o", "y")
+        self.assertEqual(self.approve(stdin=terminal), 2)
+        self.assertTrue(self.read(FIXTURE_DOC).endswith("An edit.\n"))
+        self.assertIn(f"{FIXTURE_DOC} changed meanwhile; nothing is approved. Run approve again", self.err)
+        self.assertFalse(self.exists(APPROVAL))
+
+    def test_run_them_now_does_not_offer_o(self):
+        terminal = Terminal("o")
+        self.assertEqual(self.approve(stdin=terminal), 1)
+        self.assertIn("Run them now? [y/N] Nothing was run", self.out)
+        self.assertNotIn("o to open it", self.out)
+        self.assertEqual(self.opened(), 0)
+        self.assertEqual(self.baseline.call_count, 0)
 
 
 if __name__ == "__main__":
