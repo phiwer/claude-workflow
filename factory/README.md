@@ -82,6 +82,9 @@ later version n. `factory start DEMO-1` gives it one when it has none, in one of
   `.factory/config.json` or `.factory/guardrails.json` has uncommitted changes, because the worktree
   would not have them.
 
+Your own checkout is the simplest: your IDE, its run configurations and your ignored files such as `.env` stay
+where they are. Choose a worktree to work on two tickets side by side.
+
 `--no-worktree` chooses the first mode when the config says `true`. `factory design` takes the same
 options; write them before the ID (`factory design --worktree DEMO-1 fix it`). The option and the key are
 read only when the ticket has no home: a ticket that has one stays there, and `start` prints it and
