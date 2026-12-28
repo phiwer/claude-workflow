@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-51",
+    "version": 1,
+    "file": "wf-51-workspace-commands.v1.md",
+    "sha256": "fe546dcc65a61ed935b879ffbd8b677a687efe0c5af568fec865648973245662"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-28T20:34:52+00:00",
+  "confirmedBy": "prompt",
+  "commit": "aa21ac126568a315ebb7bf1fd108f2275be60aab",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "printed": "fail",
+    "one-repo": "fail",
+    "start-repo": "fail",
+    "versions": "fail"
+  }
+}
