@@ -36,7 +36,12 @@ WF-45, designing a ticket that touches several repos, was added 2026-12-28. The 
 
 WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not decided.
 
-WF-22 stays active beside this list. WF-24 and WF-25 are paused until WF-32 is done.
+WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
+the design of WF-45. Both come after it; their places are not decided.
+
+WF-25, commands without the ID, comes right after WF-45 (decided 2026-12-28; it was paused until WF-32 was done).
+
+WF-22 stays active beside this list. WF-24 is paused until WF-32 is done.
 
 ## WF-7 The structural contract
 
@@ -382,7 +387,7 @@ chunk by hand, should not take more than one command.
 
 ## WF-25 The ticket from the branch you are on
 
-**Status:** paused 2026-12-25, until WF-32 is done.
+**Status:** next after WF-45 (decided 2026-12-28). It was paused on 2026-12-25 until WF-32 was done.
 
 **Goal:** in the ticket's own checkout the ID is never typed: `factory build`, `factory status` and the rest
 take it from the branch that is checked out. The ID is needed only where no ticket's branch is.
@@ -392,12 +397,13 @@ branch checked out. Typing the ID there repeats what the folder already says. In
 branch out could run `factory build` with nothing else.
 
 **Proposed:**
-- `check`, `approve`, `build`, `status` and `close` take the ID as optional. Without it, the ticket comes from
+- `check`, `approve`, `build`, `status`, `view` and `close` take the ID as optional. Without it, the ticket comes from
   the branch checked out where the command runs: the reverse of WF-23's `ticket.version_of` (`wf-23` and
   `wf-23-v2` give `WF-23`). `start` keeps the ID required, since it creates the branch.
 - No guessing. On the default branch, on a detached HEAD (in the middle of a rebase) or on a branch that is not
   a ticket's, the command exits 2 and asks for the ID. A branch that only looks like one (`feature-12`) gets
   "no spec for FEATURE-12 on this branch; give the ID".
+- In a workspace (WF-45) the ID stays required, because it has no ticket branch.
 - An ID given explicitly works as in WF-23, from any checkout. When it differs from the branch's ticket, the
   command says in its first line which ticket's home it works in.
 - The skills drop the ID when their session runs in the ticket's home; `factory status` prints commands
@@ -408,7 +414,7 @@ branch out could run `factory build` with nothing else.
   always print it so that they can be pasted anywhere.
 - Whether `--` or another marker is needed to tell an omitted ID from a spec path in the future.
 
-**Depends on:** WF-23. Suggested tier: small to medium.
+**Depends on:** WF-23 (done), and WF-45, which changes the same commands. Suggested tier: small to medium.
 
 ## WF-26 The branch-name rule as a guardrail check
 
@@ -1033,6 +1039,10 @@ asks about agents, a lens file, sharing and Jira. The user prefers deterministic
 
 ## WF-45 Design a ticket that touches several repos
 
+**Status:** done, built and closed 2026-12-28:
+[docs/specs/wf/wf-45-several-repos.v1.md](docs/specs/wf/wf-45-several-repos.v1.md), with its
+[close record](docs/specs/wf/wf-45-several-repos.v1.close.md).
+
 **Goal:** a developer designs a change that touches more than one repo in one session, and the session finds what it
 needs in each repo quickly, without being told where to look. Each repo gets its own spec, build and close, as today.
 
@@ -1041,7 +1051,7 @@ and one spec per repo that names the others. One spec for all repos is WF-46, an
 WF-47.
 
 **Why:** the factory works in one repo. `server-provisioning` is the first case: it deploys what other repos build.
-OPS-15 there changes its own deploy script and a workflow in `five-forks`, and the planned observability work (OPS-20)
+OPS-15 there changes the deploy scripts in `five-forks` and `fishing` and a workflow in `five-forks`, and the planned observability work (OPS-20)
 reaches into `utopia-game` and this repo. The user wants this settled before OPS-19, which is to be designed together
 with OPS-15.
 
@@ -1206,3 +1216,57 @@ that line, one stray `CLAUDE.md` or `CLAUDE.local.md` higher up turns the projec
 
 **Depends on:** nothing that is open. Best before the map of WF-45 is written, so that the map has the right name from
 the start. Suggested tier: medium.
+
+## WF-49 Routing files and contracts: how an agent finds its way
+
+**Goal:** an agent that starts on a ticket finds the right repo, the right place in it and the contracts between repos with
+little context, and what it reads there is true.
+
+**Why:** split from WF-45 on 2026-12-28. WF-45 answers "which repo?" with `repos.json` in the workspace. This ticket is
+about the levels below it. The user wants a routing file in the repos too, maintained by their teams, and vendor-neutral
+markdown with as little that is specific to Claude as possible.
+
+**Proposed 2026-12-28, not decided:**
+- Each repo's `AGENTS.md` is a short index, "for X, read Y", with ordinary paths. The details are in docs that are read on
+  demand. No `@path` imports: Claude Code loads those files whole at the start.
+- A contract is described in the repo that provides it, such as an OpenAPI file or a workflow, and changes in the same pull
+  request as the code. The workspace has only an index: the provider, who uses it, and where it is described.
+- The index changes only when a dependency appears, moves or goes away. The ticket's spec says so, and `factory close`
+  proposes the line.
+- A script checks that the paths in the index and the routing files exist. It cannot see that a service behaves
+  differently, so a researcher checks the provider's code before a spec relies on a contract.
+
+**Known:**
+- `server-provisioning/CLAUDE.md` has 386 lines and would be a good first case. It says that the deploy timers run every
+  minute, but those of recipes and fishing run every 5: a copied fact that went stale.
+- Compared 2026-12-28, with two questions and two runs of each: sessions with a hand-written map of the repos and their
+  contracts gave the same main answers as sessions without, with fewer tool calls (12 against 19) at about the same cost.
+  They started in `server-provisioning`, which already names the other repos, so the gain elsewhere is not known.
+
+**To settle:**
+- Whether the index of contracts is worth its upkeep, from how the first tickets with WF-45 went.
+- What a routing file must have, and whether an isolated LLM test can judge it (WF-36).
+- How users of a contract that are not in the index are found.
+
+**Depends on:** WF-45 for the workspace, and WF-48 for the name `AGENTS.md`. Suggested tier: medium.
+
+## WF-50 A discovery names the repos of its tasks
+
+**Goal:** the repos that a ticket touches are known, and in the workspace's `repos.json`, before its design starts.
+
+**Why:** the user asked for it 2026-12-28, during the design of WF-45. A repo that is found during the design needs a restart
+of `factory design`, because a running session does not get access to it. `/wf-discover` already draws a map of the
+systems, but does not say which repos they are in.
+
+**Proposed 2026-12-28, not decided:**
+- The discovery reads `repos.json` and names the repos behind each proposed task.
+- It lists the repos that are not in the file apart, with their git URL when it is known. The developer adds them with
+  `factory repo add`; the skill does not start that.
+
+**To settle:**
+- How the discovery session starts in the workspace: `factory discover` is part of WF-22, step 2.
+- Whether `factory design` reads the named repos from the discovery, or the ticket's text is enough.
+- Tickets without a discovery, such as OPS-15: whether the ticket's text and the purposes in `repos.json` are enough. The
+  trial of WF-45 on OPS-15 tests that.
+
+**Depends on:** WF-45, for `repos.json` and `factory repo add`. Suggested tier: small.

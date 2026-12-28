@@ -31,7 +31,8 @@ factory close DEMO-1                    # the close session in the ticket's home
 factory close --record-only DEMO-1      # only check and complete the close record: no session, no commit
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.11.0 (a1b2c3d4e5), spec format 1, close format 1
+factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
+factory --version                       # e.g. factory 0.12.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -112,6 +113,94 @@ switches the checkout to the second one, and `factory start DEMO-1` switches it 
 
 The skills' context file lives in the home too, under `.claude/workflow/`; only `project-config.json` is
 read from the main checkout, which a worktree lacks.
+
+## A ticket in several repos
+
+Some tickets change more than one repo: a deploy that touches the server's setup and two sites, say. Their
+shared decisions, and the order of the work between the repos, belong to none of them. They live in a
+**workspace**: a git repo of its own, beside the code repos, with the file `.factory/repos.json`.
+
+```
+~/sources/
+  workspace/                       a git repo; the design session starts here
+    AGENTS.md                      written by people; points to .factory/repos.json
+    .factory/repos.json            the repos, and what each is for
+    ops/ops-15/notes.md            decisions, contracts, the repos and the order of OPS-15
+  server-provisioning/             your own checkout: read, never written to
+  server-provisioning.worktrees/
+    ops-15/                        the ticket's home in that repo, with its spec
+  five-forks/
+  fishing/
+```
+
+Where a command runs decides what it does. In a code repo everything works as described in the rest of
+this file. In a workspace, `design` and `status` work for several repos, `repo add` fills the list, and
+`start`, `check`, `approve`, `build`, `view` and `close` refuse: they name the folder as a workspace and say
+to run the command in one of its repos, where `factory status <ID>` shows the home.
+
+**The list.** `.factory/repos.json` is committed, and validated against
+[`repos.schema.json`](schemas/repos.schema.json). Each name is also the repo's folder beside the workspace:
+`five-forks` is `<parent of the workspace>/five-forks`. A name has only letters, digits, `.`, `_` and `-`.
+`for` says in one line what the repo is for, so the design session can find the repos a ticket touches;
+`alsoCalled` is optional, other names that people use for it. An empty workspace has
+`{"version": 1, "repos": {}}`, which you write once and commit.
+
+```json
+{
+  "version": 1,
+  "repos": {
+    "five-forks": {
+      "url": "git@github.com:phiwer/five-forks.git",
+      "for": "the recipe site and its image",
+      "alsoCalled": ["recipes", "recept.phiwer.com"]
+    }
+  }
+}
+```
+
+**`factory repo add <git URL> [--for <text>] [--also <name>]...`**, in the workspace, adds a repo. Its
+name is the last part of the URL, without `.git`. Without `--for` it asks what the repo is for. When the
+folder beside the workspace does not exist, it clones the URL there; when it does, it has to be a git repo
+whose `origin` is the same repo, and it is used as it is. It commits only `.factory/repos.json`, prints
+`Added <name>: <folder>, committed as <commit>`, and never pushes. Run again for a repo of the list, it
+asks nothing, clones a missing folder, commits the list when it differs from `HEAD`, and prints
+`<name> is in the list: <folder>`. It refuses a URL with a user or password in it, a relative path, a name
+of the list with another URL, and a folder that is another repo.
+
+**`factory design OPS-15 [description]`**, in the workspace, starts one design session for all the repos:
+1. It refuses `--worktree` and `--no-worktree`, a workspace with a detached `HEAD`, and an empty list.
+2. It checks each repo's folder as `repo add` does, and leaves out one that is no git repo or has another
+   `origin`, with a warning. It names the missing ones and asks once whether to clone them. For each repo it
+   prints the branch and the number of uncommitted files, such as `five-forks: master, 1 uncommitted file`.
+3. It runs `design.command` in the workspace, with `{folders}` as one argument per folder that the session
+   needs: each repo's main checkout, its `<main checkout>.worktrees` folder, and the ticket's home when that
+   is somewhere else. Each argument is made from `design.folder`, by default `--add-dir={folder}`. A missing
+   `.worktrees` folder is created for the session and removed afterwards if it is still empty.
+4. Afterwards it warns about each main checkout whose branch, `HEAD` or uncommitted files changed, commits
+   the ticket's folder (`ops/ops-15`) in the workspace when it has uncommitted files, as
+   `OPS-15 Update the ticket's folder`, prints `factory status OPS-15`, and validates the spec in each home
+   that has one, under a line `== <name>`. Nothing else of the workspace is committed. The exit code is the
+   session's.
+
+`design` creates no branch or worktree itself. The session keeps the shared decisions, the contracts between
+the repos and the order of the work in `notes.md` of the ticket's folder. A repo that needs a spec gets a
+home: the session runs `factory start --worktree OPS-15` in its main checkout, and writes the spec there.
+A small change gets no spec; it is a line in the order, to be designed later with
+`factory design --worktree OPS-15 "<what to change>"` in that repo. The order also holds the steps that no
+command sees, such as applying a change on a host; you tick its lines off and commit them in the workspace.
+Approve, build and close each spec in its home, as usual.
+
+**`factory status OPS-15`**, in the workspace, shows each repo that has a home for the ticket, under a heading
+with its folder, followed by what `factory status OPS-15` prints in that home:
+
+```
+== server-provisioning: run its commands in /home/me/server-provisioning.worktrees/ops-15
+OPS-15 version 1: ...
+```
+
+A home without a spec, such as a small change, shows its branch and its uncommitted files. Repos without a
+home are left out; without any it prints `No repo of this workspace has a home for OPS-15 yet`. It always
+exits with 0.
 
 ## From spec to build
 
@@ -519,12 +608,16 @@ Built-in defaults, overlaid by `.factory/config.json`. `roles` maps a role to a 
 `design` is the interactive session that `factory design` starts in the ticket's home, sharing the
 terminal. Its `command` is an argv, not a shell string. `{ticket}` becomes the ID in upper case and
 `{description}` the description's words joined by single spaces; an argument with `{description}` is
-stripped of white space around it. A project's `design` replaces the default whole:
+stripped of white space around it. `{folders}`, as a whole argument, becomes one argument per folder that
+the session needs in a workspace, each made from `design.folder` with `{folder}` as the folder's absolute
+path; in a code repo it becomes nothing. A project's `design` replaces the default whole, so keep
+`folder` when you change `command`:
 
 ```json
 {
   "version": 1,
-  "design": {"command": ["claude", "--model", "opus", "/phiwer:wf-design {ticket} {description}"]}
+  "design": {"command": ["claude", "--model", "opus", "{folders}", "/phiwer:wf-design {ticket} {description}"],
+             "folder": "--add-dir={folder}"}
 }
 ```
 
@@ -566,7 +659,8 @@ files.
 | `maxCostUsdPerRun` | the cost limit of one build, in USD: once its LLM calls have cost this much, it stops before the next one | `25` |
 | `worktrees` | `true`: a new ticket gets a worktree of its own; `false`: `factory start` switches the checkout it runs in, see [Where a ticket is worked on](#where-a-ticket-is-worked-on) | `false` |
 | `design` | the design session of `factory design`; replaces the default whole | |
-| `design.command` | its argv, with `{ticket}` and `{description}` | `["claude", "/phiwer:wf-design {ticket} {description}"]` |
+| `design.command` | its argv, with `{ticket}`, `{description}` and `{folders}`, which as a whole argument becomes one argument per folder of the repos in a workspace, and nothing in a code repo | `["claude", "{folders}", "/phiwer:wf-design {ticket} {description}"]` |
+| `design.folder` | one argument of `{folders}`, with `{folder}`, the absolute path of a folder | `--add-dir={folder}` |
 | `close` | the close session of `factory close`; replaces the default whole | |
 | `close.command` | its argv, with `{ticket}` and `{prompt_file}` | `["claude", "--model", "sonnet", "Read {prompt_file} and follow it, to close {ticket}."]` |
 | `roles` | the worker of each role, `builder` and `reviewer`; `--worker <role>=<name>` overrides one for a run | `{"builder": "opus", "reviewer": "opus"}` |
@@ -656,7 +750,8 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
 on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
 session in the ticket's home, `close_session.py` runs the close around its session and commits the record,
-and `session.py` runs an interactive session there, sharing the terminal. `viewer.py` opens a spec for
+and `session.py` runs an interactive session there, sharing the terminal. `workspace.py` handles a
+workspace: the list of repos, `repo add`, and `design` and `status` for several repos. `viewer.py` opens a spec for
 `view` and `approve`, with `FACTORY_VIEWER` or the system's program.
 
 ```bash

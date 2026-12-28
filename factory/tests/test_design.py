@@ -110,6 +110,19 @@ class ConfigTest(DesignCase):
         config = {"design": {"command": ["a {ticket}", " {description} ", "{x}"]}}
         self.assertEqual(design.command(config, "DEMO-1", "{ticket} {y}"), ["a DEMO-1", "{ticket} {y}", "{x}"])
 
+    def test_config_folders_in_a_code_repo(self):
+        config = read_json(os.path.join(self.root, ".factory/config.json"))
+        config["design"] = {"command": SESSION[:2] + ["{folders}"] + SESSION[2:], "folder": "--add-dir={folder}"}
+        self.write(".factory/config.json", json.dumps(config))
+        self.commit("folders")
+        self.assertEqual(self.design("DEMO-1", "fix"), 0, self.err)
+        self.assertEqual(self.session()["argv"], ["DEMO-1", "/x DEMO-1 fix"])
+        self.assertNotIn("access", self.err)
+        config = {"design": {"command": ["a", "{folders}", "x{folders}", "{ticket}"], "folder": "-d={folder}"}}
+        self.assertEqual(design.command(config, "DEMO-1", "", ("/a", "/b")),
+                         ["a", "-d=/a", "-d=/b", "x{folders}", "DEMO-1"])
+        self.assertEqual(design.command({"design": {"command": ["a", "{folders}"]}}, "DEMO-1", "", ("/a",)), ["a"])
+
     def test_config_invalid_design(self):
         for value in ({"command": []}, {"command": "claude"}, {"command": ["claude"], "adapter": "claude"}, {}):
             with self.subTest(value):

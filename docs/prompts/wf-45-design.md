@@ -33,8 +33,9 @@ Check these, then build on them instead of finding them out again.
   workflows are.
 - **The pilot is not one ticket.** OPS-15 and OPS-19 are two IDs, and a home and its branch belong to one ID.
 - **The pilot has three repos:** `server-provisioning`, `five-forks` (recipes) and `fishing`.
-- **They differ.** `server-provisioning` has `CLAUDE.md`, guardrails and `"worktrees": true`. `fishing`
-  has `CLAUDE.md` and `five-forks` does not, and neither has `.factory/`, so `factory approve` and `build` refuse in both.
+- **They differ.** All three have `CLAUDE.md` and `.factory/guardrails.json` (`five-forks` and `fishing` since
+  2026-12-28), but only `server-provisioning` has `"worktrees": true`. `five-forks` has an untracked link
+  `server-provisioning`, which stops `factory start` in that checkout; `fishing` has two such links in git.
 - **An error in the roadmap:** WF-45 says that OPS-15 changes `server-provisioning`'s own deploy script. The scripts
   are `deploy/deploy.sh` in `five-forks` and in `fishing`; `server-provisioning` has the timers and services that run
   them. Correct the entry.
@@ -60,9 +61,7 @@ Take them in this order, because each one narrows the next.
 9. **The tier of the pilot.** OPS-15 and OPS-19 are both marked small, and a small ticket has no spec and no build. So as
    they stand they try the map and the shared folder, but not one spec per repo. Either the pilot becomes medium, or that
    part waits for a bigger ticket such as OPS-20. My starting point: medium, because it spans three repos and the order
-   between them matters. Then `five-forks` and `fishing` need a committed `.factory/guardrails.json` before their specs
-   are approved, and `.claude/workflow/` in `.gitignore`; `{"version": 1, "checks": []}` is enough to start. WF-45 itself
-   does not wait for that.
+   between them matters. All three repos have the guardrails that this needs.
 
 ## Constraints
 - Code decides what runs where. The factory finds the repos, creates the worktrees and starts the session; the skill

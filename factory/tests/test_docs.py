@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [REPO]
 
-from factory import cli, workflow  # noqa: E402
+from factory import cli, workflow, workspace  # noqa: E402
 from factory.common import FactoryError, guardrails  # noqa: E402
 
 DOCS = ["README.md", "docs/reference.md", "docs/upgrading.md", "factory/README.md",
@@ -231,6 +231,33 @@ def _config_problems(text):
     return []
 
 
+def _repos_problems(text):
+    with tempfile.TemporaryDirectory() as root:
+        os.mkdir(os.path.join(root, ".factory"))
+        with open(os.path.join(root, *workspace.LIST.split("/")), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        try:
+            workspace.load(root)
+        except FactoryError as exc:
+            return [str(exc)]
+    return []
+
+
+def repos_blocks(text):
+    """The `json` blocks with the key `repos`: the lists of repos of a workspace."""
+    found = []
+    for lang, body, line in blocks(text):
+        if lang != "json":
+            continue
+        try:
+            raw = json.loads(body)
+        except ValueError:
+            continue
+        if isinstance(raw, dict) and "repos" in raw:
+            found.append((body, line))
+    return found
+
+
 def invalid_configs(text):
     """The `json` blocks that are not valid JSON, or that their loader refuses."""
     problems = []
@@ -246,6 +273,8 @@ def invalid_configs(text):
             continue
         if "checks" in raw:
             found = _guardrails_problems(raw, body)
+        elif "repos" in raw:
+            found = _repos_problems(body)
         elif "version" in raw and "doc" not in raw:
             found = _config_problems(body)
         else:
@@ -374,6 +403,22 @@ class ValidTest(unittest.TestCase):
         self.assertEqual(invalid_configs(config % "true"), [])
         self.assertEqual(len(invalid_configs('```json\n{"a": 1,}\n```\n')), 1)
         self.assertEqual(invalid_configs('```json\n{"version": 1, "doc": "x.md", "files": []}\n```\n'), [])
+
+
+class ReposExampleTest(unittest.TestCase):
+    def test_factory_readme_shows_a_list_of_repos_that_load_accepts(self):
+        found = repos_blocks(read("factory/README.md"))
+        self.assertTrue(found, "factory/README.md shows no json block with repos")
+        for body, line in found:
+            self.assertEqual(_repos_problems(body), [], f"block at line {line}")
+
+    def test_a_list_with_an_unknown_key_is_refused(self):
+        repo = '{"url": "git@github.com:a/b.git", "for": "a thing"%s}'
+        text = '```json\n{"version": 1, "repos": {"b": %s}}\n```\n'
+        self.assertEqual(invalid_configs(text % (repo % "")), [])
+        self.assertEqual(len(invalid_configs(text % (repo % ', "owner": "me"'))), 1)
+        self.assertEqual(len(invalid_configs('```json\n{"version": 1, "repos": {}, "extra": 1}\n```\n')), 1)
+        self.assertEqual(len(invalid_configs((text % (repo % "")).replace('"b"', '".."'))), 1)
 
 
 GUIDE_HEADINGS = ["TL;DR", "Who does what", "Set up a project", "Build a feature", "Add your own guardrail",

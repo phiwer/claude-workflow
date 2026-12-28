@@ -3,7 +3,7 @@ and tells where the ticket stands when the session has ended."""
 import os
 import sys
 
-from . import against_repo, approval, contract, progress, status, ticket, workflow
+from . import against_repo, approval, contract, progress, status, ticket, workflow, workspace
 from .common import FactoryError
 from .session import foreground, interactive
 
@@ -11,20 +11,29 @@ from .session import foreground, interactive
 READ_ERRORS = (FactoryError, OSError, ValueError)
 
 
-def command(config, spec_id, description):
-    """The configured argv, with {ticket} and {description} replaced as plain text, in that order."""
+def command(config, spec_id, description, folders=()):
+    """The configured argv, with {ticket} and {description} replaced as plain text, in that order. An
+    argument that is exactly {folders} becomes one argument per folder, made from design.folder, or
+    nothing."""
     argv = []
+    folder = config["design"].get("folder")
     for part in config["design"]["command"]:
+        if part == "{folders}":
+            argv += [folder.replace("{folder}", path) for path in folders] if folder else []
+            continue
         text = part.replace("{ticket}", spec_id.upper()).replace("{description}", description)
         argv.append(text.strip() if "{description}" in part else text)
     return argv
 
 
 def run(here, spec_id, description, log, worktree=None):
-    """Starts the ticket, runs the session in its home, prints the status; the session's exit code."""
+    """Starts the ticket, runs the session in its home, prints the status; the session's exit code. In a
+    workspace, workspace.design does the work."""
     if not interactive():
-        raise FactoryError(f"factory design needs a terminal for standard input and output; in a script, "
-                           f"use factory start {spec_id}")
+        advice = "" if workspace.is_workspace(here) else f"; in a script, use factory start {spec_id}"
+        raise FactoryError(f"factory design needs a terminal for standard input and output{advice}")
+    if workspace.is_workspace(here):
+        return workspace.design(here, spec_id, description, log, worktree)
     home = ticket.start(here, spec_id, log, worktree)
     config = workflow.load_config(home)
     code = foreground(command(config, spec_id, description), home)

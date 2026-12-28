@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import (against_repo, approval, close, close_session, contract, design, evals, progress, proof, status, ticket,
-               viewer, workflow)
+               viewer, workflow, workspace)
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -27,6 +27,15 @@ def _overrides(pairs, config):
 def _home(args):
     """The ticket's home when it has one, else the checkout the command was started in."""
     return ticket.home(repo_root(os.getcwd()), args.spec)
+
+
+def _refuse_in_workspace(command, target):
+    """Part of every command that works in one repo: a workspace sends the user to its repos."""
+    try:
+        root = repo_root(os.getcwd())
+    except FactoryError:
+        return      # the command itself says what is wrong
+    workspace.refuse(root, command, target)
 
 
 def _setup(args, root):
@@ -59,6 +68,7 @@ def _plan(spec, flow, config, overrides, finished=()):
 
 
 def cmd_check(args):
+    _refuse_in_workspace("check", args.spec)
     root, config, flow, overrides = _setup(args, _home(args))
     spec = approval.load(root, contract.find(root, config["specDir"], ticket.target_in(root, args.spec)))
     finished = progress.read(root, spec, config)
@@ -103,6 +113,7 @@ def _run_checks(root, spec, out):
 
 
 def cmd_start(args):
+    _refuse_in_workspace("start", args.id)
     spec_id = args.id.upper()
     if not contract.SPEC_ID.fullmatch(spec_id):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
@@ -119,7 +130,17 @@ def cmd_design(args):
                       lambda text: print(text, file=sys.stderr, flush=True), args.worktree)
 
 
+def cmd_repo(args):
+    try:
+        root = repo_root(os.getcwd())
+    except FactoryError:
+        root = os.path.realpath(os.getcwd())     # refused as no workspace
+    return workspace.add(root, args.url, args.purpose, args.also,
+                         lambda text: print(text, file=sys.stderr, flush=True))
+
+
 def cmd_approve(args):
+    _refuse_in_workspace("approve", args.spec)
     root = ticket.require_home(repo_root(os.getcwd()), args.spec)
     try:
         return approval.approve(root, workflow.load_config(root), ticket.target_in(root, args.spec), args.yes,
@@ -131,6 +152,7 @@ def cmd_approve(args):
 
 def cmd_close(args):
     """1 means that a person has something to do, so whatever else goes wrong is a FactoryError: 2."""
+    _refuse_in_workspace("close", args.spec)
     if args.record_only and args.force:
         raise FactoryError("use --record-only or --force, not both")
     try:
@@ -174,6 +196,7 @@ def _set_aside(root):
 
 
 def cmd_build(args):
+    _refuse_in_workspace("build", args.spec)
     here = repo_root(os.getcwd())
     root = ticket.require_home(here, args.spec)
     refuse_own_repo(root)
@@ -213,6 +236,9 @@ def cmd_build(args):
 
 def cmd_status(args):
     here = repo_root(os.getcwd())
+    if workspace.is_workspace(here):
+        print(workspace.describe(here, args.spec))
+        return 0
     root = ticket.home(here, args.spec)
     print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec), here))
     return 0
@@ -220,6 +246,7 @@ def cmd_status(args):
 
 def cmd_view(args):
     """The absolute path on standard output, before anything is opened; everything else on standard error."""
+    _refuse_in_workspace("view", args.spec)
     root = ticket.home(repo_root(os.getcwd()), args.spec)
     config = workflow.load_config(root)
     target = ticket.target_in(root, args.spec)
@@ -294,11 +321,25 @@ def main(argv=None):
     _worktree_option(begin)
     begin.set_defaults(run=cmd_start)
 
-    designing = commands.add_parser("design", help="start the design session in the ticket's home")
+    designing = commands.add_parser("design", help="start the design session in the ticket's home; in "
+                                    "a workspace, a git repo with .factory/repos.json, in the workspace, with "
+                                    "access to every repo of its list")
     designing.add_argument("id", help="ticket ID")
     designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
     _worktree_option(designing)
     designing.set_defaults(run=cmd_design)
+
+    repos = commands.add_parser("repo", help="in a workspace, a git repo with .factory/repos.json: add a repo "
+                                "to that list, clone it beside the workspace when its folder is missing, and "
+                                "commit the list; never pushes")
+    repos.add_argument("action", choices=["add"], help="add: put the repo into the list")
+    repos.add_argument("url", help="the repo's git URL, or its absolute path; its last part is the name and "
+                       "the folder beside the workspace")
+    repos.add_argument("--for", dest="purpose", metavar="TEXT", help="what the repo is for, one line; asked "
+                       "when it is missing")
+    repos.add_argument("--also", action="append", default=[], metavar="NAME", help="another name that the "
+                       "repo is known by; can be repeated")
+    repos.set_defaults(run=cmd_repo)
 
     approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
     approve.add_argument("spec", help="ticket ID or path of the spec")
@@ -313,7 +354,8 @@ def main(argv=None):
                      "branch, and checks the open chunk's uncommitted work first")
     run.set_defaults(run=cmd_build)
 
-    state = commands.add_parser("status", help="show where a spec stands and how to go on; changes nothing")
+    state = commands.add_parser("status", help="show where a spec stands and how to go on; in a "
+                                "workspace, for each of its repos with a home for the ticket; changes nothing")
     state.add_argument("spec", help="ticket ID or path of the spec")
     state.set_defaults(run=cmd_status)
 

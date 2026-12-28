@@ -16,7 +16,8 @@
       "required": ["command"],
       "additionalProperties": false,
       "properties": {
-        "command": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The interactive design session, run in the ticket's home. Placeholders: {ticket} {description}."}
+        "command": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The interactive design session, run in the ticket's home, or in a workspace in the workspace. Placeholders: {ticket} {description}, and {folders} as a whole argument, which becomes one argument per folder of the repos in a workspace and nothing in a code repo."},
+        "folder": {"type": "string", "description": "One argument of {folders} in design.command. Placeholder: {folder}, an absolute path."}
       }
     },
     "close": {
