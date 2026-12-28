@@ -41,6 +41,9 @@ the design of WF-45. Both come after it; their places are not decided.
 
 WF-25, commands without the ID, comes right after WF-45 (decided 2026-12-28; it was paused until WF-32 was done).
 
+WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15; its place is
+not decided.
+
 WF-22 stays active beside this list. WF-24 is paused until WF-32 is done.
 
 ## WF-7 The structural contract
@@ -1270,3 +1273,35 @@ systems, but does not say which repos they are in.
   trial of WF-45 on OPS-15 tests that.
 
 **Depends on:** WF-45, for `repos.json` and `factory repo add`. Suggested tier: small.
+
+## WF-51 The developer never needs to know the ticket's folder
+
+**Goal:** the developer gives a ticket ID, and every `factory` command finds the right repo and checkout, also from the
+workspace. Whether the ticket has a worktree is the factory's business. A path may be shown as information, for example
+to open the code, but no step requires one.
+
+**Why:** the user's feedback, 2026-12-28, after designing OPS-15 in the workspace: this kind of workflow is annoying for
+the developer, and `approve`, `build` and `close` should not care which worktree they are run in. Inside one repo they
+already do not: they find the ticket's home by its ID. The folder still shows in these places:
+
+- In the workspace, `check`, `approve`, `build`, `view` and `close` refuse, and send the developer to a repo.
+- `factory status` in the workspace says "run its commands in <folder>", and `/wf-design` requires a folder on each line of
+  Order in `notes.md`. The hand-over of OPS-15 sent the developer to three folders.
+- Some messages ask for work on a path, such as deleting `<home>/.factory/runs/lock`.
+- Steps without a command are done by hand in the home: committing a change to `.factory/guardrails.json`, and the commit,
+  merge and cleanup of a small change.
+
+**Proposed, not decided:**
+- In the workspace, these commands work in the one repo that has a spec for the ticket. With several, they take
+  `--repo <name>`, or the repo whose turn it is.
+- `factory status`, the messages and the skill's hand-over print a command that works where the developer is, without a
+  folder.
+- The steps by hand are a ticket of their own, because they mean new commands for committing, merging and cleaning up.
+
+**To settle:**
+- How the factory knows whose turn it is when several repos have a spec: today only the text of Order says so.
+- Whether this comes before WF-46, whose single spec for all repos would change how the repo is chosen.
+- How it fits with WF-25 (commands without the ID) and WF-40 (the shell follows into the ticket's folder), which matters
+  less once no command needs the folder.
+
+**Depends on:** WF-45 (done). Suggested tier: medium.
