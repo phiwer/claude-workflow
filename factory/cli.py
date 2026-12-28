@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import (against_repo, approval, close, close_session, contract, design, evals, progress, proof, status, ticket,
-               viewer, workflow)
+               viewer, workflow, workspace)
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -117,6 +117,15 @@ def cmd_design(args):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
     return design.run(repo_root(os.getcwd()), spec_id, " ".join(args.description),
                       lambda text: print(text, file=sys.stderr, flush=True), args.worktree)
+
+
+def cmd_repo(args):
+    try:
+        root = repo_root(os.getcwd())
+    except FactoryError:
+        root = os.path.realpath(os.getcwd())     # refused as no workspace
+    return workspace.add(root, args.url, args.purpose, args.also,
+                         lambda text: print(text, file=sys.stderr, flush=True))
 
 
 def cmd_approve(args):
@@ -299,6 +308,18 @@ def main(argv=None):
     designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
     _worktree_option(designing)
     designing.set_defaults(run=cmd_design)
+
+    repos = commands.add_parser("repo", help="in a workspace, a git repo with .factory/repos.json: add a repo "
+                                "to that list, clone it beside the workspace when its folder is missing, and "
+                                "commit the list; never pushes")
+    repos.add_argument("action", choices=["add"], help="add: put the repo into the list")
+    repos.add_argument("url", help="the repo's git URL, or its absolute path; its last part is the name and "
+                       "the folder beside the workspace")
+    repos.add_argument("--for", dest="purpose", metavar="TEXT", help="what the repo is for, one line; asked "
+                       "when it is missing")
+    repos.add_argument("--also", action="append", default=[], metavar="NAME", help="another name that the "
+                       "repo is known by; can be repeated")
+    repos.set_defaults(run=cmd_repo)
 
     approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
     approve.add_argument("spec", help="ticket ID or path of the spec")

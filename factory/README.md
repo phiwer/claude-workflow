@@ -31,6 +31,7 @@ factory close DEMO-1                    # the close session in the ticket's home
 factory close --record-only DEMO-1      # only check and complete the close record: no session, no commit
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
+factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
 factory --version                       # e.g. factory 0.11.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
