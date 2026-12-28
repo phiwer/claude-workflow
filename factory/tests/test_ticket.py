@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
 import tempfile
@@ -367,16 +368,23 @@ class StatusTest(HomeCase):
 
     def test_the_ways_on_name_the_home(self):
         self.park()
-        self.assertIn(f"\nIn {self.out.strip()}:\nWays on.", self.output)       # as the build printed them
+        home = self.out.strip()
+        self.assertIn(f"\nThe files are in {home}.\nWays on.", self.output)       # as the build printed them
+        self.assertIn(f"git -C {shlex.quote(home)} stash push", self.output)
         self.assertEqual(self.factory("status", "DEMO-1"), 0, self.output)
         self.home_line(self.output)
-        self.assertIn(f"\nIn {self.out.strip()}:\nWays on.", self.output)
-        self.assertEqual(self.output.count("\nIn "), 1)
+        self.assertIn(f"\nThe files are in {home}.\nWays on.", self.output)
+        self.assertEqual(self.output.count("\nThe files are in "), 1)
+        self.assertNotIn("\nIn ", self.output)
+        self.assertIn(f"git -C {shlex.quote(home)} stash push", self.output)
+        self.assertNotRegex(self.output, r"(?m)^\s*git stash")
         self.assertIn("\n     factory build DEMO-1\n", self.output)
         self.assertNotRegex(self.output, r"factory build DEMO-1 ")
         self.assertEqual(self.run_in(self.home, "status", "DEMO-1"), 0, self.output)
         self.home_line(self.output)
         self.assertNotIn("\nIn ", self.output)
+        self.assertNotIn("The files are in", self.output)
+        self.assertNotIn(" -C ", self.output)
 
     def test_without_a_home(self):
         shutil.rmtree(os.path.join(self.tmp, "repo.worktrees"))

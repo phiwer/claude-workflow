@@ -39,10 +39,14 @@ WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not d
 WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
 the design of WF-45. Both come after it; their places are not decided.
 
-WF-25, commands without the ID, comes right after WF-45 (decided 2026-12-28; it was paused until WF-32 was done).
+WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15. It was put next,
+before WF-32 (decided later the same day), and is done.
 
-WF-51, no command needs to know the ticket's folder, was added 2026-12-28, from the trial of WF-45 on OPS-15; its place is
+WF-52, where the roadmap of a ticket in several repos belongs, was added 2026-12-28, during the design of WF-51; its place is
 not decided.
+
+WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
+to do it right after WF-45).
 
 WF-22 stays active beside this list. WF-24 is paused until WF-32 is done.
 
@@ -390,7 +394,8 @@ chunk by hand, should not take more than one command.
 
 ## WF-25 The ticket from the branch you are on
 
-**Status:** next after WF-45 (decided 2026-12-28). It was paused on 2026-12-25 until WF-32 was done.
+**Status:** paused until WF-51 is done (decided 2026-12-28); then decide whether it is still worth doing. WF-51 makes the ID
+work from anywhere, so leaving it out helps only on a ticket's own branch, and not in a workspace.
 
 **Goal:** in the ticket's own checkout the ID is never typed: `factory build`, `factory status` and the rest
 take it from the branch that is checked out. The ID is needed only where no ticket's branch is.
@@ -417,7 +422,7 @@ branch out could run `factory build` with nothing else.
   always print it so that they can be pasted anywhere.
 - Whether `--` or another marker is needed to tell an omitted ID from a spec path in the future.
 
-**Depends on:** WF-23 (done), and WF-45, which changes the same commands. Suggested tier: small to medium.
+**Depends on:** WF-23 and WF-45 (both done), and WF-51, which changes the same commands. Suggested tier: small to medium.
 
 ## WF-26 The branch-name rule as a guardrail check
 
@@ -1276,6 +1281,10 @@ systems, but does not say which repos they are in.
 
 ## WF-51 The developer never needs to know the ticket's folder
 
+**Status:** done, built and closed 2026-12-28:
+[docs/specs/wf/wf-51-workspace-commands.v1.md](docs/specs/wf/wf-51-workspace-commands.v1.md), with its
+[close record](docs/specs/wf/wf-51-workspace-commands.v1.close.md).
+
 **Goal:** the developer gives a ticket ID, and every `factory` command finds the right repo and checkout, also from the
 workspace. Whether the ticket has a worktree is the factory's business. A path may be shown as information, for example
 to open the code, but no step requires one.
@@ -1305,3 +1314,30 @@ already do not: they find the ticket's home by its ID. The folder still shows in
   less once no command needs the folder.
 
 **Depends on:** WF-45 (done). Suggested tier: medium.
+
+## WF-52 Where the roadmap of a ticket in several repos belongs
+
+**Goal:** it is decided whether each repo keeps its own roadmap, the workspace has a joint one, or both, and the design
+session and the docs follow that.
+
+**Why:** the user's question, 2026-12-28, during the design of WF-51: should the roadmap be in each repo, even when a ticket
+spans several, or should there be one for all repos? It did not need to be decided then.
+
+**Known:**
+- In the user's own repos, the prefix of a ticket ID says which repo is the source of the ticket. In the user's team, the
+  prefix is the team's and names no repo. So the factory cannot go by the prefix.
+- WF-51, as designed, moves no roadmap. The design session searches for the exact ID in a `ROADMAP.md` of the workspace, if
+  there is one, and in the roadmap of each repo, so each option below works with it.
+
+**Options:**
+- One per repo: the entry is beside the code and changes in the same pull request. There is no single order of priority.
+- One in the workspace: a single order of priority, but every ticket needs a commit in a second repo, and someone with only
+  the code repo does not see its plans.
+- Both: a roadmap per repo, and one in the workspace only for tickets that belong to no single repo. Claude's proposal, not
+  decided.
+
+**To settle:**
+- How often tickets of different repos have to be weighed against each other: the strongest reason for a joint one.
+- What a team with an issue tracker needs, where the tracker may already be the joint roadmap.
+
+**Depends on:** WF-51. Suggested tier: small.

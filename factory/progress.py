@@ -4,7 +4,7 @@ import posixpath
 import re
 import shlex
 
-from . import contract
+from . import commands, contract
 from .common import FactoryError, changed_files, default_branch, git, head, one_line
 
 LINE = re.compile(r"\s*Factory-Chunk: (\S+) v(\d+) chunk (\d+) sha256:([0-9a-f]{16})\s*")
@@ -36,10 +36,11 @@ def message(spec, number, run_id, workers=(), deviations=(), gaps=(), proofs=())
     return "\n\n".join("\n".join(block) for block in blocks if block) + "\n"
 
 
-def record_command(spec, number):
-    """For a person whose chunk commit lost its progress line: records the chunk as done."""
-    return shlex.join(["git", "commit", "--allow-empty", "-m", _subject(spec, number),
-                       "-m", progress_line(spec, number)])
+def record_command(spec, number, root=None):
+    """For a person whose chunk commit lost its progress line: records the chunk as done. With `root`, the
+    checkout to commit in, it has -C when the command was started elsewhere."""
+    argv = ["git", "commit", "--allow-empty", "-m", _subject(spec, number), "-m", progress_line(spec, number)]
+    return shlex.join(commands.git(root, argv) if root else argv)
 
 
 # --- reading -------------------------------------------------------------------------------
@@ -201,8 +202,9 @@ def _stash(spec_id, version, paths):
             *map(_pathspec, paths)]
 
 
-def _run(commands):
-    return "Run:\n\n" + " &&\n".join(shlex.join(command) for command in commands) + "\n\nThen "
+def _run(root, argvs):
+    """The commands for the checkout `root`, with -C when the command was started elsewhere."""
+    return "Run:\n\n" + " &&\n".join(shlex.join(commands.git(root, argv)) for argv in argvs) + "\n\nThen "
 
 
 def advice(root, spec, config):
@@ -221,7 +223,7 @@ def advice(root, spec, config):
         if not unfinished:
             return f"write version {new}"
         return (f"version {new} needs a tree without the unfinished work. " +
-                _run(_reset(root) + [_stash(spec_id, spec["version"], unfinished)]) +
+                _run(root, _reset(root) + [_stash(spec_id, spec["version"], unfinished)]) +
                 f"write version {new} here.")
     last = max(version for _, version, _, _ in built)
     new = max(last + 1, spec["version"])
@@ -251,19 +253,19 @@ def advice(root, spec, config):
     bring = sorted(p for p in bring if p and is_design_output(p, spec_id, config))
     behind = _staying_behind(root, spec_id, config, start, built) if start else []
 
-    commands = _reset(root)
+    argvs = _reset(root)
     if unfinished:
-        commands.append(_stash(spec_id, last, unfinished))
-    commands.append(["git", "switch", target] if other else ["git", "switch", "-c", target, start])
+        argvs.append(_stash(spec_id, last, unfinished))
+    argvs.append(["git", "switch", target] if other else ["git", "switch", "-c", target, start])
     if bring:
-        commands.append(["git", "checkout", branch or head(root), "--", *map(_pathspec, bring)])
+        argvs.append(["git", "checkout", branch or head(root), "--", *map(_pathspec, bring)])
     if bring or behind and not other:
-        commands.append(["git", "commit", "-q", *([] if bring else ["--allow-empty"]),
+        argvs.append(["git", "commit", "-q", *([] if bring else ["--allow-empty"]),
                          "-m", f"{spec_id} Bring over the records of version {last}",
                          *(["-m", "\n".join(behind)] if behind else [])])
-    then = f"run factory status {spec_id} there." if other else \
+    then = f"run {commands.factory('status', spec_id)} there." if other else \
         f"{'approve' if spec['version'] == new else 'write'} version {new} there."
-    text = needs + (f"The branch {target} exists already. " if other else "") + _run(commands) + then
+    text = needs + (f"The branch {target} exists already. " if other else "") + _run(root, argvs) + then
     if behind:
         text += (f"\nThese commits stay behind, oldest first. Bring over those that version {new} needs with "
                  f"git cherry-pick; a merge is not cherry-picked but made again with git merge:" +

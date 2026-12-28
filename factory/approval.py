@@ -4,6 +4,7 @@ import os
 import sys
 
 from . import against_repo, contract, progress, proof, viewer
+from . import commands as printed     # approval.commands is the list of a spec's checks
 from .common import (FactoryError, changed_files, commit_paths, git, head, read_json, utc_now, validate,
                      write_json)
 
@@ -76,7 +77,7 @@ def verify(root, spec):
     approval = _compare(root, spec["doc"], spec["sha256"])
     if approval is None:
         raise FactoryError(f"{spec['id']} version {spec['version']} is not approved; "
-                           f"run: factory approve {spec['id']}")
+                           f"run: {printed.factory('approve', spec['id'])}")
     return approval
 
 

@@ -197,6 +197,11 @@ def default_branch(root):
     return ""
 
 
+def same_path(a, b):
+    """Whether two paths name the same folder, after links and, on Windows, case."""
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
 def repo_root(start):
     result = git(start, "rev-parse", "--show-toplevel", check=False)
     if result.returncode != 0:

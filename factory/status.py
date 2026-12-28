@@ -7,17 +7,16 @@ import re
 import shlex
 import textwrap
 
-from . import approval, close, contract, progress, proof, ticket
+from . import approval, close, commands, contract, progress, proof, ticket
 from .common import FactoryError, changed_files, git, guardrails, lock_path, read_json, read_text
 
 RUNS = ".factory/runs"
 _FIND = object()     # ways_on: find the home itself
 
 
-def describe(root, config, target, here=None):
-    """The text of `factory status`, for the ticket's home or, without one, the checkout `root`; `here`
-    is the checkout the command was started in. Raises FactoryError when there is no usable spec to
-    tell about."""
+def describe(root, config, target):
+    """The text of `factory status`, for the ticket's home or, without one, the checkout `root`. Raises
+    FactoryError when there is no usable spec to tell about."""
     if target.endswith(".md") or not contract.SPEC_ID.fullmatch(target.upper()):
         name = contract.FILE_NAME.fullmatch(posixpath.basename(contract.find(root, config["specDir"], target)))
         spec_id = name.group(1).upper() if name else ""
@@ -57,11 +56,10 @@ def describe(root, config, target, here=None):
     if aside:     # the next build puts them back first, so nothing else can be told yet
         return "\n".join(lines) + "\n\n" + aside
     return "\n".join(lines) + "\n\n" + _next(root, spec, config, branch, finished, misfit, refusal, started,
-                                             work, design, reports, kept, here, home)
+                                             work, design, reports, kept, home)
 
 
-def _next(root, spec, config, branch, finished, misfit, refusal, started, work, design, reports, kept, here,
-          home):
+def _next(root, spec, config, branch, finished, misfit, refusal, started, work, design, reports, kept, home):
     """What comes after the header: the first case that applies."""
     spec_id = spec["id"]
     unwritten = _unwritten_version(root, spec, branch)
@@ -79,33 +77,33 @@ def _next(root, spec, config, branch, finished, misfit, refusal, started, work, 
         record = close.record_path(spec["doc"])
         if os.path.isfile(os.path.join(root, record)) and close._cut(read_text(os.path.join(root, record)))[1]:
             if record in changed_files(root):
-                return f"The close record is complete but not committed. Next:\n  factory close {spec_id}"
+                return f"The close record is complete but not committed. Next:\n  {commands.factory('close', spec_id)}"
             return f"Built and closed, see {record}"
-        return f"A build of this text passed. Next:\n  factory close {spec_id}"
+        return f"A build of this text passed. Next:\n  {commands.factory('close', spec_id)}"
     if _passed(kept, spec, config):
         return _obstacles(design) + first + \
             ("A build of this text passed, but its report could not be committed. This goes straight to the "
              f"checks and writes a new one:\n  {_build(spec, home)}")
     if not started:
         return f"{first}Approved and not built yet. Next:\n  {_build(spec, home)}"
-    return ways_on(root, spec, config, finished, here, home)
+    return ways_on(root, spec, config, finished, home)
 
 
 # --- the ways on ---------------------------------------------------------------------------
 
-def ways_on(root, spec, config, finished, here=None, home=_FIND):
+def ways_on(root, spec, config, finished, home=_FIND):
     """What a person can do after a stopped build. It goes by the state of the tree, not by the result
-    of the build. `finished` is what progress.read returns; `here` is the checkout the command was
-    started in, when that may be another than `root`; `home` is the ticket's home if the caller has
-    found it already (None: it has none)."""
+    of the build. `finished` is what progress.read returns; `home` is the ticket's home if the caller has
+    found it already (None: it has none). Its git commands are for `root`, with -C when the command was
+    started elsewhere."""
     if home is _FIND:
         home = _home(root, spec)
     chunk = open_chunk(spec, finished)
     work, design = split_changes(root, spec, config, chunk)
     build = _build(spec, home)
-    put_away = " && ".join([shlex.join(command) for command in
+    put_away = " && ".join([shlex.join(commands.git(root, command)) for command in
                             progress._reset(root) + [progress._stash(spec["id"], spec["version"], work)]] + [build])
-    lines = [f"In {home}:"] if home and here and not ticket.same_path(here, home) else []
+    lines = [f"The files are in {home}."] if home and commands.elsewhere(home) else []
     lines += ["Ways on. Add the options that you gave the build, such as --worker.", ""]
 
     again = "1. Neither the code nor the plan is wrong (a cost limit, a crashed worker, a flaky check): "
@@ -167,8 +165,8 @@ def _listed(lines):
 
 def _build(spec, home):
     """The build command; without a home, the command that makes one comes first."""
-    command = shlex.join(["factory", "build", spec["id"]])
-    return command if home else f"{shlex.join(['factory', 'start', spec['id']])} && {command}"
+    command = commands.factory("build", spec["id"])
+    return command if home else f"{commands.factory('start', spec['id'])} && {command}"
 
 
 # --- what the repo says --------------------------------------------------------------------
@@ -244,7 +242,7 @@ def _go_on(root, spec_id, states, best):
         home = True     # the start would be refused; the plain line stays
     chosen = None if home else ticket.next_ref(root, spec_id)
     if chosen and states.get(chosen) == best:
-        return f"Go on there: {shlex.join(['factory', 'start', spec_id])}"
+        return f"Go on there: {commands.factory('start', spec_id)}"
     return "Go on there."
 
 

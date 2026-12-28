@@ -1,11 +1,12 @@
 """Command line of the factory."""
 import argparse
+import contextlib
 import json
 import os
 import sys
 
-from . import (against_repo, approval, close, close_session, contract, design, evals, progress, proof, status, ticket,
-               viewer, workflow, workspace)
+from . import (against_repo, approval, close, close_session, commands, contract, design, evals, progress, proof, status,
+               ticket, viewer, workflow, workspace)
 from .common import HERE, FactoryError, current_ref, identity, read_json, refuse_own_repo, repo_root, write_text
 from .engine import EXIT, Run, build
 
@@ -24,18 +25,65 @@ def _overrides(pairs, config):
     return found
 
 
-def _home(args):
-    """The ticket's home when it has one, else the checkout the command was started in."""
-    return ticket.home(repo_root(os.getcwd()), args.spec)
-
-
-def _refuse_in_workspace(command, target):
-    """Part of every command that works in one repo: a workspace sends the user to its repos."""
+def _here():
+    """The root of the checkout that the command was started in, or None outside a git repo."""
     try:
-        root = repo_root(os.getcwd())
+        return repo_root(os.getcwd())
     except FactoryError:
-        return      # the command itself says what is wrong
-    workspace.refuse(root, command, target)
+        return None
+
+
+def _in_workspace(args):
+    """The workspace that the command was started in, or None; refuses --repo anywhere else."""
+    here = _here()
+    if here is not None and workspace.is_workspace(here):
+        return here
+    if args.repo is not None:
+        raise FactoryError(f"--repo {args.repo} is for a workspace, a git repo with {workspace.LIST}; "
+                           f"{os.path.realpath(os.getcwd())} is in none. Leave out --repo")
+    return None
+
+
+def _options(args):
+    """The options that the user gave, in the order of the help, without --repo: for printed commands."""
+    found = []
+    for action in args.parser._actions:
+        if not action.option_strings or action.dest in ("help", "repo"):
+            continue
+        value, flag = getattr(args, action.dest, None), action.option_strings[0]
+        if value is None or value is False or value == action.default:
+            continue
+        if value is True:
+            found.append(flag)
+        elif isinstance(value, list):
+            for item in value:
+                found += [flag, item]
+        else:
+            found += [flag, str(value)]
+    return found
+
+
+def _checkout(args, target, say=True):
+    """The checkout that a command for one repo starts from: the one it was started in, or in a workspace the
+    main checkout of the chosen repo, after `<ID>: <name>` on standard error. The place of the run then
+    names the repo."""
+    root = _in_workspace(args)
+    if root is None:
+        return repo_root(os.getcwd())
+    spec_id = target.upper()
+    if target.endswith(".md") or not contract.SPEC_ID.fullmatch(spec_id):
+        raise FactoryError(f"{root} is a workspace, so factory {args.command} needs a ticket ID, like WF-14, "
+                           f"not {target}")
+    name, folder = workspace.choose(root, spec_id, args.repo, args.command, _options(args))
+    if say:
+        print(f"{spec_id}: {name}", file=sys.stderr, flush=True)
+    args.stack.enter_context(commands.started_in(root, name))
+    return folder
+
+
+def _home(args, say=True):
+    """The ticket's home when it has one, else the checkout the command starts from."""
+    return ticket.home(_checkout(args, args.spec, say), args.spec)
 
 
 def _setup(args, root):
@@ -68,7 +116,6 @@ def _plan(spec, flow, config, overrides, finished=()):
 
 
 def cmd_check(args):
-    _refuse_in_workspace("check", args.spec)
     root, config, flow, overrides = _setup(args, _home(args))
     spec = approval.load(root, contract.find(root, config["specDir"], ticket.target_in(root, args.spec)))
     finished = progress.read(root, spec, config)
@@ -112,13 +159,32 @@ def _run_checks(root, spec, out):
     return results
 
 
+def _in_one_repo(args, spec_id):
+    """For start and design: the checkout to start from and the worktree option. In a workspace, with
+    --repo, the repo's main checkout, and always a worktree for a ticket without a home."""
+    root = _in_workspace(args)
+    if root is None:
+        return repo_root(os.getcwd()), args.worktree
+    if args.worktree is False:
+        raise FactoryError(f"{root} is a workspace, where a ticket without a home always gets a worktree, so "
+                           "that no main checkout is switched; leave out --no-worktree")
+    folder = workspace.choose(root, spec_id, args.repo, args.command, [])[1]
+    args.stack.enter_context(commands.started_in(root, args.repo))
+    return folder, True
+
+
 def cmd_start(args):
-    _refuse_in_workspace("start", args.id)
     spec_id = args.id.upper()
     if not contract.SPEC_ID.fullmatch(spec_id):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
-    print(ticket.start(repo_root(os.getcwd()), spec_id, lambda text: print(text, file=sys.stderr, flush=True),
-                       args.worktree))
+    root = _in_workspace(args)
+    if root is not None and args.repo is None:
+        names = ", ".join(workspace.load(root)) or "none"
+        raise FactoryError(f"{root} is a workspace, and factory start creates a branch and a worktree, so it "
+                           f"needs the repo: factory start --repo <name> {spec_id}, with a name of the list: "
+                           f"{names}")
+    folder, worktree = _in_one_repo(args, spec_id)
+    print(ticket.start(folder, spec_id, lambda text: print(text, file=sys.stderr, flush=True), worktree))
     return 0
 
 
@@ -126,8 +192,11 @@ def cmd_design(args):
     spec_id = args.id.upper()
     if not contract.SPEC_ID.fullmatch(spec_id):
         raise FactoryError(f"{args.id} is not an ID like WF-14")
-    return design.run(repo_root(os.getcwd()), spec_id, " ".join(args.description),
-                      lambda text: print(text, file=sys.stderr, flush=True), args.worktree)
+    log = lambda text: print(text, file=sys.stderr, flush=True)     # noqa: E731
+    if args.repo is None:
+        return design.run(repo_root(os.getcwd()), spec_id, " ".join(args.description), log, args.worktree)
+    folder, worktree = _in_one_repo(args, spec_id)
+    return design.run(folder, spec_id, " ".join(args.description), log, worktree)
 
 
 def cmd_repo(args):
@@ -140,8 +209,7 @@ def cmd_repo(args):
 
 
 def cmd_approve(args):
-    _refuse_in_workspace("approve", args.spec)
-    root = ticket.require_home(repo_root(os.getcwd()), args.spec)
+    root = ticket.require_home(_checkout(args, args.spec), args.spec)
     try:
         return approval.approve(root, workflow.load_config(root), ticket.target_in(root, args.spec), args.yes,
                                     args.details)
@@ -152,13 +220,13 @@ def cmd_approve(args):
 
 def cmd_close(args):
     """1 means that a person has something to do, so whatever else goes wrong is a FactoryError: 2."""
-    _refuse_in_workspace("close", args.spec)
     if args.record_only and args.force:
         raise FactoryError("use --record-only or --force, not both")
+    start = _checkout(args, args.spec)
     try:
         if not args.record_only:
-            return close_session.run(repo_root(os.getcwd()), args.spec, args.force)
-        root = _home(args)
+            return close_session.run(start, args.spec, args.force)
+        root = ticket.home(start, args.spec)
         path, problems = close.close(root, workflow.load_config(root), ticket.target_in(root, args.spec))
     except FactoryError:
         raise
@@ -196,9 +264,7 @@ def _set_aside(root):
 
 
 def cmd_build(args):
-    _refuse_in_workspace("build", args.spec)
-    here = repo_root(os.getcwd())
-    root = ticket.require_home(here, args.spec)
+    root = ticket.require_home(_checkout(args, args.spec), args.spec)
     refuse_own_repo(root)
     root, config, flow, overrides = _setup(args, root)
     spec = approval.load(root, approval.find(root, config, ticket.target_in(root, args.spec)))
@@ -221,13 +287,13 @@ def cmd_build(args):
         person = approval.manual(spec)
         if person:
             print("\nFor you to check:\n" + "\n".join(person))
-        print(f"\nNext: factory {'status' if run.warning else 'close'} {spec['id']}")
+        print(f"\nNext: {commands.factory('status' if run.warning else 'close', spec['id'])}")
     # The ways on are commands for the build's branch: not shown when the checkout is on another one, nor
     # while files are set aside, when the reason says what to do.
     if result != "passed" and run.results and run.results[0]["verdict"] == "pass" \
             and current_ref(root) == run.branch and not _set_aside(root):     # it got past preflight
         try:
-            text = status.ways_on(root, spec, config, progress.read(root, spec, config), here)
+            text = status.ways_on(root, spec, config, progress.read(root, spec, config))
         except FactoryError as exc:
             text = str(exc)     # the build's own result stays the exit code
         print(f"\n{text}")
@@ -235,19 +301,19 @@ def cmd_build(args):
 
 
 def cmd_status(args):
-    here = repo_root(os.getcwd())
-    if workspace.is_workspace(here):
+    """In a workspace without --repo, a block for each repo with a home; with it, as in that repo."""
+    here = _in_workspace(args)
+    if here is not None and args.repo is None:
         print(workspace.describe(here, args.spec))
         return 0
-    root = ticket.home(here, args.spec)
-    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec), here))
+    root = _home(args, say=False)
+    print(status.describe(root, workflow.load_config(root), ticket.target_in(root, args.spec)))
     return 0
 
 
 def cmd_view(args):
     """The absolute path on standard output, before anything is opened; everything else on standard error."""
-    _refuse_in_workspace("view", args.spec)
-    root = ticket.home(repo_root(os.getcwd()), args.spec)
+    root = _home(args)
     config = workflow.load_config(root)
     target = ticket.target_in(root, args.spec)
     if not target.endswith(".md") and contract.SPEC_ID.fullmatch(target.upper()):
@@ -301,12 +367,17 @@ def main(argv=None):
     parser.add_argument("--version", action="version",
                         version=f"factory {identity()}, spec format {contract.SPEC_FORMAT}, "
                                 f"close format {contract.CLOSE_FORMAT}")
-    commands = parser.add_subparsers(dest="command", required=True)
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    located = argparse.ArgumentParser(add_help=False)
+    located.add_argument("--repo", metavar="NAME", help="in a workspace, a git repo with .factory/repos.json: "
+                         "the repo of its list to work in; give it first, before the other options. Without it, "
+                         "check, approve, build, view and close take the only repo where the ticket has a home "
+                         "with a spec")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--workflow", help="workflow file (default: .factory/build.json, else built in)")
     common.add_argument("--worker", action="append", metavar="ROLE=NAME", help="use this worker for a role")
 
-    check = commands.add_parser("check", parents=[common], help="validate a spec and show the plan")
+    check = subcommands.add_parser("check", parents=[located, common], help="validate a spec and show the plan")
     check.add_argument("spec", help="ticket ID or path of the spec")
     check.add_argument("--json", action="store_true", help="print the build input as JSON")
     check.add_argument("--run-checks", action="store_true", help="also run every check, without "
@@ -315,21 +386,23 @@ def main(argv=None):
                        "criterion, the names under Impact and the steps of the build")
     check.set_defaults(run=cmd_check)
 
-    begin = commands.add_parser("start", help="find the ticket's home, or switch this checkout to the "
-                                "ticket's branch (or create a worktree on it); prints the path")
+    begin = subcommands.add_parser("start", parents=[located], help="find the ticket's home, or switch this "
+                                "checkout to the ticket's branch (or create a worktree on it); prints the path. In "
+                                "a workspace it needs --repo, and a new home is always a worktree")
     begin.add_argument("id", help="ticket ID")
     _worktree_option(begin)
     begin.set_defaults(run=cmd_start)
 
-    designing = commands.add_parser("design", help="start the design session in the ticket's home; in "
-                                    "a workspace, a git repo with .factory/repos.json, in the workspace, with "
-                                    "access to every repo of its list")
+    designing = subcommands.add_parser("design", parents=[located], help="start the design session in the "
+                                    "ticket's home; in a workspace, a git repo with .factory/repos.json, in the "
+                                    "workspace, with access to every repo of its list, or with --repo in the "
+                                    "ticket's home in that repo, a worktree when it has none")
     designing.add_argument("id", help="ticket ID")
     designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
     _worktree_option(designing)
     designing.set_defaults(run=cmd_design)
 
-    repos = commands.add_parser("repo", help="in a workspace, a git repo with .factory/repos.json: add a repo "
+    repos = subcommands.add_parser("repo", help="in a workspace, a git repo with .factory/repos.json: add a repo "
                                 "to that list, clone it beside the workspace when its folder is missing, and "
                                 "commit the list; never pushes")
     repos.add_argument("action", choices=["add"], help="add: put the repo into the list")
@@ -341,7 +414,7 @@ def main(argv=None):
                        "repo is known by; can be repeated")
     repos.set_defaults(run=cmd_repo)
 
-    approve = commands.add_parser("approve", help="check a spec against the repo and approve its text")
+    approve = subcommands.add_parser("approve", parents=[located], help="check a spec against the repo and approve its text")
     approve.add_argument("spec", help="ticket ID or path of the spec")
     approve.add_argument("--yes", action="store_true", help="run the spec's commands and approve "
                          "without asking")
@@ -349,22 +422,23 @@ def main(argv=None):
                          "criterion and the names under Impact right after the summary")
     approve.set_defaults(run=cmd_approve)
 
-    run = commands.add_parser("build", parents=[common], help="build an approved spec")
+    run = subcommands.add_parser("build", parents=[located, common], help="build an approved spec")
     run.add_argument("spec", help="ticket ID or path of the spec; builds in the ticket's home, on its "
                      "branch, and checks the open chunk's uncommitted work first")
     run.set_defaults(run=cmd_build)
 
-    state = commands.add_parser("status", help="show where a spec stands and how to go on; in a "
-                                "workspace, for each of its repos with a home for the ticket; changes nothing")
+    state = subcommands.add_parser("status", parents=[located], help="show where a spec stands and how to go on; "
+                                "in a workspace, for each of its repos with a home for the ticket, or with "
+                                "--repo for that repo; changes nothing")
     state.add_argument("spec", help="ticket ID or path of the spec")
     state.set_defaults(run=cmd_status)
 
-    view = commands.add_parser("view", help="open the spec in your viewer: FACTORY_VIEWER, else the system's "
+    view = subcommands.add_parser("view", parents=[located], help="open the spec in your viewer: FACTORY_VIEWER, else the system's "
                                "program for .md files; prints the path and changes nothing")
     view.add_argument("spec", help="ticket ID, which opens its highest version, or path of the spec")
     view.set_defaults(run=cmd_view)
 
-    closing = commands.add_parser("close", help="close a built spec: the close session in the ticket's home, "
+    closing = subcommands.add_parser("close", parents=[located], help="close a built spec: the close session in the ticket's home, "
                                   "then the close record is checked, completed and committed")
     closing.add_argument("spec", help="ticket ID or path of the spec; a path counts only for its ID, "
                          "except with --record-only")
@@ -374,10 +448,10 @@ def main(argv=None):
                          "close record is complete")
     closing.set_defaults(run=cmd_close)
 
-    template = commands.add_parser("template", help="print the spec template")
+    template = subcommands.add_parser("template", help="print the spec template")
     template.set_defaults(run=cmd_template)
 
-    ev = commands.add_parser("eval", parents=[common], help="test single steps on fixture repos")
+    ev = subcommands.add_parser("eval", parents=[common], help="test single steps on fixture repos")
     ev.add_argument("case", help="all, a step id, or <step>/<case>")
     ev.add_argument("--trials", type=int, default=1, help="runs per LLM case (default 1)")
     ev.add_argument("--baseline", help="an earlier results.json to compare with")
@@ -385,10 +459,19 @@ def main(argv=None):
     ev.add_argument("--list", action="store_true", help="only list the matching cases")
     ev.set_defaults(run=cmd_eval)
 
+    for name, sub in subcommands.choices.items():
+        sub.set_defaults(parser=sub, repo=None)     # repo: for the commands without --repo
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     try:
-        return args.run(args)
+        here = repo_root(os.getcwd())
+    except FactoryError:
+        here = None     # the command itself says what is wrong, if it needs a repo
+    try:
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(commands.started_in(here))
+            args.stack = stack      # a command opens the place of its repo in it, once the repo is known
+            return args.run(args)
     except FactoryError as exc:
         print(f"factory: {exc}", file=sys.stderr)
         return 2

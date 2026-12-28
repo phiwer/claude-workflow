@@ -24,7 +24,7 @@ Then the plugin, in Claude Code:
 /reload-plugins
 ```
 
-The skills of 4.3.0 need factory 0.12.0 or later. Coming from 3.x, read
+The skills of 4.4.0 need factory 0.13.0 or later. Coming from 3.x, read
 [Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)

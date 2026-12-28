@@ -93,7 +93,7 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.12.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.13.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -529,7 +529,7 @@ to match the approved scope (`jira.md` "Refreshing an existing ticket", key
    `factory approve`; files under `.claude/workflow/` and `.claude/worktrees/` don't matter. Any other
    uncommitted file makes the build refuse: list those and ask the user to commit or stash them first.
 4. Display, with `{branch}` the branch that is checked out in `ROOT`:
-   > Spec ready: `{path}`, committed on `{branch}`. In a terminal, in `{ROOT}`:
+   > Spec ready: `{path}`, committed on `{branch}`. In a terminal, in any folder of the repo:
    > `factory approve {TICKET}` (it runs the checks, asks you and commits the approval), then
    > `factory build {TICKET}`. After the build, `factory close {TICKET}`, in a terminal.
    >

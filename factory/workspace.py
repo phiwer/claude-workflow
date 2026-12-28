@@ -6,7 +6,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-from . import approval, contract, status, ticket, workflow
+from . import approval, commands, contract, status, ticket, workflow
 from .common import (FactoryError, changed_files, commit_paths, current_ref, git, one_line, read_json, tree_state,
                      validate, write_json)
 from .session import foreground
@@ -212,12 +212,62 @@ def _commit(root, name, folder, message):
 
 # --- the other commands --------------------------------------------------------------------
 
-def refuse(root, command, target):
-    """Raises in a workspace: the command works in one of its repos."""
-    if is_workspace(root):
-        spec_id = ticket.spec_id_of(target) or target
-        raise FactoryError(f"{root} is a workspace. Run factory {command} {spec_id} in one of its repos; "
-                           f"factory status {spec_id} shows where")
+def choose(root, spec_id, repo, command, options):
+    """The repo of the list that a command for one repo works in, and its main checkout: `repo` when it is
+    given, else the only one where the ticket has a home with a spec. `command` and `options` are for the
+    lines of a refusal. Raises when it cannot choose; changes nothing."""
+    repos = load(root)
+    if repo is not None:
+        return repo, _given(root, repos, repo)
+    found = []
+    for name, entry in repos.items():
+        if not os.path.isdir(entry["path"]):
+            continue        # not checked out: does not count
+        if _has_spec(root, name, entry, spec_id):
+            found.append(name)
+    if not found:
+        names = ", ".join(repos) or "none"
+        raise FactoryError(f"no repo of the workspace {root} has a home with a spec for {spec_id}. Choose one "
+                           f"with --repo <name> (the list has: {names}); factory status {spec_id} shows "
+                           "where the ticket stands")
+    if len(found) > 1:
+        lines = "".join(f"\n  {commands.factory(command, spec_id, *options, repo=name)}" for name in found)
+        raise FactoryError(f"{spec_id} has a home with a spec in more than one repo of the workspace: "
+                           f"{', '.join(found)}. Choose one; nothing is changed:{lines}")
+    return found[0], repos[found[0]]["path"]
+
+
+def _given(root, repos, repo):
+    """The main checkout of the repo named by --repo, after the refusals."""
+    if repo not in repos:
+        raise FactoryError(f"{repo} is not a repo in {LIST} of {root}; use one of: {', '.join(repos) or 'none'}")
+    entry = repos[repo]
+    if not os.path.lexists(entry["path"]):
+        raise FactoryError(f"{repo} is not checked out: {entry['path']} is missing. Clone it with: "
+                           f"factory repo add {entry['url']}")
+    reason = problem(entry["path"], entry["url"])
+    if reason:
+        raise FactoryError(f"{entry['path']} {reason}, so it cannot be {repo}; see {LIST} in {root}")
+    return entry["path"]
+
+
+def _has_spec(root, name, entry, spec_id):
+    """Whether the ticket has a home with a spec in the repo. Raises when that cannot be told, since going
+    on could run the command in the wrong repo."""
+    def refused(reason):
+        return FactoryError(f"{name}: {reason}\nThe repo is chosen by where {spec_id} has a home with a spec, "
+                            f"so nothing is run; --repo <name> chooses another one")
+    reason = problem(entry["path"], entry["url"])
+    if reason:
+        raise refused(f"{entry['path']} {reason}; see {LIST} in {root}")
+    try:
+        home = ticket.find(entry["path"], spec_id)
+        if not home:
+            return False
+        config = workflow.load_config(home)
+        return bool(contract.versions(home, config["specDir"], spec_id))
+    except READ_ERRORS as exc:
+        raise refused(exc)
 
 
 def ticket_folder(spec_id):
@@ -263,11 +313,12 @@ def describe(root, target):
             continue
         if not home:
             continue
-        try:
-            text = status.describe(home, workflow.load_config(home), spec_id, home)
-        except READ_ERRORS as exc:
-            text = f"{exc}\n{_where_it_stands(home)}"
-        blocks.append(f"== {name}: run its commands in {home}\n{text}")
+        with commands.started_in(root, name):
+            try:
+                text = status.describe(home, workflow.load_config(home), spec_id)
+            except READ_ERRORS as exc:
+                text = f"{exc}\n{_where_it_stands(home)}"
+        blocks.append(f"== {name}: {home}\n{text}")
     if not blocks:
         return f"No repo of this workspace has a home for {spec_id} yet"
     return "\n\n".join(blocks)
@@ -324,8 +375,9 @@ def design(root, spec_id, description, log, worktree=None):
     from . import design as designing     # design.py hands over to this module
     if worktree is not None:
         raise FactoryError(f"{root} is a workspace, where factory design creates no worktree and switches no "
-                           f"checkout; the session runs factory start --worktree {spec_id} in a repo before it "
-                           "writes that repo's spec. Leave out --worktree and --no-worktree")
+                           f"checkout; the session runs factory start --repo <name> {spec_id} before it writes "
+                           "a repo's spec. Leave out --worktree and --no-worktree, or design in one repo with "
+                           f"factory design --repo <name> {spec_id}")
     if not current_ref(root):
         raise FactoryError(f"{root} has a detached HEAD, so the commit of the ticket's folder would be lost; "
                            "switch it to a branch first")
@@ -390,7 +442,8 @@ def design(root, spec_id, description, log, worktree=None):
         except READ_ERRORS:
             continue        # no home or no spec, or the status has said what is wrong
         print(f"== {name}")
-        designing.validate(home, home_config, spec_id)
+        with commands.started_in(root, name):
+            designing.validate(home, home_config, spec_id)
     return code
 
 

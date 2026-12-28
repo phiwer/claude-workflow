@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, close, contract, progress, proof, status
+from . import against_repo, approval, close, commands, contract, progress, proof, status
 from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -178,7 +178,7 @@ def _preflight(run, chunk, attempt, base, folder):
         if lost and not run.finished:
             text += "\nIf chunks are in fact on this branch and only the progress lines of their " \
                     "commits were lost, record each of those chunks as done:\n" + \
-                    "\n".join(f"  {progress.record_command(spec, c['number'])}" for c in spec["chunks"])
+                    "\n".join(f"  {progress.record_command(spec, c['number'], root)}" for c in spec["chunks"])
         return Outcome("error", f"{text}\nOtherwise: {progress.advice(root, spec, config)}")
     return Outcome("pass", "", {"finished": {str(n): c for n, c in run.finished.items()},
                                 "baseline": results})
@@ -207,7 +207,7 @@ def _settle_tree(run):
         if run.finished or not all(progress.is_design_output(p, spec["id"], run.config) for p in dirty):
             return Outcome("error", "uncommitted changes that are not work on the open chunk:\n" +
                            "\n".join(f"  - {p}" for p in dirty) +
-                           f"\nCommit or remove them. The ways on: factory status {spec['id']}",
+                           f"\nCommit or remove them. The ways on: {commands.factory('status', spec['id'])}",
                            {"dirtyFiles": dirty})
         commit_paths(root, dirty, f"{spec['id']} Add design doc")
         dirty = []

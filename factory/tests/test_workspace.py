@@ -15,9 +15,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
-from factory import cli, status, workflow, workspace  # noqa: E402
+from factory import cli, commands, status, workflow, workspace  # noqa: E402
 from factory.common import FactoryError, git, read_json  # noqa: E402
-from test_factory import DOC, SPEC  # noqa: E402
+from test_factory import DOC, GUARDRAILS, SPEC, done, review  # noqa: E402
 
 LIST = ".factory/repos.json"
 SESSION = [sys.executable, os.path.join(HERE, "fake_session.py"), "{folders}", "/x {ticket} {description}"]
@@ -505,7 +505,7 @@ class DesignTest(TicketCase):
     def test_validates_the_spec_of_each_home(self):
         self.home_in("alpha", SPEC)
         self.assertEqual(self.design("DEMO-1"), 0, self.err)
-        self.assertIn("== alpha: run its commands in", self.out)
+        self.assertIn(f"== alpha: {self.worktrees('alpha')}", self.out)
         self.assertIn("\n== alpha\n", self.out)
         self.assertNotIn("== beta", self.out)
 
@@ -516,9 +516,11 @@ class StatusTest(TicketCase):
 
     def test_shows_each_home_as_its_own_status_does(self):
         home = self.home_in("alpha", SPEC)
-        text = status.describe(home, workflow.load_config(home), "DEMO-1", home)
+        with commands.started_in(self.root, "alpha"):
+            text = status.describe(home, workflow.load_config(home), "DEMO-1")
         self.assertEqual(self.status(), 0, self.err)
-        self.assertEqual(self.out, f"== alpha: run its commands in {home}\n{text}\n")
+        self.assertEqual(self.out, f"== alpha: {home}\n{text}\n")
+        self.assertIn("factory approve --repo alpha DEMO-1", text)
 
     def test_shows_the_branch_and_files_of_a_home_without_a_spec(self):
         alpha = self.home_in("alpha", SPEC)
@@ -527,8 +529,8 @@ class StatusTest(TicketCase):
         self.assertEqual(self.status(), 0, self.err)
         blocks = self.out.rstrip("\n").split("\n\n== ")
         self.assertEqual(len(blocks), 2, self.out)
-        self.assertTrue(blocks[0].startswith(f"== alpha: run its commands in {alpha}\n"), self.out)
-        self.assertTrue(blocks[1].startswith(f"beta: run its commands in {beta}\n"), self.out)
+        self.assertTrue(blocks[0].startswith(f"== alpha: {alpha}\n"), self.out)
+        self.assertTrue(blocks[1].startswith(f"beta: {beta}\n"), self.out)
         self.assertIn("Branch: demo-1", blocks[1])
         self.assertIn("small.txt", blocks[1])
         self.assertNotIn("factory: ", self.out + self.err)
@@ -550,20 +552,205 @@ class StatusTest(TicketCase):
         self.assertIn("ticket ID", self.err)
 
 
-class RefuseTest(TicketCase):
-    def test_refuses_the_commands_of_one_repo(self):
-        for args in (["start", "demo-1"], ["start", "--worktree", "DEMO-1"], ["check", "DEMO-1"],
-                     ["approve", "DEMO-1", "--yes"], ["build", "DEMO-1"], ["view", "DEMO-1"], ["close", "DEMO-1"],
-                     ["close", "--record-only", "--force", "DEMO-1"], ["check", DOC]):
-            with self.subTest(args):
-                before = self.state(self.root), self.repos_state()
-                self.assertEqual(self.factory(*args), 2, self.out + self.err)
-                self.assertIn(f"is a workspace. Run factory {args[0]} DEMO-1 in one of its repos", self.err)
-                self.assertIn("factory status DEMO-1 shows where", self.err)
-                self.assertEqual((self.state(self.root), self.repos_state()), before)
+class OneRepoCase(TicketCase):
+    """TicketCase where alpha and beta have the factory's config, with fake_worker.py as the worker and
+    fake_session.py as the design command, committed on main."""
+    def setUp(self):
+        super().setUp()
+        self.plan = os.path.join(self.tmp, "plan.json")
+        patch = mock.patch.dict(os.environ, {"FAKE_PLAN": self.plan})
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in ("alpha", "beta"):
+            self.settings(name)
+            git(self.folder(name), "config", "user.name", "t")     # approve records it
+        self.calls()
 
-    def test_refuse_names_the_argument_without_an_id(self):
-        with self.assertRaises(FactoryError) as caught:
-            workspace.refuse(self.root, "view", "notes.md")
-        self.assertIn("factory view notes.md", str(caught.exception))
-        workspace.refuse(self.folder("alpha"), "view", "DEMO-1")     # a code repo: nothing
+    def settings(self, name, **more):
+        fake = {"adapter": "command", "command": [sys.executable, os.path.join(HERE, "fake_worker.py")]}
+        folder = self.folder(name)
+        self.write(folder, ".factory/config.json", json.dumps(
+            {"version": 1, "workers": {"fake": fake}, "roles": {"builder": "fake", "reviewer": "fake"},
+             "design": {"command": SESSION, "folder": "--add-dir={folder}"}, **more}))
+        self.write(folder, ".factory/guardrails.json", json.dumps(GUARDRAILS))
+        self.commit(folder, "the factory's settings")
+
+    def calls(self, *calls):
+        with open(self.plan, "w", encoding="utf-8") as handle:
+            json.dump({"calls": list(calls)}, handle)
+
+    def ask(self, *args, calls=(), cwd=None):
+        """Runs factory with these calls of the fake worker; the viewer is not started."""
+        self.calls(*calls)
+        with mock.patch("factory.viewer.show", return_value="(not opened)"):
+            return self.factory(*args, cwd=cwd)
+
+    def mains(self):
+        """The state of both main checkouts, with every branch of the repos."""
+        return {name: (self.state(self.folder(name)),
+                       git(self.folder(name), "for-each-ref", "--format=%(refname) %(objectname)",
+                           "refs/heads/main").stdout)
+                for name in ("alpha", "beta")}
+
+
+class OneRepoTest(OneRepoCase):
+    def assertChose(self, name):
+        self.assertTrue(self.err.startswith(f"DEMO-1: {name}\n"), self.err)
+
+    def test_runs_each_command_in_the_only_repo_with_a_spec(self):
+        home = self.home_in("beta", SPEC)
+        before = self.everything(), self.mains(), git(self.folder("alpha"), "for-each-ref").stdout
+        self.assertEqual(self.ask("check", "DEMO-1"), 0, self.out + self.err)
+        self.assertChose("beta")
+        self.assertIn(DOC, self.out)
+        self.assertEqual(self.ask("approve", "--yes", "DEMO-1"), 0, self.out + self.err)
+        self.assertChose("beta")
+        self.assertEqual(git(self.folder("beta"), "log", "-1", "--format=%s", "refs/heads/demo-1").stdout.strip(),
+                         "DEMO-1 Approve version 1: A thing: small")
+        self.assertEqual(self.ask("build", "DEMO-1", calls=(done(a="1"), done(b="2"), review())), 0,
+                         self.out + self.err)
+        self.assertChose("beta")
+        self.assertEqual(git(home, "log", "--format=%s", "-3").stdout.splitlines(),
+                         ["DEMO-1 Record build result", "DEMO-1 Add b", "DEMO-1 Add a"])
+        self.assertIn("Next: factory close --repo beta DEMO-1", self.out)
+        self.assertEqual(self.ask("view", "DEMO-1"), 0, self.out + self.err)
+        self.assertChose("beta")
+        self.assertEqual(norm(self.out.strip()), norm(os.path.join(home, DOC)))
+        code = self.ask("close", "--record-only", "DEMO-1")
+        self.assertIn(code, (0, 1), self.out + self.err)
+        self.assertChose("beta")
+        self.assertTrue(os.path.isfile(os.path.join(home, "docs/specs/demo/demo-1-thing.v1.close.md")))
+        self.assertEqual((self.everything(), self.mains(), git(self.folder("alpha"), "for-each-ref").stdout),
+                         before)
+
+    def test_several_repos_with_a_spec_refuse_with_a_line_each(self):
+        self.home_in("alpha", SPEC)
+        beta = self.home_in("beta", SPEC)
+        before = self.everything(), self.repos_state()
+        self.assertEqual(self.ask("check", "--details", "DEMO-1"), 2, self.out + self.err)
+        self.assertIn("\n  factory check --repo alpha --details DEMO-1\n", self.err)
+        self.assertIn("\n  factory check --repo beta --details DEMO-1\n", self.err)
+        self.assertEqual((self.everything(), self.repos_state()), before)
+        self.assertEqual(self.ask("view", "--repo", "beta", "DEMO-1"), 0, self.err)
+        self.assertChose("beta")
+        self.assertEqual(norm(self.out.strip()), norm(os.path.join(beta, DOC)))
+
+    def test_only_a_home_with_a_spec_counts(self):
+        self.write(self.folder("alpha"), DOC, SPEC)
+        self.commit(self.folder("alpha"), "a spec on main, which is no home of DEMO-1")
+        self.assertEqual(self.ask("view", "DEMO-1"), 2, self.out)
+        self.assertIn("--repo", self.err)
+        self.assertIn("factory status DEMO-1", self.err)
+        beta = self.home_in("beta", SPEC)
+        self.assertEqual(self.ask("view", "DEMO-1"), 0, self.err)
+        self.assertEqual(norm(self.out.strip()), norm(os.path.join(beta, DOC)))
+
+    def test_status_names_the_repo_in_every_command(self):
+        home = self.home_in("beta", SPEC)
+        self.home_in("alpha")
+        self.assertEqual(self.ask("status", "DEMO-1"), 0, self.err)
+        block = next(b for b in self.out.rstrip("\n").split("\n\n== ") if "beta:" in b.split("\n")[0])
+        self.assertTrue(block.lstrip("= ").startswith(f"beta: {home}\n"), self.out)
+        self.assertIn("factory approve --repo beta DEMO-1", block)
+        self.assertEqual(self.ask("approve", "--repo", "beta", "--yes", "DEMO-1"), 0, self.err)
+        self.assertEqual(self.ask("status", "DEMO-1"), 0, self.err)
+        self.assertIn(f"== beta: {home}\n", self.out)
+        self.assertIn("factory build --repo beta DEMO-1", self.out)
+        whole = self.out
+        self.assertEqual(self.ask("status", "--repo", "beta", "DEMO-1"), 0, self.err)
+        self.assertNotIn("DEMO-1: beta", self.err)
+        text = whole.split(f"== beta: {home}\n", 1)[1].split("\n\n== ", 1)[0].rstrip("\n")
+        self.assertEqual(self.out, text + "\n")
+        self.assertEqual(self.ask("status", "--repo", "alpha", "DEMO-1"), 2, self.out)
+
+    def test_refuses_a_repo_option_that_cannot_be_used(self):
+        before = self.everything(), self.repos_state()
+        self.assertEqual(self.ask("view", "--repo", "alpha", "DEMO-1", cwd=self.folder("alpha")), 2)
+        self.assertIn("workspace", self.err)
+        nowhere = os.path.join(self.tmp, "nowhere")
+        os.makedirs(nowhere)
+        self.assertEqual(self.ask("check", "--repo", "alpha", "DEMO-1", cwd=nowhere), 2)
+        self.assertIn("is for a workspace", self.err)
+        os.rmdir(nowhere)
+        self.assertEqual(self.ask("view", "--repo", "gamma", "DEMO-1"), 2)
+        self.assertIn("alpha, beta", self.err)
+        self.assertEqual(self.ask("view", "DEMO-1", "--repo", "beta"), 2)    # no home, no spec: as in beta
+        self.assertEqual(self.ask("check", DOC), 2)
+        self.assertIn("ticket ID", self.err)
+        self.assertEqual(self.ask("view", "--repo", "beta", DOC), 2)
+        self.assertIn("ticket ID", self.err)
+        self.assertEqual((self.everything(), self.repos_state()), before)
+
+    def test_refuses_another_name_and_a_missing_folder(self):
+        listed = self.listed()
+        listed["beta"]["alsoCalled"] = ["b"]
+        self.write(self.root, LIST, json.dumps({"version": 1, "repos": listed}))
+        self.commit(self.root, "another name")
+        self.assertEqual(self.ask("view", "--repo", "b", "DEMO-1"), 2)
+        self.assertIn("alpha, beta", self.err)
+        shutil.rmtree(self.folder("beta"))
+        self.assertEqual(self.ask("view", "--repo", "beta", "DEMO-1"), 2)
+        self.assertIn(f"factory repo add {self.url('beta')}", self.err)
+        self.assertFalse(os.path.exists(self.folder("beta")))
+
+    def test_a_repo_that_cannot_be_read_refuses(self):
+        alpha = self.home_in("alpha", SPEC)
+        self.write(alpha, ".factory/config.json", "{")
+        self.home_in("beta", SPEC)
+        self.assertEqual(self.ask("view", "DEMO-1"), 2, self.out)
+        self.assertEqual(self.out, "")
+        self.assertTrue(self.err.startswith("factory: alpha: "), self.err)
+        self.assertIn("--repo", self.err)
+        self.assertEqual(self.ask("view", "--repo", "beta", "DEMO-1"), 0, self.err)
+
+    def test_no_home_with_repo_works_as_in_the_main_checkout(self):
+        self.assertEqual(self.ask("approve", "--repo", "beta", "--yes", "DEMO-1"), 2)
+        self.assertIn("factory start --repo beta DEMO-1", self.err)
+        self.assertEqual(self.ask("build", "--repo", "beta", "DEMO-1"), 2)
+        self.assertIn("factory start --repo beta DEMO-1", self.err)
+
+
+class StartRepoTest(OneRepoCase):
+    def test_creates_a_worktree_and_leaves_the_main_checkout(self):
+        self.settings("beta", worktrees=False)
+        before = self.mains(), self.state(self.root)
+        self.assertEqual(self.ask("start", "--repo", "beta", "DEMO-1"), 0, self.err)
+        home = os.path.join(self.worktrees("beta"), "demo-1")
+        self.assertEqual(norm(self.out.strip()), norm(home))
+        self.assertEqual(git(home, "symbolic-ref", "HEAD").stdout.strip(), "refs/heads/demo-1")
+        self.assertEqual((self.mains(), self.state(self.root)), before)
+        self.assertFalse(os.path.exists(self.worktrees("alpha")))
+        self.assertEqual(self.ask("start", "--repo", "beta", "--worktree", "DEMO-1"), 0, self.err)
+        self.assertIn("already started", self.err)
+
+    def test_refuses_without_the_repo_and_with_no_worktree(self):
+        before = self.repos_state(), self.everything()
+        self.assertEqual(self.ask("start", "DEMO-1"), 2)
+        self.assertIn("factory start --repo <name> DEMO-1", self.err)
+        self.assertIn("alpha, beta", self.err)
+        self.assertEqual(self.ask("start", "--repo", "beta", "--no-worktree", "DEMO-1"), 2)
+        self.assertIn("--no-worktree", self.err)
+        self.assertEqual((self.repos_state(), self.everything()), before)
+        self.assertFalse(os.path.exists(self.worktrees("beta")))
+
+    def test_designs_in_one_repo(self):
+        before = self.subjects(), self.state(self.root), self.mains()
+        code = self.design("--repo", "beta", "DEMO-1", "fix", "it", env={"FAKE_SESSION_EXIT": "3"})
+        self.assertEqual(code, 3, self.err)
+        found = self.session()
+        home = os.path.join(self.worktrees("beta"), "demo-1")
+        self.assertEqual(norm(found["cwd"]), norm(home))
+        self.assertEqual(found["argv"], ["/x DEMO-1 fix it"])
+        self.assertEqual((self.subjects(), self.state(self.root), self.mains()), before)
+        self.assertFalse(os.path.exists(self.worktrees("alpha")))
+
+    def test_design_refuses_no_worktree_and_names_start_with_the_repo(self):
+        self.assertEqual(self.design("--repo", "beta", "--no-worktree", "DEMO-1"), 2)
+        self.assertIsNone(self.session())
+        self.assertEqual(self.design("--worktree", "DEMO-1"), 2)
+        self.assertIn("factory start --repo <name> DEMO-1", self.err)
+        self.assertIsNone(self.session())
+
+
+if __name__ == "__main__":
+    unittest.main()

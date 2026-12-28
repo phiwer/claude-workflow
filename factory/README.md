@@ -32,7 +32,8 @@ factory close --record-only DEMO-1      # only check and complete the close reco
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
 factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
-factory --version                       # e.g. factory 0.12.0 (a1b2c3d4e5), spec format 1, close format 1
+factory build --repo five-forks DEMO-1  # in a workspace: the command in that repo of its list
+factory --version                       # e.g. factory 0.13.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -99,6 +100,10 @@ folder exists but is not a worktree of the repo. It prints the folder on standar
 on standard error, so `cd "$(factory start DEMO-1)"` works. Run again, it changes nothing and prints the
 same folder.
 
+From a workspace, the same commands take `--repo <name>`, a repo of its list, and then work as in the main
+checkout of that repo; see [A ticket in several repos](#a-ticket-in-several-repos). There `start` always
+creates a worktree for a ticket without a home.
+
 Nothing records the home, or the mode it was started in: every command finds it in `git worktree list`,
 as the checkout that has one of the ticket's branches (the main checkout, or any worktree), else the
 worktree at the folder above. Two checkouts with the ticket's branches are an error. `check`, `approve`,
@@ -133,10 +138,32 @@ shared decisions, and the order of the work between the repos, belong to none of
   fishing/
 ```
 
-Where a command runs decides what it does. In a code repo everything works as described in the rest of
-this file. In a workspace, `design` and `status` work for several repos, `repo add` fills the list, and
-`start`, `check`, `approve`, `build`, `view` and `close` refuse: they name the folder as a workspace and say
-to run the command in one of its repos, where `factory status <ID>` shows the home.
+In a code repo everything works as described in the rest of this file. In a workspace, `design` and `status`
+work for several repos, `repo add` fills the list, and every other command works in one repo of the list,
+so that you never leave the workspace:
+
+- `check`, `approve`, `build`, `view` and `close` (also `--record-only`) choose the repo. `--repo <name>`
+  names it; without it, it is the only repo where the ticket has a home with a spec, approved or not. A repo
+  whose folder is missing does not count, nor one with the spec only in its main checkout on another branch.
+  With none, the command refuses and names `--repo` and `factory status <ID>`. With several, it changes
+  nothing and prints the same command once per repo, with `--repo <name>`. A repo whose home, config or spec
+  folder cannot be read, or whose folder is another repo, is refused by name, since going on could run the
+  command in the wrong repo. Then it prints `<ID>: <name>` on standard error, and does in that repo exactly
+  what it does in its main checkout: `approve` commits on the ticket's branch there, and `build` runs in its
+  home. Without a home there, `approve` and `build` refuse and name `factory start --repo <name> <ID>`.
+- `start` needs `--repo`, because it creates a branch, and creates a worktree for a ticket without a home,
+  whatever the repo's config says; `--no-worktree` is refused. A home that the ticket has, also the main
+  checkout, is used as it is.
+- `design --repo <name> <ID> [description]` is `factory design` of that repo, in a worktree when the ticket
+  has no home. Without `--repo` it is the session for all repos below.
+- `status --repo <name> <ID>` prints what `factory status` prints in that repo, with its exit code.
+
+`--repo` goes first, before the other options and the ID: `factory design --repo five-forks OPS-15 "Delete
+deploy/"` (Python 3.10 refuses the description when the ID comes first). It is refused outside a workspace,
+with a name that is not in the list (a name under `alsoCalled` does not count), and with a folder that is
+missing, where it names `factory repo add <url>`, or another repo. In a workspace every command needs a
+ticket ID; a path to a spec is refused. Every `factory` command that a command in a workspace prints has
+`--repo <name>`, and its git commands have `-C <folder>`, so each line can be pasted in the workspace.
 
 **The list.** `.factory/repos.json` is committed, and validated against
 [`repos.schema.json`](schemas/repos.schema.json). Each name is also the repo's folder beside the workspace:
@@ -168,7 +195,8 @@ asks nothing, clones a missing folder, commits the list when it differs from `HE
 of the list with another URL, and a folder that is another repo.
 
 **`factory design OPS-15 [description]`**, in the workspace, starts one design session for all the repos:
-1. It refuses `--worktree` and `--no-worktree`, a workspace with a detached `HEAD`, and an empty list.
+1. It refuses `--worktree` and `--no-worktree` (they are for `--repo`), a workspace with a detached `HEAD`,
+   and an empty list.
 2. It checks each repo's folder as `repo add` does, and leaves out one that is no git repo or has another
    `origin`, with a warning. It names the missing ones and asks once whether to clone them. For each repo it
    prints the branch and the number of uncommitted files, such as `five-forks: master, 1 uncommitted file`.
@@ -187,18 +215,19 @@ of the list with another URL, and a folder that is another repo.
 
 `design` creates no branch or worktree itself. The session keeps the shared decisions, the contracts between
 the repos and the order of the work in `notes.md` of the ticket's folder. A repo that needs a spec gets a
-home: the session runs `factory start --worktree OPS-15` in its main checkout, and writes the spec there.
+home: the session runs `factory start --repo <name> OPS-15` in the workspace, and writes the spec there.
 A small change gets no spec; it is a line in the order, to be designed later with
-`factory design --worktree OPS-15 "<what to change>"` in that repo. The order also holds the steps that no
+`factory design --repo <name> OPS-15 "<what to change>"` in the workspace. The order also holds the steps that no
 command sees, such as applying a change on a host; you tick its lines off and commit them in the workspace.
-Approve, build and close each spec in its home, as usual.
+Approve, build and close each spec from the workspace, with `--repo` when more than one repo has a spec.
 
 **`factory status OPS-15`**, in the workspace, shows each repo that has a home for the ticket, under a heading
-with its folder, followed by what `factory status OPS-15` prints in that home:
+with its home, followed by what `factory status --repo <name> OPS-15` prints, with the commands for that repo:
 
 ```
-== server-provisioning: run its commands in /home/me/server-provisioning.worktrees/ops-15
+== server-provisioning: /home/me/server-provisioning.worktrees/ops-15
 OPS-15 version 1: ...
+OPS-15 version 1 is not approved; run: factory approve --repo server-provisioning OPS-15
 ```
 
 A home without a spec, such as a small change, shows its branch and its uncommitted files. Repos without a
@@ -409,7 +438,7 @@ files and the stashes. If another branch has a newer version or a newer build, i
 |---|---|
 | Neither the code nor the plan, for example a cost limit or a crashed worker | Run it again. Or stash the chunk's uncommitted work and start the chunk over. |
 | The code | Fix it in the files that the chunk lists, then build again. When every chunk is committed, for example after a failed `verify`, commit the fix and build: that goes straight to `verify`. |
-| The plan | Run the printed git commands in the home, then write version 2. |
+| The plan | Run the printed git commands, then write version 2 in the home. |
 
 `/phiwer:wf-design DEMO-1` helps you choose: it runs `factory status`, reads the build report, says what failed
 and recommends a way on. For the first two it prints the command and ends. For the third it runs the printed git
@@ -423,7 +452,9 @@ and it goes to a worker only if it fails. The commit still lists the deviations 
 reported, as long as that run's folder exists. Any other uncommitted file is refused, with a pointer to
 `factory status DEMO-1`; so are the spec's own records, such as its token ledger, when they are uncommitted
 and the chunk does not list them: commit or restore them first. When `status` runs outside the home, its
-ways on start with `In <home>:`, because their git commands run there.
+ways on start with `The files are in <home>.`, and each git command has `-C <home>`, so that it works where you
+are. The same goes for the clean-up after a close, which has `git -C <main checkout>` when `close` runs in a
+worktree, and for the command that records a chunk.
 
 **Where version 2 starts:**
 
@@ -754,8 +785,10 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
 session in the ticket's home, `close_session.py` runs the close around its session and commits the record,
 and `session.py` runs an interactive session there, sharing the terminal. `workspace.py` handles a
-workspace: the list of repos, `repo add`, and `design` and `status` for several repos. `viewer.py` opens a spec for
-`view` and `approve`, with `FACTORY_VIEWER` or the system's program.
+workspace: the list of repos, `repo add`, `design` and `status` for several repos, and the choice of the repo for the
+other commands. `viewer.py` opens a spec for
+`view` and `approve`, with `FACTORY_VIEWER` or the system's program. `commands.py` prints the commands that
+messages name so that they work in the folder where the command was started.
 
 ```bash
 python3 factory/tests/run_parallel.py            # no LLM calls
