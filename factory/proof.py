@@ -7,6 +7,7 @@ A set-aside/ without a manifest means that nothing was changed yet."""
 import json
 import os
 import shutil
+import stat
 import time
 
 from . import against_repo, progress
@@ -181,7 +182,11 @@ def _copy(source, target):
     """A file, or a link as a link, with its mode."""
     os.makedirs(os.path.dirname(target), exist_ok=True)
     if os.path.islink(source):
-        os.symlink(os.readlink(source), target)
+        # Windows has links to files and links to folders, and only finds out which when the target exists. It may
+        # not be there yet, so the kind comes from the link that is copied. Other systems have no such attribute.
+        attributes = getattr(os.lstat(source), "st_file_attributes", 0)
+        os.symlink(os.readlink(source), target,
+                   target_is_directory=bool(attributes & stat.FILE_ATTRIBUTE_DIRECTORY))
     else:
         shutil.copy2(source, target)
 
