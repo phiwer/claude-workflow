@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-38",
+    "version": 1,
+    "file": "wf-38-simple-readme.v1.md",
+    "sha256": "503017c7d2dc007479beec436ab349bdd73caae67cd797db61027f323954af11"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-28T12:35:31+00:00",
+  "confirmedBy": "prompt",
+  "commit": "3092f833925d6594eb1b031de21f7c5114f34d36",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "docs-valid": "fail",
+    "guide": "fail",
+    "picture": "fail"
+  }
+}
