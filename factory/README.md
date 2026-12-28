@@ -25,11 +25,12 @@ factory check DEMO-1                    # validate the spec, show its summary; -
 factory approve DEMO-1                  # run its checks, show a summary, ask, record and commit the approval
 factory build DEMO-1                    # build it, in the ticket's home
 factory status DEMO-1                   # show where it stands and how to go on; changes nothing
+factory view DEMO-1                     # open the spec in your viewer; prints its path; changes nothing
 factory close DEMO-1                    # the close session in the ticket's home, then check and commit the record
 factory close --record-only DEMO-1      # only check and complete the close record: no session, no commit
 factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
-factory --version                       # e.g. factory 0.10.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.11.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -47,6 +48,9 @@ and the `results.json` of an eval.
 It exits with 2 when it cannot tell: there is no such spec, or the spec or a build report cannot be read.
 `check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
 `start` exits with 0 and prints only the folder on standard output, or with 2 when it refuses.
+`view` exits with 0 when it opened the spec, or when there is no desktop and nothing was opened, and with 2
+when the viewer fails or cannot be started, or there is no such spec here, or only another branch has it or a
+higher version of it. It prints only the absolute path on standard output, always before anything is opened.
 `design` exits with the session's exit code (128 + n when a signal n killed it), or with 2 when it refuses
 before the session: no terminal, an invalid ID or config, a program that cannot be started, or a start that
 `start` refuses. No terminal is noticed before anything is switched.
@@ -93,8 +97,9 @@ same folder.
 Nothing records the home, or the mode it was started in: every command finds it in `git worktree list`,
 as the checkout that has one of the ticket's branches (the main checkout, or any worktree), else the
 worktree at the folder above. Two checkouts with the ticket's branches are an error. `check`, `approve`,
-`build`, `status` and `close` work in the home wherever they are run; a path to a spec counts only for its
-ID. Without a home, `check`, `status` and `close` work in the checkout they are run in, and `approve` and
+`build`, `status`, `view` and `close` work in the home wherever they are run; a path to a spec counts only
+for its ID. Without a home, `check`, `status`, `view` and `close` work in the checkout they are run in, and
+`approve` and
 `build` refuse and name `factory start DEMO-1`. `approve` and `build` also refuse when the home is on
 another branch or on a detached `HEAD`. A ticket that is checked out nowhere, because the checkout moved
 on to another ticket, is normal: `status` then says which branch has it, and `Go on there: factory start
@@ -113,8 +118,11 @@ DEMO-1` when that command would get there.
    files among them, and the first sentence of each manual criterion, for you to check after the build.
    At the question, `d` prints the details (the files per chunk, a row per criterion, the names under
    Impact, the manual criteria in full, the sections the factory does not read) and asks again,
-   without running a check again. `--details` prints them right away. `--yes` skips both questions, for
-   scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
+   without running a check again. `--details` prints them right away. `o` opens the spec in
+   [your viewer](#the-viewer), prints its path and how it was opened, and asks again, also without running
+   a check again; if the viewer fails, it prints `Could not open it:` with the reason and asks again. When
+   you changed the spec in the viewer, `y` approves nothing (`changed meanwhile`): run `approve` again.
+   `--yes` skips both questions, for scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
    the text (after CRLF becomes LF), and it is committed with the spec and the rest of the ticket's
    uncommitted design output as `DEMO-1 Approve version 1: <title>`. It first checks that git can commit
    (`user.name` and `user.email`). Run on a text that is approved already, it asks nothing and commits
@@ -183,6 +191,40 @@ and a chunk with such a line on the branch is never built again. A rebase keeps 
 a squash as long as its message contains them. If they are lost, the build stops and prints the command
 that records a chunk as done. After a reverted chunk, it asks for a new version.
 *Known limit:* it does not notice a revert that was rebased afterwards, or the revert of a merge commit.
+
+### The viewer
+
+`factory view DEMO-1` opens the highest version of the spec in the ticket's home, and `factory view <path>`
+that file; a draft that is not valid yet opens too. It never switches a branch.
+
+```
+$ factory view WF-41
+/repo/docs/specs/wf/wf-41-factory-view.v1.md
+Opened with the system's program for .md files
+```
+
+When only another branch has the spec, or a higher version of it, it opens nothing and names the branch, as
+`status` does.
+
+Without a setting it opens the file with the program that the system opens `.md` files with: `xdg-open` on
+Linux, `open` on macOS, `os.startfile` on Windows. If that is Obsidian, it needs no setting: Obsidian
+1.16.2 opened a spec in a worktree outside every vault. Where there is no desktop (on Linux neither
+`DISPLAY` nor `WAYLAND_DISPLAY` set, on macOS and Windows `SSH_CONNECTION` set) it opens nothing and says so.
+
+The environment variable `FACTORY_VIEWER` names another viewer, as a command. It is personal, so it is not
+in `.factory/config.json`. It is split as a shell does, with quotes, but no shell runs it, so `~` and `$HOME`
+are not expanded; on Windows a backslash is an ordinary character. `{path}` becomes the absolute path, else
+the path is added at the end:
+
+```bash
+export FACTORY_VIEWER=code                       # VS Code
+export FACTORY_VIEWER=less                       # in the terminal
+export FACTORY_VIEWER='open -a Obsidian {path}'  # macOS, a given program
+```
+
+In a terminal the factory waits until the command ends, as git does with an editor, so `less` works, and a
+window program that does not return by itself holds the terminal until you close it. Without a terminal, as
+in the design session, it only waits 3 seconds, to notice a command that fails at once.
 
 ### The proof of new checks
 
@@ -552,7 +594,8 @@ and [`prompts/reviewer.md`](prompts/reviewer.md). The specs of the cases need no
 `progress.py` reads the finished chunks from the commits, `status.py` says where a spec stands and how to go
 on, and `close.py` checks and completes the close record. `design.py` starts the interactive design
 session in the ticket's home, `close_session.py` runs the close around its session and commits the record,
-and `session.py` runs an interactive session there, sharing the terminal.
+and `session.py` runs an interactive session there, sharing the terminal. `viewer.py` opens a spec for
+`view` and `approve`, with `FACTORY_VIEWER` or the system's program.
 
 ```bash
 python3 factory/tests/run_parallel.py            # no LLM calls

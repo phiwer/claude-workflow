@@ -213,9 +213,9 @@ class SummaryTest(FixtureCase):
         self.assertEqual(self.approve(stdin=terminal), 0, self.err)
         self.assertEqual(terminal.asked, 3)
         self.assertEqual(self.runs(log), 1)
-        first, second = self.out.split(f"{QUESTION} [y/N, d for details] ")
+        first, second = self.out.split(f"{QUESTION} [y/N, d for details, o to open it] ")
         self.assertNotIn("Files:", first)
-        self.assertIn(f"{QUESTION} [y/N] ", second)
+        self.assertIn(f"{QUESTION} [y/N, o to open it] ", second)
         details = second.split(QUESTION)[0]
         for line in ("Files:", "  Chunk 1: Rename shorten to shortened   (AC3)", "    change report.py",
                      "    delete legacy.py", "Criteria:",
@@ -254,7 +254,7 @@ class SummaryTest(FixtureCase):
         terminal = Terminal("y", "y")
         self.assertEqual(self.approve("DEMO-2", "--details", stdin=terminal), 0, self.err)
         self.assertEqual(terminal.asked, 2)
-        self.assertIn(f"{QUESTION} [y/N] ", self.out)
+        self.assertIn(f"{QUESTION} [y/N, o to open it] ", self.out)
         self.assertNotIn("d for details", self.out)
         self.assertLess(self.out.index("Files:"), self.out.index(QUESTION))
 

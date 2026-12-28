@@ -89,7 +89,7 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.9.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.11.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -476,7 +476,20 @@ filtering is the point.
 ## Step 7: Approval
 
 Only the user approves. When all gates for the tier are met, summarize the design in a few
-lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. On yes:
+lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. Each time
+you ask, offer a choice to open the spec first in the user's own viewer.
+
+**Open the spec.** When the user picks it, run `factory view {TICKET}` and pass on what it printed,
+the path included, then ask the same question again. Do so whether it opened the spec, said that
+there is no desktop, or failed with exit 2. Comments that come back go straight into the session as
+usual.
+
+The user may have edited the file in the viewer. So after every answer that follows an opening, read
+the spec again before you do anything else with it. If the text changed, say in a line or two what
+changed. The edits are the user's own, so a yes covers them, unless you see a problem in them: then
+say so and ask again.
+
+On yes:
 
 1. Tick the gates and note the approval in the Decisions log.
 2. Run `factory check {TICKET} --run-checks` once more (see "Long check runs" in Step 4). It must
