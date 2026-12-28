@@ -102,10 +102,16 @@ It works, also with relative paths. It lost because it is specific to one vendor
 - 2026-12-28, user: the list of repos is neutral, and `factory design` turns it into the agent's option.
 - 2026-12-28, Claude: tried a session in the workspace. It chose the right repos, but Claude Code blocked shell reads of
   the repos beside it until they were added as folders.
+- 2026-12-28, user: the repos are in a configuration that the factory reads; the factory also checks a repo out and adds
+  it to that configuration.
 
 ## Open questions
 - How `factory design` finds the workspace, and how `/wf-design` works from a start folder that is not the spec's repo.
-- The format of the list, and whether it is the routing table itself or a file of its own.
+- The configuration. Proposed by Claude: `repos.json` in the workspace, the only list, with a name, git URL, purpose and
+  other names per repo; `AGENTS.md` points to it and has no table of its own.
+- The command. Proposed by Claude: `factory repo add <git URL>` clones the repo beside the workspace, or uses the checkout
+  that is there when its `origin` matches, and never changes that one. It then adds the entry and commits it.
+- How a session that is running gets access to a repo that is added during the design.
 - Whether a session gets access to every repo of the list or only to some.
 - How a repo is added during the design, and whether a later session has to name the repos again.
 - How the specs name each other and where their order is written.
