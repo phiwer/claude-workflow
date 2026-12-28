@@ -39,7 +39,7 @@ uv tool upgrade phiwer-factory
 /reload-plugins
 ```
 
-The skills of 4.0.0 need factory 0.9.0 or later. Coming from 3.x, read
+The skills of 4.2.0 need factory 0.11.0 or later. Coming from 3.x, read
 [Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
@@ -171,6 +171,7 @@ after the close. 4.0.0 drops it.
 | `/phiwer:wf-design` | Opus | The **Elephant**: proposes a tier (small / medium / large), creates the spec early and keeps it current while you plan, argues the design with you toward six gates, dispatches **researchers**, tests the spec with a **goldfish** (fresh subagent given only its path), runs a **critic** for large tier (optional for medium), plus opt-in [lens critics](#critic-lenses) when the design has such risks. It checks the spec with `factory check --run-checks`, asks whether you agree, and prints the next two commands. It never runs them. After a [stopped build](#after-a-stopped-build) it helps you choose how to go on, and writes version 2 if the plan was wrong. |
 | `factory design` | none | In a terminal, anywhere in the repo. Runs `factory start`, then opens the `/wf-design` session in the ticket's home, with your description. When the session ends, it prints `factory status` and checks an unapproved draft without running its checks. |
 | `factory start` | none | In a terminal, or run by `/wf-design`. Gives the ticket its own branch and prints its home: by default your checkout, switched to that branch, or with `--worktree` a worktree beside it. The design, the approval, the build and the close happen there. |
+| `factory view` | none | In a terminal, anywhere in the repo, or run by `/wf-design` when you ask it to open the spec. Prints the path of the spec in the ticket's home and opens it in your viewer: `FACTORY_VIEWER`, else the system's program for `.md` files. Changes nothing. |
 | `factory approve` | none | In a terminal. Compares the spec with the repo, runs its checks, asks you, records your approval with the hash of the text, and commits it with the spec. From then on nobody edits the spec. |
 | `factory build` | Opus by default, see [Factory](#factory) | In a terminal, in the ticket's home; do not edit files there or switch its branch until it ends. A fresh builder implements each chunk; a script runs the [guardrails](#guardrails), tries a failing chunk again a limited number of times, and commits. At the end come every check once more, a review, and a build report. If it stops before that, `factory status` shows how to go on. |
 | `factory close` | Sonnet | In a terminal, anywhere in the repo, before the merge. Opens the close session in the ticket's home, which goes through the build's review findings, later commits and the manual criteria with you, writes a short retrospective into the [close record](#specs), and feeds lessons into CLAUDE.md / `.claude/rules`. When the session ends, the factory checks the record, completes and commits it, and prints the clean-up for after the merge. A complete record skips the session; `--force` opens it anyway. |
@@ -222,6 +223,7 @@ factory check TRA-1                   # validate a spec and show the plan
 factory approve TRA-1                 # compare it with the repo, ask you, commit the approval
 factory build TRA-1                   # build it, in the ticket's home
 factory status TRA-1                  # show where it stands and how to go on; changes nothing
+factory view TRA-1                    # open the spec in your viewer; changes nothing
 factory close TRA-1                   # the close session in the ticket's home, then check and commit the record
 factory close --record-only TRA-1     # only check and complete the close record: no session, no commit
 factory template                      # print the spec format
@@ -232,6 +234,10 @@ you have something left to do in the record, and 2 when it cannot close. `--reco
 its 0 only means that the record is complete; its 1 and 2 are the same. The session of `factory close` is
 the `close` key of `.factory/config.json`, beside `design`, and by default runs Claude Code with Sonnet. The
 details are in [factory/README.md](factory/README.md).
+
+`factory view` and `o` at the question of `factory approve` open the spec with the system's program for
+`.md` files, which may be Obsidian without any setting, or with the command in the environment variable
+`FACTORY_VIEWER`, such as `code` or `less`, see [The viewer](factory/README.md#the-viewer).
 
 Python code runs the steps, the guardrails and the commits, and calls an LLM only to implement a
 chunk and to review the result. An approved spec never changes: progress is in the commit messages,
