@@ -9,11 +9,11 @@ version: 1
 
 ## Design gates
 - [x] 1. Problem stated and agreed
-- [ ] 2. Assumptions challenged
+- [x] 2. Assumptions challenged
 - [x] 3. First design proposed by Claude, argued to a choice
 - [x] 4. Alternatives recorded
-- [ ] 5. File-level plan and acceptance criteria
-- [ ] 6. Goldfish clean (large: critic clean too)
+- [x] 5. File-level plan and acceptance criteria
+- [x] 6. Goldfish clean (large: critic clean too)
 
 ## Problem
 A ticket, its home and its design session belong to one repo. Some changes touch more than one: OPS-15 changes how two
@@ -478,6 +478,8 @@ checkouts of each repo, and somebody has to keep the second one fresh.
   accepted and settled in the text.
 - 2026-12-28, user: agreed to the fixes, and that the session stops for a repo whose home is the main checkout, over
   accepting it as the home.
+- 2026-12-28, user: agreed with the design, and accepted that no fresh reader has tested the edits after the second
+  goldfish round and the critic.
 
 ## Open questions
 None
