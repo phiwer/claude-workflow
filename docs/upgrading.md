@@ -1,0 +1,106 @@
+# Upgrading
+
+How to update the factory and the plugin, and what to do when you come from an older version.
+
+- [Updating](#updating)
+- [Upgrading to 4.0.0](#upgrading-to-400)
+- [Upgrading to 3.5.0](#upgrading-to-350)
+- [Upgrading to 3.3.0](#upgrading-to-330)
+- [Upgrading to 3.0.0](#upgrading-to-300)
+
+## Updating
+
+After the repo changes, update the factory first:
+
+```bash
+uv tool upgrade phiwer-factory
+```
+
+Then the plugin, in Claude Code:
+
+```
+/plugin marketplace update phiwer
+/plugin update phiwer
+/reload-plugins
+```
+
+The skills of 4.2.0 need factory 0.11.0 or later. Coming from 3.x, read
+[Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
+[Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
+[Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
+first.
+
+When a plugin release changes the generated part of the project agents, see
+[Upgrading after a plugin update](reference.md#upgrading-after-a-plugin-update).
+
+The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
+removed in 2.0.0. It is still available at the git tag `v1-final`.
+
+## Upgrading to 4.0.0
+
+The close skill is gone: a ticket is closed with `factory close TRA-1` in a terminal, which starts the close
+session in the ticket's home, then checks the close record and commits it. What to do:
+
+1. **Upgrade the factory** to 0.9.0 or later: `uv tool upgrade phiwer-factory`.
+2. **Close a ticket with `factory close <ID>`** in a terminal, anywhere in the repo, instead of the skill in a
+   Claude Code session.
+3. **Scripts and CI** that ran `factory close <ID>` to check a close record run
+   `factory close --record-only <ID>` now: it asks nothing, starts no session and commits nothing.
+4. **Specs are no longer removed after a close.** The setting for that in `project-config.json` is ignored;
+   a project that wants them gone runs `git rm` itself.
+
+## Upgrading to 3.5.0
+
+A ticket is now worked on in your own checkout by default: `factory start TRA-1` switches the checkout it
+runs in to the ticket's branch, and a worktree is an option (see
+[Where a ticket is worked on](../factory/README.md#where-a-ticket-is-worked-on)). What to do:
+
+1. **Upgrade the factory** to 0.7.0 or later: `uv tool upgrade phiwer-factory`.
+2. **To keep a worktree per ticket**, as in 3.3.0 and 3.4.0, set `"worktrees": true` in
+   `.factory/config.json` and commit it. For one ticket, `factory start --worktree TRA-1` or
+   `factory design --worktree TRA-1` does the same.
+3. **Worktrees that exist stay in use:** a ticket whose branch is checked out in one keeps it as its home,
+   whatever the setting.
+
+A switch needs a tree without changed, staged or untracked files that git does not ignore, and a new
+ticket branch now starts at the default branch, not at your `HEAD`.
+
+## Upgrading to 3.3.0
+
+With 3.3.0, every ticket got its own branch and worktree, named after its ID, from the first draft to the
+close. Since 3.5.0 the worktree is an option, see above. What was to do for 3.3.0:
+
+1. **Upgrade the factory** to 0.5.0 or later: `uv tool upgrade phiwer-factory`. `factory build` takes no
+   branch option any more, and finds out by itself whether a stopped chunk's work is uncommitted.
+2. **Finish tickets in flight** with the plugin they were started with, or start them again with
+   `factory start <ID>` once their branch is named after the ID (`tra-1`, or `tra-1-v2` for version 2).
+3. **Run `/phiwer:wf-init`** and choose "Upgrade agents to current template". It offers to remove the
+   worktree switch from `project-config.json`: Claude Code's own worktrees (`.claude/worktrees/`) are no
+   longer used.
+
+## Upgrading to 3.0.0
+
+`/wf-build` is gone: `factory build` builds every spec. Specs have a new format, in which nothing edits
+a spec after you have approved it, and the close skill writes a close record beside it instead. What to do:
+
+1. **Close old-format tickets first**, with the close skill of 2.x: every ticket that `/wf-build` has
+   built, or has started to build, and that is not closed yet. The close skill of 3.0.0 refuses them. A
+   design doc that is not built yet is written again: after the upgrade, `/wf-design <TICKET>` reads the
+   old doc as input for a new spec. Docs that are closed already stay as they are.
+2. **Install the factory**, or upgrade it: `uv tool install git+https://github.com/phiwer/claude-workflow`,
+   or `uv tool upgrade phiwer-factory`. `factory --version` has to show 0.5.0 or later.
+3. **Update the plugin**, as under [Updating](#updating).
+4. **In each project, run `/phiwer:wf-init`** and choose "Upgrade agents to current template". Besides
+   the agents, it deals with these, and asks before each change to the config:
+   - `designTemplate` is retired and removed. The questions of the `frontend` and `ddd-hexagonal`
+     templates are bundled [critic lenses](reference.md#critic-lenses) now. For a template of your own, it
+     drafts a lens file from the template's sections and sets `lensFile`.
+   - `.factory/guardrails.json` is needed for a build. If the project has none, it proposes one.
+   - `.factory/config.json` is needed when `specDir` is not `docs/specs`.
+   - In a local-only setup, `specDir` may no longer be in `.git/info/exclude`, because the factory
+     refuses to build a spec that git ignores.
+5. **Commit `.factory/guardrails.json`**, and `.factory/config.json` and the lens file if there are any.
+   Without check commands, `{"version": 1, "checks": []}` is enough.
+
+The setting that removes a spec after its close still works, but removes the spec in a commit of its own
+after the close. 4.0.0 drops it.

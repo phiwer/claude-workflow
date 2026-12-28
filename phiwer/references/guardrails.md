@@ -14,9 +14,11 @@ README.
 ## When guardrails are active
 
 Exactly when `.factory/guardrails.json` exists in `HEAD`:
-`git cat-file -e HEAD:.factory/guardrails.json` succeeds. `factory build` needs the file; a project
-without check commands commits `{"version": 1, "checks": []}`. A newly written config takes effect once
-it is committed.
+`git cat-file -e HEAD:.factory/guardrails.json` succeeds. The factory needs the file: `factory check`,
+`approve` and `build` refuse while it is not in `HEAD`. A project without check commands commits
+`{"version": 1, "checks": []}`. A newly written config takes effect once it is committed. `/wf-init` offers
+to write it: it proposes checks from `CLAUDE.md` and never overwrites an existing file. Or write it by
+hand from the example below.
 
 **Stated limit.** The script sees only what `git status` shows: a builder can hide a file from it
 (`git update-index --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`). The project's
@@ -74,14 +76,17 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   matched against the whole `/`-separated repo-relative path, anchored, case-sensitive;
   backslashes become `/`. `**/` is zero or more whole directories, any other `**` is any
   characters including `/`, `*` is any characters except `/`, `?` is one character except `/`,
-  everything else is literal. A pattern without `/` matches only a file in the repo root.
-  `src/**` matches `src/A.java` and `src/a/B.java`; `**/pom.xml` matches `pom.xml` and
+  everything else is literal. There is no negation and there are no character classes. A pattern
+  without `/` matches only a file in the repo root. `src/*.java` matches `src/A.java` but not
+  `src/a/B.java`; `src/**` matches `src/A.java` and `src/a/B.java`; `**/pom.xml` matches `pom.xml` and
   `a/b/pom.xml`; `CLAUDE.md` does not match `docs/CLAUDE.md`.
 - **Read from a commit**, never from the working tree: at `--base` in chunk mode, at `HEAD` in
   `--all`. A builder can neither edit nor delete it to change its verdict.
 - **Fixed rules.** `.factory/guardrails.json` is always protected and can never be authorized. A
   path matching `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still
   judged as shrink-only. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
+- **Scope.** Every changed file, test files included, must be listed for the chunk in the spec, under
+  `create`, `change` or `delete`, or the chunk fails with a `scope` failure. Shrink-only files are exempt.
 - **Test paths.** The script reads and validates `testPaths` (a list of strings, else exit 2), but
   judges nothing with it. The factory uses it: in the `guardrails` step it proves each new check of a spec
   by running it with the chunk's other files set back to the state before the chunk; a check that still
@@ -97,7 +102,9 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 ## The script: `run-guardrails.py`
 
 Stdlib only; never edits, reverts, stages or commits. Always started from the repo (or worktree)
-root. It deletes any file at `--report` at start, so a stale report is never read as this run's.
+root. It deletes any file at `--report` at start, so a stale report is never read as this run's. The
+factory brings its own copy and runs it for you; to run the project's checks by hand, use `--all` from the
+repo root.
 
 ```
 python3 run-guardrails.py --scope <file> --base <sha> --attempt <k> --report <path>
@@ -169,9 +176,34 @@ what happened to the file), `missing` (`path`, `op`: what should have happened),
 for `check-changed-tree` also `changedByChecks` and `checksRun`. Only `seconds` varies between
 runs on the same tree.
 
+**Options.**
+
+| Option | Used in | Meaning |
+|--------|---------|---------|
+| `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
+| `--scope <file>` | both modes | Written by the factory from the approved spec. Without `--all`: judge the uncommitted change against what the file says the chunk may do, then run the checks. With `--all`: also run the spec's own checks. |
+| `--base <sha>` | chunk mode | `HEAD` as recorded before the builder started. The config is read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
+| `--attempt <k>` | chunk mode | Integer ≥ 1, copied into the report. |
+| `--report <path>` | both modes | Where the JSON report is written. Always required. |
+
 **Stdout** is at most 30 lines: `guardrails: PASS|FAIL|ERROR (chunk n, attempt k)` (or `(all)`),
 up to 15 path-failure lines, each failing check with the tail of its output, and `report: <path>`
 last.
+
+## In a build
+
+Chunks are built one at a time, and the checks run after each attempt:
+
+- **Pass:** the chunk is committed.
+- **Fail:** a new builder fixes forward from the failure report, up to `maxAttempts` attempts per chunk
+  (default 3). After the last one the chunk is **parked**: nothing is committed, the build stops, and
+  the work stays in the tree. `factory status` prints the ways on, see
+  [After a stopped build](../../factory/README.md#after-a-stopped-build).
+- **Error** (bad config, a check that cannot start or that writes into the tree): the build stops, with
+  no retry.
+
+After the last chunk every check runs once more. `factory close` runs them again when the branch was
+rebased or got more commits after the build. Growing a shrink-only baseline is a human edit.
 
 ## Rule ids and coverage
 
@@ -186,3 +218,19 @@ last.
   a bracketed id. `phiwer/scripts/check-rule-coverage.py` (run by the close session of `factory close`) prints which rules
   have a check behind them and which are prose only. A check usually enforces part of a rule, so
   reviewers keep judging every rule.
+
+**The script** `check-rule-coverage.py`, run from the repo root:
+
+```
+python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' --config .factory/guardrails.json
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--rules <path or glob>…` | The prose rule files. The script expands globs itself; paths that do not exist are skipped. |
+| `--config <path>` | The guardrails config, read from the working tree. Required, but the file may be absent: then every rule is `prose only`. |
+
+It prints a table `| Rule | Text | Enforced by |`, one row per active rule sorted by id, then any stale
+mappings. Exit codes: `1` on a stale mapping (a check names an unknown id, a missing file, a path not
+matched by `ruleFiles` or an ADR whose status is superseded, deprecated or rejected, or an id is defined
+twice), `2` on an unreadable config or, when `ruleFiles` is used, outside a git repository, else `0`.

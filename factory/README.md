@@ -104,7 +104,11 @@ for its ID. Without a home, `check`, `status`, `view` and `close` work in the ch
 `build` refuse and name `factory start DEMO-1`. `approve` and `build` also refuse when the home is on
 another branch or on a detached `HEAD`. A ticket that is checked out nowhere, because the checkout moved
 on to another ticket, is normal: `status` then says which branch has it, and `Go on there: factory start
-DEMO-1` when that command would get there.
+DEMO-1` when that command would get there. With the first ticket's work committed, `factory start DEMO-2`
+switches the checkout to the second one, and `factory start DEMO-1` switches it back.
+
+The skills' context file lives in the home too, under `.claude/workflow/`; only `project-config.json` is
+read from the main checkout, which a worktree lacks.
 
 ## From spec to build
 
@@ -147,6 +151,17 @@ DEMO-1` when that command would get there.
    session anyway. `--record-only` only checks and completes the record, for scripts and for the session's
    own feedback. After a rebase, a merge or commits that followed the build, it runs every check again and
    searches for removed names.
+5. **Merge** the branch as you always do. A rebase between the build and the close is fine; a squash is not,
+   because `factory close` finds the build by its commits. Then run the clean-up that `close` printed.
+
+**With `/wf-design`.** `factory design DEMO-1 [description]` runs `factory start`, then opens the
+`/wf-design` session in the ticket's home, with your description. `/wf-design` started by hand runs
+`factory start` itself: when the home is the checkout of its session, it goes on there; when it is a
+worktree, it sends you to `factory design DEMO-1`, which goes on in the worktree with the description you
+gave it (attach any images again there). `/wf-design` commits each draft in the home (`DEMO-1 Draft
+version 1`) and never pushes: push the branch to share a draft. It runs `factory view` when you ask it to
+open the spec, and `factory check --run-checks` before it asks whether you agree. It prints `factory
+approve` and `factory build` and runs neither.
 
 `check` prints the same summary, with `Valid, and fits the repo.` and the approval's state under the path,
 and says `Checks: not run` unless `--run-checks` runs them too, without asking. `--details` adds the details
@@ -300,6 +315,12 @@ files and the stashes. If another branch has a newer version or a newer build, i
 | Neither the code nor the plan, for example a cost limit or a crashed worker | Run it again. Or stash the chunk's uncommitted work and start the chunk over. |
 | The code | Fix it in the files that the chunk lists, then build again. When every chunk is committed, for example after a failed `verify`, commit the fix and build: that goes straight to `verify`. |
 | The plan | Run the printed git commands in the home, then write version 2. |
+
+`/phiwer:wf-design DEMO-1` helps you choose: it runs `factory status`, reads the build report, says what failed
+and recommends a way on. For the first two it prints the command and ends. For the third it runs the printed git
+commands once you agree, writes version 2, and goes through the design gates that the change touches.
+`factory close` closes the highest version, the close session names the earlier ones in the close record, and
+the clean-up that it prints lists the ticket's stashes and the old branches that you can delete.
 
 **Going on with a chunk** needs no option. When a build of this version got past `preflight` before, a
 chunk is open, and every uncommitted file is one that the open chunk lists, the build checks that work first,
@@ -469,7 +490,7 @@ A step may have a `title`, which a build prints in place of its `id`; the defaul
 one, such as `Checking the starting point` for `preflight`. On a `forEach` group it has no effect.
 
 Paths are relative to the workflow file. The checks themselves are in `.factory/guardrails.json`,
-see the main README; a build needs that file committed.
+see [the guardrails reference](../phiwer/references/guardrails.md); a build needs that file committed.
 
 ### 3. Workers
 
@@ -521,6 +542,43 @@ writes to `.factory/runs/<id>/close/prompt.md`: the facts of the ticket, then
 
 A builder has a shell and is **not sandboxed**. The guardrails judge what it leaves in the repo,
 not what it does elsewhere. Run builds in a container when that matters.
+
+### Config keys
+
+`.factory/config.json` is committed, and validated against [`config.schema.json`](schemas/config.schema.json).
+Without the file the defaults of [`defaults/config.json`](defaults/config.json) apply. A key of the file
+replaces the default, except `roles` and `workers`, which are merged by name. The factory does not read
+`.claude/workflow/project-config.json`: if the project's `specDir` is not `docs/specs`, it has to be in both
+files.
+
+```json
+{"version": 1, "specDir": "docs/my-specs"}
+```
+
+| Key | Meaning | Default |
+|---|---|---|
+| `version` | the integer `1`; required | |
+| `specDir` | the folder of the specs, one subfolder per ID prefix | `docs/specs` |
+| `reportDir` | the folder of the build reports | `docs/builds` |
+| `maxCostUsdPerRun` | the cost limit of one build, in USD: once its LLM calls have cost this much, it stops before the next one | `25` |
+| `worktrees` | `true`: a new ticket gets a worktree of its own; `false`: `factory start` switches the checkout it runs in, see [Where a ticket is worked on](#where-a-ticket-is-worked-on) | `false` |
+| `design` | the design session of `factory design`; replaces the default whole | |
+| `design.command` | its argv, with `{ticket}` and `{description}` | `["claude", "/phiwer:wf-design {ticket} {description}"]` |
+| `close` | the close session of `factory close`; replaces the default whole | |
+| `close.command` | its argv, with `{ticket}` and `{prompt_file}` | `["claude", "--model", "sonnet", "Read {prompt_file} and follow it, to close {ticket}."]` |
+| `roles` | the worker of each role, `builder` and `reviewer`; `--worker <role>=<name>` overrides one for a run | `{"builder": "opus", "reviewer": "opus"}` |
+| `workers` | the workers by name; the built-in ones are `opus` and `sonnet`, whose values are the defaults below. A worker of the file replaces the built-in one of the same name whole | |
+| `workers.<name>.adapter` | `claude` or `command`; required | `claude` for both |
+| `workers.<name>.model` | the model; required for `claude` | `claude-opus-5-5` for `opus`, `claude-sonnet-5-5` for `sonnet` |
+| `workers.<name>.effort` | the effort, passed to Claude Code as `--effort` | `medium` for both |
+| `workers.<name>.maxCostUsd` | the cost limit of one LLM call, in USD | `5` for `opus`, `3` for `sonnet` |
+| `workers.<name>.timeoutSec` | after this many seconds the call is stopped and fails | `3600` for both |
+| `workers.<name>.command` | the argv of a `command` worker, and only there; with `{prompt_file}`, `{schema_file}`, `{output_file}`, `{model}`, `{effort}` and `{access}` | |
+
+So by default the builder and the reviewer run on Opus, the design session on the model that
+`/wf-design` asks for in its first turn and on your own default model after that, and the close session on
+Sonnet. To run the whole design session on one model, set `design.command`, as in the example under
+[Workers](#3-workers).
 
 ### 4. Output
 
