@@ -5,8 +5,10 @@ ticket stands; facts about versions, commits and branches come from there, never
 git. Your part is to explain them, to recommend a way on, and to write the new version if the plan is
 wrong. There are three ways on: run it again, fix the code, correct the plan.
 
-Everything here runs in `ROOT`, the ticket's home (Step 0 of the skill), also the git commands that `status`
-prints. When `status` was run elsewhere it starts its ways on with `In <path>:`; that path is `ROOT`.
+Everything here is for `ROOT`, the ticket's home (Step 0 of the skill), also the git commands that `status`
+prints. When `status` was run in another folder, its ways on start with `The files are in <path>.`, that path is
+`ROOT`, and each git command has `-C <path>`: run it as it is printed, from any folder. Run in `ROOT`, `status`
+prints them without `-C`.
 
 Start at the section that fits what `status` printed:
 - the ways on: section 1
@@ -55,7 +57,8 @@ The tier is the one in the context file. Without a context file, ask the user fo
 
 1. **Settle what is in the way.** If `status` names files to commit or restore first, settle that with the user
    and run `factory status {TICKET}` again.
-2. **Run the shown git commands** of the third way unchanged, in one call, in `ROOT`. If one fails, show the message and stop.
+2. **Run the shown git commands** of the third way unchanged, in one call: in `ROOT`, or as they are when they
+   have `-C <path>`. If one fails, show the message and stop.
    - No commands, only `write version <n>`: stay on the branch.
    - It asks for a new ticket ID: say so, and stop.
    - It names a worktree that has the branch, or a branch to rename first: say so, and stop.
