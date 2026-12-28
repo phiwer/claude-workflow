@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 548" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="title">Who does what, from start to merge</title>
+  <desc id="desc">Six stages from left to right: start, design, approve, build, close, merge. Three lanes: the human decides, the software gives the same result every time, the LLM judges. The text under the picture in README.md says the same.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#374151"/></marker>
+  </defs>
+  <rect width="1180" height="548" rx="10" fill="#ffffff"/>
+
+  <!-- Lanes -->
+  <rect x="12" y="56" width="1156" height="142" rx="6" fill="#dcfce7" fill-opacity="0.35"/>
+  <text x="24" y="122" font-size="17" font-weight="700" fill="#15803d">Human</text>
+  <text x="24" y="142" font-size="13" fill="#374151">decides</text>
+  <rect x="12" y="206" width="1156" height="142" rx="6" fill="#dbeafe" fill-opacity="0.35"/>
+  <text x="24" y="272" font-size="17" font-weight="700" fill="#1d4ed8">Software</text>
+  <text x="24" y="292" font-size="13" fill="#374151">same result</text>
+  <rect x="12" y="356" width="1156" height="142" rx="6" fill="#fde7c8" fill-opacity="0.35"/>
+  <text x="24" y="422" font-size="17" font-weight="700" fill="#b45309">LLM</text>
+  <text x="24" y="442" font-size="13" fill="#374151">judgment</text>
+
+  <!-- Stages -->
+  <text x="172" y="38" font-size="17" font-weight="700" text-anchor="middle" fill="#111827">1 Start</text>
+  <text x="348" y="38" font-size="17" font-weight="700" text-anchor="middle" fill="#111827">2 Design</text>
+  <text x="535" y="38" font-size="17" font-weight="700" text-anchor="middle" fill="#111827">3 Approve</text>
+  <text x="726" y="38" font-size="17" font-weight="700" text-anchor="middle" fill="#111827">4 Build</text>
+  <text x="942" y="38" font-size="17" font-weight="700" text-anchor="middle" fill="#111827">5 Close</text>
+  <text x="1107" y="38" font-size="17" font-weight="700" text-anchor="middle" fill="#111827">6 Merge</text>
+  <path d="M240 20V498" stroke="#9ca3af" stroke-width="1" stroke-dasharray="2 5"/>
+  <path d="M456 20V498" stroke="#9ca3af" stroke-width="1" stroke-dasharray="2 5"/>
+  <path d="M614 20V498" stroke="#9ca3af" stroke-width="1" stroke-dasharray="2 5"/>
+  <path d="M838 20V498" stroke="#9ca3af" stroke-width="1" stroke-dasharray="2 5"/>
+  <path d="M1046 20V498" stroke="#9ca3af" stroke-width="1" stroke-dasharray="2 5"/>
+
+  <!-- Steps -->
+  <rect x="112" y="90" width="120" height="74" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="172" y="123" font-size="14" text-anchor="middle" fill="#111827">Describes</text>
+  <text x="172" y="141" font-size="14" text-anchor="middle" fill="#111827">the change</text>
+  <rect x="112" y="240" width="120" height="74" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="172" y="264" font-size="14" text-anchor="middle" fill="#111827">Makes the</text>
+  <text x="172" y="282" font-size="14" text-anchor="middle" fill="#111827">branch, opens</text>
+  <text x="172" y="300" font-size="14" text-anchor="middle" fill="#111827">the session</text>
+  <rect x="248" y="90" width="200" height="74" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="348" y="123" font-size="14" text-anchor="middle" fill="#111827">Argues the design,</text>
+  <text x="348" y="141" font-size="14" text-anchor="middle" fill="#111827">decides</text>
+  <rect x="338" y="240" width="110" height="74" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="393" y="273" font-size="14" text-anchor="middle" fill="#111827">Validates</text>
+  <text x="393" y="291" font-size="14" text-anchor="middle" fill="#111827">the spec</text>
+  <rect x="248" y="390" width="200" height="74" rx="6" fill="#fde7c8" stroke="#b45309" stroke-width="1.5"/>
+  <text x="348" y="414" font-size="14" text-anchor="middle" fill="#111827">Proposes a design,</text>
+  <text x="348" y="432" font-size="14" text-anchor="middle" fill="#111827">writes the spec, tests it</text>
+  <text x="348" y="450" font-size="14" text-anchor="middle" fill="#111827">with a fresh reader</text>
+  <rect x="464" y="90" width="142" height="74" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="535" y="123" font-size="14" text-anchor="middle" fill="#111827">Approves</text>
+  <text x="535" y="141" font-size="14" text-anchor="middle" fill="#111827">the spec</text>
+  <rect x="464" y="240" width="142" height="74" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="535" y="264" font-size="14" text-anchor="middle" fill="#111827">Runs its checks,</text>
+  <text x="535" y="282" font-size="14" text-anchor="middle" fill="#111827">then commits</text>
+  <text x="535" y="300" font-size="14" text-anchor="middle" fill="#111827">the approval</text>
+  <rect x="622" y="90" width="208" height="74" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="726" y="114" font-size="14" text-anchor="middle" fill="#111827">Only if it stops: run again,</text>
+  <text x="726" y="132" font-size="14" text-anchor="middle" fill="#111827">fix the code,</text>
+  <text x="726" y="150" font-size="14" text-anchor="middle" fill="#111827">or correct the plan</text>
+  <rect x="622" y="240" width="208" height="74" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="726" y="273" font-size="14" text-anchor="middle" fill="#111827">Checks files and tests,</text>
+  <text x="726" y="291" font-size="14" text-anchor="middle" fill="#111827">commits each chunk</text>
+  <rect x="622" y="390" width="98" height="74" rx="6" fill="#fde7c8" stroke="#b45309" stroke-width="1.5"/>
+  <text x="671" y="423" font-size="14" text-anchor="middle" fill="#111827">Writes</text>
+  <text x="671" y="441" font-size="14" text-anchor="middle" fill="#111827">one chunk</text>
+  <rect x="732" y="390" width="98" height="74" rx="6" fill="#fde7c8" stroke="#b45309" stroke-width="1.5"/>
+  <text x="781" y="423" font-size="14" text-anchor="middle" fill="#111827">Reviews</text>
+  <text x="781" y="441" font-size="14" text-anchor="middle" fill="#111827">the result</text>
+  <rect x="846" y="90" width="192" height="74" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="942" y="123" font-size="14" text-anchor="middle" fill="#111827">Judges the findings and</text>
+  <text x="942" y="141" font-size="14" text-anchor="middle" fill="#111827">the manual criteria</text>
+  <rect x="934" y="240" width="104" height="74" rx="6" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="986" y="264" font-size="14" text-anchor="middle" fill="#111827">Checks and</text>
+  <text x="986" y="282" font-size="14" text-anchor="middle" fill="#111827">commits the</text>
+  <text x="986" y="300" font-size="14" text-anchor="middle" fill="#111827">record</text>
+  <rect x="846" y="390" width="192" height="74" rx="6" fill="#fde7c8" stroke="#b45309" stroke-width="1.5"/>
+  <text x="942" y="414" font-size="14" text-anchor="middle" fill="#111827">Goes through them</text>
+  <text x="942" y="432" font-size="14" text-anchor="middle" fill="#111827">with you, writes the</text>
+  <text x="942" y="450" font-size="14" text-anchor="middle" fill="#111827">close record</text>
+  <rect x="1054" y="90" width="106" height="74" rx="6" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="1107" y="123" font-size="14" text-anchor="middle" fill="#111827">Merges</text>
+  <text x="1107" y="141" font-size="14" text-anchor="middle" fill="#111827">the branch</text>
+
+  <!-- Hand-overs -->
+  <path d="M172 164V238" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M232 277H240V427H246" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M292 166V388" fill="none" stroke="#374151" stroke-width="1.6" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path d="M393 316V388" fill="none" stroke="#374151" stroke-width="1.6" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path d="M448 277H462" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M512 240V166" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M558 164V238" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M606 277H614V427H620" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M644 390V316" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M690 314V388" fill="none" stroke="#374151" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <path d="M781 314V388" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M726 240V166" fill="none" stroke="#374151" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+  <text x="696" y="346" font-size="13" font-style="italic" text-anchor="start" fill="#374151">fails:</text>
+  <text x="696" y="362" font-size="13" font-style="italic" text-anchor="start" fill="#374151">again</text>
+  <text x="787" y="346" font-size="13" font-style="italic" text-anchor="start" fill="#374151">all</text>
+  <text x="787" y="362" font-size="13" font-style="italic" text-anchor="start" fill="#374151">done</text>
+  <text x="734" y="207" font-size="13" font-style="italic" text-anchor="start" fill="#374151">still fails</text>
+  <path d="M830 427H844" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M890 166V388" fill="none" stroke="#374151" stroke-width="1.6" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path d="M986 316V388" fill="none" stroke="#374151" stroke-width="1.6" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path d="M1038 277H1046V127H1052" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <text x="24" y="526" font-size="13" fill="#374151">Solid arrows: the normal way. Dashed: when a check fails. The build repeats its loop for each chunk of the spec.</text>
+</svg>

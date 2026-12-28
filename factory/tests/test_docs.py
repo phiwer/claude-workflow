@@ -376,5 +376,84 @@ class ValidTest(unittest.TestCase):
         self.assertEqual(invalid_configs('```json\n{"version": 1, "doc": "x.md", "files": []}\n```\n'), [])
 
 
+GUIDE_HEADINGS = ["TL;DR", "Who does what", "Set up a project", "Build a feature", "Add your own guardrail",
+                  "More rules, step by step", "More"]
+TICKET_COMMANDS = ["design", "approve", "build", "close"]
+NOT_FOR_SOMEONE_NEW = ["worktree", "jira", "wf-init", "wf-discover", "lens", "factory start"]
+
+
+def headings(text, level):
+    """The headings of exactly `level` outside code fences, as (line index, text)."""
+    found = []
+    for index, line in enumerate(prose(text).split("\n")):
+        match = HEADING.match(line)
+        if match and len(match.group(1)) == level:
+            found.append((index, match.group(2)))
+    return found
+
+
+def section(text, name):
+    """The lines of the `##` section `name`, its heading included, up to the next `##` heading."""
+    lines = text.split("\n")
+    starts = headings(text, 2)
+    for number, (index, title) in enumerate(starts):
+        if title == name:
+            end = starts[number + 1][0] if number + 1 < len(starts) else len(lines)
+            return "\n".join(lines[index:end]).rstrip("\n")
+    return None
+
+
+def fenced_subcommands(text):
+    """The subcommands of the `factory` commands in fenced blocks, in their order."""
+    only_blocks = "\n".join(f"```\n{body}\n```" for _, body, _ in blocks(text))
+    return [words[1] for words in commands(only_blocks) if len(words) > 1]
+
+
+class GuideTest(unittest.TestCase):
+    def setUp(self):
+        self.text = read("README.md")
+
+    def section(self, name):
+        found = section(self.text, name)
+        self.assertIsNotNone(found, f"README.md has no section {name}")
+        return found
+
+    def test_length_and_headings(self):
+        self.assertLessEqual(len(self.text.rstrip("\n").split("\n")), 300)
+        self.assertEqual([title for _, title in headings(self.text, 2)], GUIDE_HEADINGS)
+        for name, count in (("Add your own guardrail", 3), ("More rules, step by step", 4)):
+            self.assertEqual(len(headings(self.section(name), 3)), count, name)
+
+    def test_tldr_is_short_and_has_no_image(self):
+        tldr = self.section("TL;DR")
+        self.assertLessEqual(len(tldr.split("\n")), 20)
+        self.assertNotIn("![", tldr)
+        self.assertNotIn("<img", tldr.lower())
+
+    def test_ticket_commands_in_order_and_nothing_extra(self):
+        for name in ("TL;DR", "Build a feature"):
+            text = self.section(name)
+            shown = [sub for sub in fenced_subcommands(text) if sub in TICKET_COMMANDS]
+            firsts = [shown.index(sub) if sub in shown else -1 for sub in TICKET_COMMANDS]
+            self.assertNotIn(-1, firsts, f"{name} lacks one of {TICKET_COMMANDS}: {shown}")
+            self.assertEqual(firsts, sorted(firsts), f"{name} shows them out of order: {shown}")
+            for word in NOT_FOR_SOMEONE_NEW:
+                self.assertNotIn(word, text.lower(), f"{name} mentions {word}")
+
+    def test_who_does_what_shows_the_picture(self):
+        images = [match.group(1) for match in LINK.finditer(self.section("Who does what"))
+                  if match.group(0).startswith("!") and match.group(2) == "docs/who-does-what.svg"]
+        self.assertTrue(images, "Who does what does not show docs/who-does-what.svg")
+        for lane in ("Human", "Software", "LLM"):
+            self.assertIn(lane, images[0])
+
+    def test_helpers_find_sections_and_commands(self):
+        text = "# T\n\n## A\n```\n## not a heading\nfactory build X-1\nfactory design X-1\n```\n### B\n## C\n"
+        self.assertEqual([t for _, t in headings(text, 2)], ["A", "C"])
+        self.assertEqual(section(text, "C"), "## C")
+        self.assertEqual(len(headings(section(text, "A"), 3)), 1)
+        self.assertEqual(fenced_subcommands(text + "`factory close X-1`\n"), ["build", "design"])
+
+
 if __name__ == "__main__":
     unittest.main()
