@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "maxAttempts": 3,
+  "checks": [{"id": "tests", "run": "python3 -m unittest discover -s tests -t .", "timeoutSec": 60}]
+}

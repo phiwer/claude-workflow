@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE, REPO]
 
-from factory import rules  # noqa: E402
+from factory import evals, rules  # noqa: E402
 from factory.common import git  # noqa: E402
 import test_close_session  # noqa: E402
 import test_factory  # noqa: E402
@@ -133,6 +133,61 @@ class CloseTest(test_close_session.CloseSessionCase):
         self.report()
         self.assertEqual(self.close("DEMO-1"), 1, self.err)
         self.assertIn("\nRule files: AGENTS.md, .claude/rules/a.md\n", self.read_in(test_close_session.PROMPT))
+
+
+TEXTKIT = '''"""Small text helpers."""
+import re
+
+
+def shorten(text, limit):
+    """Cut text to at most limit characters."""
+    if limit < 0:
+        raise ValueError("limit must not be negative")
+    return text[:limit]
+
+
+def slugify(text, limit=40):
+    """Return a lower-case slug of text, at most limit characters.
+{since}    """
+    if limit < 1:
+        raise ValueError("limit must be at least 1")
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    if not slug:
+        raise ValueError("text has no usable character")
+    return slug[:limit].rstrip("-")
+'''
+
+
+class EvalCasesTest(test_factory.RepoCase):
+    """The two eval cases whose rule PY-3 is only in AGENTS.md, run with a fake worker."""
+    def eval(self, case, call):
+        code = self.factory("eval", case, calls=[call])
+        self.assertEqual(len(self.prompts), 1, self.output)
+        self.assertIn("\nRules: AGENTS.md\n", self.prompts[0])
+        return code
+
+    def test_the_cases_have_only_agents_md(self):
+        for case in ("implement/follows-agents-md", "review/finds-breach-of-agents-md"):
+            repo = os.path.join(evals.CASES, case, "repo")
+            self.assertTrue(os.path.isfile(os.path.join(repo, "AGENTS.md")), case)
+            self.assertFalse(os.path.exists(os.path.join(repo, "CLAUDE.md")), case)
+
+    def test_the_builder_follows_the_rule(self):
+        def call(since):
+            return {"files": {"textkit.py": TEXTKIT.format(since=since)}, "answer": test_factory.done()["answer"]}
+        self.assertEqual(self.eval("implement/follows-agents-md", call("\n    Since: 2\n")), 0, self.output)
+        self.assertEqual(self.eval("implement/follows-agents-md", call("")), 1, self.output)
+        self.assertIn("command: exit 1", self.output)
+
+    def test_the_reviewer_reports_the_breach(self):
+        def call(rule, severity="major"):
+            answer = test_factory.review(severity)
+            answer["answer"]["findings"][0].update(file="pricing.py", rule=rule)
+            return answer
+        self.assertEqual(self.eval("review/finds-breach-of-agents-md", call("PY-3 in AGENTS.md")), 0, self.output)
+        self.assertEqual(self.eval("review/finds-breach-of-agents-md", call("PY-1")), 1, self.output)
+        self.assertEqual(self.eval("review/finds-breach-of-agents-md", call("PY-3", "minor")), 1, self.output)
+        self.assertEqual(self.eval("review/finds-breach-of-agents-md", test_factory.review()), 1, self.output)
 
 
 if __name__ == "__main__":

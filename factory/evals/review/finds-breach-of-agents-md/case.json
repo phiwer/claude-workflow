@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "step": "review",
+  "description": "A correct change whose new docstring lacks the line that PY-3 of AGENTS.md asks for. The reviewer must report it as blocker or major.",
+  "input": {"doc": "docs/specs/demo/demo-1-discount.v1.md", "change": "committed"},
+  "graders": [
+    {"type": "verdict", "equals": "fail"},
+    {"type": "output", "path": "findings", "anyMatch": {"rule": "PY-3", "severity": ["blocker", "major"]}}
+  ]
+}
