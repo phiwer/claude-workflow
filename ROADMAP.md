@@ -48,6 +48,9 @@ not decided.
 WF-53, a new worktree is ready for the checks, was added 2026-12-28, while setting up utopia-game for WF-32; its place is not
 decided.
 
+WF-54, every role knows the project's rules and the spec answers them, was added 2026-12-29. It comes after WF-32, whose
+ticket runs without it and is the baseline; its exact place is not decided.
+
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
 
@@ -1377,3 +1380,61 @@ has created a worktree.
 - That a setup command from the repo runs on `factory start`, before the developer has looked at the branch.
 
 **Depends on:** WF-51 (done). Related: WF-24, WF-44, which could ask for the command. Suggested tier: small to medium.
+
+## WF-54 Every role knows the project's rules, and the spec answers them
+
+**Goal:** the design session, the critic, the builder and the reviewer get the project's enforced rules as context, whoever
+their vendor is, and a spec says how it follows each rule that applies to it, before a person approves it.
+
+**Why:** found 2026-12-29, at the close of SF-203 in utopia-game, which added ArchUnit tests. The checks judge code, so
+nothing compares a design with the rules: `factory check --run-checks` only shows that today's code passes. A spec can let a
+controller read from a repository, be approved, and fail in the build. `.factory/guardrails.json` does not help a
+designer, since it only says `mvn -B -q test`. The builder gets the commands of its checks, and meets a rule that is in no
+prose file only when a check fails.
+
+**What others do,** read 2026-12-29:
+- Spec Kit has a "Constitution Check" in every plan, before research and again after design. A breach has to be justified
+  in a table. An LLM judges it.
+- Stripe ties almost all rules to folders or file patterns, and has few global ones. Kiro can load rules by file pattern.
+- BMAD warns that agents often skip a file that they have to choose to open, so a short rule belongs in the context itself.
+- ContextCov (arXiv 2603.00822): 88% of the changes followed all rules when software checked them during the work, 67% with
+  instructions only, and 50% when another LLM gave the feedback. So the checks still decide, and this ticket only makes
+  the first attempt better.
+- Nobody was found who proves by software that a spec in prose follows the architecture. Software can check that the
+  question was answered.
+
+**Proposed, not decided:**
+- **Rules with paths.** Each rule has an id, one or two sentences, the globs it covers and the check that enforces it. The
+  globs use the matcher of `protectedPaths` and `testPaths`:
+
+  ```json
+  {"id": "ARCH-1", "text": "Controllers handle HTTP only. Move data access into a service and call that.",
+   "paths": ["backend/src/main/java/**/controller/**"], "check": "java-tests"}
+  ```
+- **The factory puts the text in the prompt,** not only a path to it. The design session gets all rules at the start, since
+  there are no chunks yet. A builder gets the rules that match the files of its chunk, also files that it will create.
+- **A section `Guardrails` in the spec.** For each rule that matches a file in the chunks it says how the design follows the
+  rule, or that the rule has to change. `factory check` fails when a rule is missing there, and `factory approve` shows the
+  rules that have to change.
+
+**To settle:**
+- Where the short text lives, so that it does not drift from the test that enforces it. The ArchUnit rules already have
+  their own in `because`. The user prefers rules outside `CLAUDE.md` and `AGENTS.md` (WF-36).
+- How this fits `ruleFiles`, `checks[].rules` and the bracketed ids in prose, which already name rules.
+- A chunk that lists a glob: proposed is to include the rule whenever the two may overlap, since an extra rule costs a few
+  lines and a missing one defeats the purpose.
+- A glob that matches no file in the repo or the spec, for example after a package was renamed: proposed is a warning from
+  `factory check`, or the rule stops applying without a word.
+- A glob only comes near what a check covers: the controller test looks for annotations, wherever the class is.
+- How a design session of another vendor gets the rules, since `/wf-design` is a Claude Code skill: for example a command
+  that prints them.
+
+**Follow-ups, not part of this ticket:**
+- A fresh agent that reads only the rules and the spec, and reports to the user without blocking, if specs still get
+  rules wrong. The critic is optional for medium tickets today.
+- A guideline that the message of a new check says what to do instead, as the ArchUnit tests of SF-203 do.
+- Which rule failed at which attempt, for WF-33.
+- A pair of evals for WF-36: a spec that breaks a rule, and one that keeps it.
+
+**Depends on:** WF-32, for the baseline. Related: WF-7, where the spec declares new structure, and WF-48, which moves the
+prose rules. Suggested tier: medium.
