@@ -51,6 +51,9 @@ decided.
 WF-54, every role knows the project's rules and the spec answers them, was added 2026-12-29. It comes after WF-32, whose
 ticket runs without it and is the baseline; its exact place is not decided.
 
+WF-20, project profiles, was rewritten 2026-12-29. It comes after WF-54, and before `factory init` (WF-44) lets a project
+choose a profile; its exact place is not decided.
+
 WF-55, `factory design` reads the brief from a file, was added 2026-12-29, before the trial of SF-202; its place is not
 decided.
 
@@ -231,17 +234,58 @@ WF-16 left.
 
 ## WF-20 Project profiles
 
-**Goal:** a kind of project (for example DDD and hexagonal, or a frontend) is described once, by
-composing parts instead of copying a template: the project's checks, the critic lenses its designs are
-reviewed with, and perhaps optional sections of the spec.
+**Goal:** a project picks the profiles that fit its parts, and gets their rules, checks and review questions. There is no
+single set of rules for every application.
 
-**What exists after WF-16:** the design templates are gone. Bundled critic lenses `ddd-hexagonal` and
-`frontend`, and an optional project lens file named in the config.
+**Why:** the user, 2026-12-29: rules that are right for one kind of application are wrong for another. A project built with
+DDD wants entities that own their logic. The game server of utopia-game is a game engine, where a rich domain model would
+not work: the data is open and the logic is in stateless systems, closer to structured programming. A reviewer with the
+DDD rules would call that an anemic model, and be wrong.
 
-**To settle:** what a profile holds, where it lives, whether the factory reads any of it, and how
-`/wf-init` proposes one.
+**What exists after WF-16:** the design templates are gone. Bundled critic lenses `ddd-hexagonal` and `frontend`, and an
+optional project lens file named in the config.
 
-**Split from WF-16 (2026-12-21).** **Depends on:** WF-16. Suggested tier: medium.
+**Proposed, agreed with the user 2026-12-29 in outline:**
+- **A profile covers a part of a repo,** by globs, not the whole application. utopia-game needs three: data-oriented for
+  `game-server`, layered Spring for `backend` and React for `frontend`.
+- **A profile holds** rules in the format of WF-54, the checks that enforce them, such as an ArchUnit test, and review
+  questions for what software cannot check. A small base is shared by most profiles, for example that every class belongs to a
+  known layer. Without that rule, a check that only looks at marked classes is dodged by leaving out the mark.
+- **Copied into the project, and replaced whole.** The project shows exactly what applies and works by itself. An update
+  replaces the copies, so there is nothing to merge, and the person reviews the diff and commits it. Nothing changes until
+  someone asks for it.
+- **Nobody edits a copy.** What belongs to the project is in a file of its own: which profile covers which folder, its
+  package names, its own rules, and the profile rules that it turned off, each with a reason. A copied test reads the
+  package names from there. For example:
+
+  ```text
+  .factory/
+    profiles/data-oriented/    copied, never edited
+    rules.json                 the project's own
+  ```
+- **A rule keeps its id for good,** and the id of a removed rule is never used again, or a rule that is turned off could
+  come to mean another one.
+- **An existing project** starts with today's breaches in a list that may only shrink (`shrinkOnlyPaths`, and ArchUnit's
+  frozen rules), so that only new breaches fail. The same holds for a new rule that comes with an update.
+- **Start small:** copy the files and record the version. An update is the same copy again, read with `git diff`. A command
+  that lists new, changed and removed rules comes when it is missed.
+- **Two profiles first:** data-oriented, from utopia-game (the rules of SF-203 and its `game-engine.md`), and DDD with ports
+  and adapters. They are so different that they show whether the format holds.
+
+**To settle:**
+- Where the profiles live: in this repo, or in one of their own. This repo is public, so a rule that comes from a private
+  project is written anew, with its own examples.
+- How a hand edit of a copy is found: proposed is a checksum that `factory check` compares. The copies are also protected
+  from builders.
+- Whether `factory check` says that a newer version exists. It should not stop anyone.
+- What happens where two profiles cover the same file.
+- How a profile's check reaches the build tool, for example ArchUnit as a dependency in the project's `pom.xml`.
+- How a rule that a project learned gets back into the profile.
+- Whether the critic lenses become part of the profiles.
+- How a profile is chosen: `factory init` asks (WF-44), and may suggest one for an existing project.
+
+**Split from WF-16 (2026-12-21).** **Depends on:** WF-54, for the format of a rule. Comes before the choice of profile in
+WF-44. Suggested tier: large, or split: the format and the copy first, then one ticket per profile.
 
 ## WF-21 The factory in a repo of its own
 
