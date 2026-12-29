@@ -731,6 +731,80 @@ class ScopeTests(RepoCase):
             self.assertIsNone(report, args)
 
 
+class RuleFilesTest(RepoCase):
+    """Rule files are protected whatever protectedPaths says, and never shrink-only."""
+
+    RULE_FILES = ("AGENTS.md", "web/AGENTS.md", "CLAUDE.md", ".claude/rules/a.md")
+
+    def setUp(self):
+        super().setUp()
+        for path in self.RULE_FILES:
+            self.write(path, "- [R-1] A rule.\n")
+        self.write("web/AGENTS.new.md", "not a rule file\n")
+        self.commit()
+
+    def touch(self, op, path):
+        """Make `op` happen to `path`. To create it, a commit without it becomes the base."""
+        self.base = self.head()
+        if op == "create":
+            self.remove(path)
+            self.commit()
+            self.write(path, "- [R-2] Another rule.\n")
+        elif op == "change":
+            self.write(path, "- [R-1] A rule.\n- [R-2] Another rule.\n")
+        else:
+            self.remove(path)
+
+    def reset(self):
+        self.git("reset", "-q", "--hard", self.base)
+        self.git("clean", "-fdq")
+
+    def configs(self):
+        yield "no protectedPaths", config()
+        yield "shrinkOnlyPaths matches", config(shrinkOnlyPaths=["**"])
+
+    def test_rule_file_without_its_exact_path_is_protected(self):
+        for label, data in self.configs():
+            self.set_config(data)
+            for path in self.RULE_FILES:
+                for op in rg.OPS:
+                    with self.subTest(config=label, path=path, op=op):
+                        self.touch(op, path)
+                        code, out, report = self.chunk([(o, "**") for o in rg.OPS])
+                        self.assertEqual(code, 1, out)
+                        self.assertIn(("protected", path), self.kinds(report))
+                        self.assertEqual(report["authorizedProtected"], [])
+                        self.reset()
+
+    def test_rule_file_with_its_exact_path_passes(self):
+        for label, data in self.configs():
+            self.set_config(data)
+            for path in self.RULE_FILES:
+                for op in rg.OPS:
+                    with self.subTest(config=label, path=path, op=op):
+                        self.touch(op, path)
+                        code, out, report = self.chunk([(op, path)])
+                        self.assertEqual(code, 0, out)
+                        self.assertEqual(report["failures"], [])
+                        self.assertEqual(report["authorizedProtected"], [path])
+                        self.reset()
+
+    def test_other_files_stay_shrink_only(self):
+        self.set_config(config(shrinkOnlyPaths=["web/**"]))
+        self.write("web/AGENTS.new.md", "not a rule file\nmore\n")
+        code, _, report = self.chunk([])
+        self.assertEqual(code, 1)
+        self.assertEqual(self.kinds(report), [("shrink-only", "web/AGENTS.new.md")])
+
+    def test_configured_paths_come_first_without_duplicates(self):
+        self.set_config(config(protectedPaths=["docs/**", "**/CLAUDE.md"]))
+        loaded = rg.load_config(self.repo, "HEAD")
+        self.assertEqual(loaded["protectedPaths"],
+                         ["docs/**", "**/CLAUDE.md", "**/AGENTS.md", ".claude/rules/**"])
+        self.set_config(config())
+        self.assertEqual(rg.load_config(self.repo, "HEAD")["protectedPaths"], list(rg.RULE_PATHS))
+
+
 class RunCheckTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX process groups")
