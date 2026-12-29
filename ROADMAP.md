@@ -70,8 +70,8 @@ and 10.
 **To settle:**
 - The format of the declared block, and how a project supplies its current public surface (proposed in the
   discovery: a configured command).
-- What WF-32 shows: which structure a builder adds undeclared in a real Java project. How much of it ArchUnit
-  rules already catch has to come from another project, because utopia-game does not use ArchUnit.
+- What WF-32 shows: which structure a builder adds undeclared in a real Java project, and how much of it the
+  ArchUnit rules of utopia-game catch (added 2026-12-29 by SF-203).
 - Whether the constraints file, the contract critic lens and the change-request format belong here or in a
   ticket of their own.
 
@@ -661,8 +661,8 @@ adds some structure, as input for WF-7.
 - Note the time and cost per phase, the attempts, the hand-backs, the fixes after the build's review, and the
   structure that the builder added without the spec asking for it.
 
-**Known limit:** utopia-game does not use ArchUnit, so this trial does not show how much of the undeclared
-structure ArchUnit rules catch. WF-7 needs that from another project, such as delta-report.
+**Known limit:** utopia-game has ArchUnit rules since SF-203 (2026-12-29), but only a few, and all about which classes
+may depend on which. So this trial shows what such rules catch of the undeclared structure, not what a fuller set would.
 
 **To settle:** which checks are fast enough to run after every chunk.
 
