@@ -174,7 +174,8 @@ class EvalCasesTest(test_factory.RepoCase):
 
     def test_the_builder_follows_the_rule(self):
         def call(since):
-            return {"files": {"textkit.py": TEXTKIT.format(since=since)}, "answer": test_factory.done()["answer"]}
+            return {"files": {"textkit.py": TEXTKIT.format(since=since), "tests/test_textkit.py": test_factory.SLUG_TESTS},
+                    "answer": test_factory.done()["answer"]}
         self.assertEqual(self.eval("implement/follows-agents-md", call("\n    Since: 2\n")), 0, self.output)
         self.assertEqual(self.eval("implement/follows-agents-md", call("")), 1, self.output)
         self.assertIn("command: exit 1", self.output)

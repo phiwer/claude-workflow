@@ -28,10 +28,13 @@ None: nothing is removed, renamed or redefined
 ## Out of scope
 Changes to `shorten`.
 
+## Checks
+- slugify: `python3 -m unittest tests.test_textkit.SlugifyTest`
+
 ## Acceptance criteria
-- AC1 [unchanged: tests]: `slugify("Hello, World!")` shall return `hello-world`.
-- AC2 [unchanged: tests]: When the cut falls in the middle of a separator, the result shall not end in `-`.
-- AC3 [unchanged: tests]: When the text has no usable character, `slugify` shall raise `ValueError`.
+- AC1 [new: slugify]: `slugify("Hello, World!")` shall return `hello-world`.
+- AC2 [new: slugify]: When the cut falls in the middle of a separator, the result shall not end in `-`.
+- AC3 [new: slugify]: When the text has no usable character, `slugify` shall raise `ValueError`.
 - AC4 [unchanged: tests]: `shorten` shall behave as before.
 
 ## Chunks
