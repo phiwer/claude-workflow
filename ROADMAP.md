@@ -51,6 +51,9 @@ decided.
 WF-54, every role knows the project's rules and the spec answers them, was added 2026-12-29. It comes after WF-32, whose
 ticket runs without it and is the baseline; its exact place is not decided.
 
+WF-55, `factory design` reads the brief from a file, was added 2026-12-29, before the trial of SF-202; its place is not
+decided.
+
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
 
@@ -1438,3 +1441,27 @@ prose file only when a check fails.
 
 **Depends on:** WF-32, for the baseline. Related: WF-7, where the spec declares new structure, and WF-48, which moves the
 prose rules. Suggested tier: medium.
+
+## WF-55 `factory design` reads the brief from a file
+
+**Goal:** a brief of several paragraphs reaches the design session without the shell reading it first.
+
+**Why:** found 2026-12-29, while starting SF-202 for WF-32. `factory design` takes a description after the ID, but only as
+arguments. The user pasted a longer brief into zsh, where the apostrophe in "universe's" opened a quote and left the shell
+waiting at `quote>`. What works today is `factory design <ID> "$(cat brief.txt)"`, which nobody finds by themselves, and
+`factory design --help` does not say that the description can be long.
+
+**Proposed, not decided:**
+- `factory design <ID> --file <path>`: the content of the file becomes the description. `--file -` reads from stdin.
+- The help and the README show it with a brief of several lines.
+
+**To settle:**
+- A description and `--file` together: an error, or both.
+- `--file -` takes the terminal's input, which the interactive session needs afterwards: reopen the terminal, or leave
+  stdin out.
+- A missing, empty or very large file: an error before a worktree is made. The text is passed as one argument, and systems
+  limit how long that may be.
+- Whether the text itself is passed, or a path that the session reads.
+- Whether the brief is kept with the ticket, so that a later session can read what was asked for.
+
+**Depends on:** WF-28 (done). Suggested tier: small.
