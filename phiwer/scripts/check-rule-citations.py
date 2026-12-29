@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Report whether CLAUDE.md rules that cite a ticket are ever cited again.
+"""Report whether the rules of AGENTS.md or CLAUDE.md that cite a ticket are ever cited again.
 
-Every CLAUDE.md rule added via the retrospective in a close record carries a ticket tag, e.g.
+Every such rule added via the retrospective in a close record carries a ticket tag, e.g.
 "(TRA-1475)" or "(Precedent: TRA-1475 -- OrderSnapshotService...)" -- a claim that the rule
 earned its place because of that ticket. This script checks whether that ticket is referenced again in any
 LATER, DIFFERENT ticket's spec or close record (--design-dir), or in the older pipeline's
@@ -14,8 +14,10 @@ have come up -- but it is a legitimate candidate for a human to reconsider durin
 space by default.
 
 Usage:
-    python3 check-rule-citations.py --rules CLAUDE.md [--rules .claude/rules/*.md ...] \
+    python3 check-rule-citations.py --rules AGENTS.md [--rules .claude/rules/*.md ...] \
         --archive-dir docs/specs/archive [--design-dir docs/design] [--stale-days 90]
+
+Without --rules it reads AGENTS.md, or CLAUDE.md when there is no AGENTS.md.
 
 Best-effort: a missing/unreadable file is skipped, never aborts.
 """
@@ -127,10 +129,17 @@ def _find_citations(archive_dir, design_dir=None):
     return citations
 
 
+def _default_rules():
+    """AGENTS.md, or CLAUDE.md where there is no AGENTS.md: a CLAUDE.md beside an AGENTS.md does not hold."""
+    return ["AGENTS.md"] if os.path.isfile("AGENTS.md") else ["CLAUDE.md"]
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Report citation counts for tagged CLAUDE.md rules.")
-    parser.add_argument("--rules", nargs="+", default=["CLAUDE.md"],
-                         help="rule file path(s) or globs to scan for (TICKET) tags")
+    parser = argparse.ArgumentParser(description="Report citation counts for tagged rules of AGENTS.md "
+                                                 "or CLAUDE.md.")
+    parser.add_argument("--rules", nargs="+", default=None,
+                         help="rule file path(s) or globs to scan for (TICKET) tags; default AGENTS.md, "
+                              "or CLAUDE.md when there is no AGENTS.md")
     parser.add_argument("--archive-dir", default="docs/specs/archive",
                          help="directory to scan for phase artifacts citing those tags")
     parser.add_argument("--design-dir", default="",
@@ -139,7 +148,7 @@ def main():
                          help="additional non-ticket prefixes to exclude (ORD is always excluded)")
     args = parser.parse_args()
 
-    rule_files = _expand(args.rules)
+    rule_files = _expand(args.rules if args.rules is not None else _default_rules())
     if not rule_files:
         print("check-rule-citations: no rule files found, skipping", file=sys.stderr)
         return

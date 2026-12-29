@@ -7,7 +7,7 @@ import shlex
 import shutil
 import sys
 
-from . import against_repo, close, commands, progress, ticket, workflow
+from . import against_repo, close, commands, progress, rules, ticket, workflow
 from .common import (HERE, REFERENCES, SCRIPTS, FactoryError, changed_files, commit_paths, current_ref,
                      default_branch, git, read_text, write_text)
 from .session import foreground, interactive
@@ -94,6 +94,7 @@ def write_prompt(home, config, spec, report):
         ("Main checkout", ticket.checkouts(home)[0]["path"]),
         ("Spec directory", config["specDir"]),
         ("Report directory", config["reportDir"]),
+        ("Rule files", ", ".join(rules.applying(home)) or "none"),
         ("Scripts", SCRIPTS),
         ("Jira reference", jira),
         ("Check command", f"factory close --record-only {spec['id']}"),

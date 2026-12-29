@@ -65,5 +65,38 @@ class CitationCase(unittest.TestCase):
         self.assertEqual(self.row(), ("-- none --", "0"))
 
 
+class DefaultRulesTest(unittest.TestCase):
+    """Without --rules the script reads AGENTS.md, or CLAUDE.md when there is no AGENTS.md."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="citations-default-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def write(self, path, text):
+        with open(os.path.join(self.tmp, path), "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def tickets(self):
+        """The origin tickets of the report's rows."""
+        result = subprocess.run([sys.executable, SCRIPT, "--archive-dir", "none"],
+                                cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return {line.split("|")[1].strip() for line in result.stdout.splitlines()
+                if line.startswith("| ") and not line.startswith("| Origin")}
+
+    def test_agents_md_is_read(self):
+        self.write("AGENTS.md", "# Rules\n\n- Keep the guardrails deterministic (WF-3)\n")
+        self.assertEqual(self.tickets(), {"WF-3"})
+
+    def test_claude_md_beside_agents_md_is_not_read(self):
+        self.write("AGENTS.md", "# Rules\n\n- Keep the guardrails deterministic (WF-3)\n")
+        self.write("CLAUDE.md", "# Rules\n\n- An old rule (WF-9)\n")
+        self.assertEqual(self.tickets(), {"WF-3"})
+
+    def test_claude_md_without_agents_md_is_read(self):
+        self.write("CLAUDE.md", "# Rules\n\n- An old rule (WF-9)\n")
+        self.assertEqual(self.tickets(), {"WF-9"})
+
+
 if __name__ == "__main__":
     unittest.main()

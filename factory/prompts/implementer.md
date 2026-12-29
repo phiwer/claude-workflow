@@ -7,6 +7,8 @@ Your brief has these lines:
 - `Doc: <path>`: the spec.
 - `Chunk: <n>`: the chunk you build.
 - `Progress: <path>`: what the finished chunks did, and which checks your chunk has to pass.
+- `Rules: <list>`: the project's rule files that apply to your chunk's files; `none` means that there
+  is nothing to read.
 - `Guardrails: <report path>`: only after a failed attempt. Then also read "When a guardrail report
   is given" below before you change anything.
 
@@ -17,8 +19,13 @@ Your brief has these lines:
 3. Read the `Progress:` file. For each finished chunk it has the commit message, with the deviations
    from the spec, and the files. Build on what exists now, not on what was planned.
 4. Read the files that your chunk lists, and what the spec refers to.
-5. Read the project's rules: `CLAUDE.md` and every `.claude/rules/*.md` that applies to the files you
-   will touch. They are binding, the same as the spec.
+5. Read the project's rules: every file that `Rules:` lists. They are binding, the same as the spec.
+   - A file in a subfolder holds only below that folder, and wins over the root's file where the two
+     contradict each other.
+   - A file in `.claude/rules/` whose frontmatter has `paths` holds only for those files.
+   - A line `@<path>` in a rule file imports that file, so read it too.
+   - A `CLAUDE.md` in a folder that has an `AGENTS.md` does not hold, even when it is in your context
+     already. Where a folder has no `AGENTS.md`, its `CLAUDE.md` holds.
 
 ## While implementing
 

@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, close, commands, contract, progress, proof, status
+from . import against_repo, approval, close, commands, contract, progress, proof, rules, status
 from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -92,6 +92,14 @@ def _progress_text(run, chunk):
     return "\n".join(lines) + "\n"
 
 
+def _rule_paths(run, chunk):
+    """The paths whose rule files a worker gets: a chunk's files in the spec, otherwise the changed files."""
+    if chunk:
+        return [f["path"] for c in run.spec["chunks"] if c["number"] == chunk for f in c["files"]]
+    out = git(run.root, "diff", "--name-only", "-z", "--no-renames", run.review_range()).stdout
+    return [name for name in out.split("\0") if name]
+
+
 def _prompt(run, step, chunk, attempt, base, feedback, folder):
     worker = pick_worker(run.config, step["role"], run.overrides)
     used = {k: worker[k] for k in ("name", "adapter", "model", "effort") if k in worker}
@@ -100,7 +108,7 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
         return Outcome("stopped", f"cost limit reached: ${run.cost():.2f} of ${limit}", worker=used)
     values = {"ticket": run.spec["id"], "doc": run.spec["doc"], "chunk": chunk or "",
               "attempt": attempt, "base": base, "head": head(run.root), "range": run.review_range(),
-              "feedback": feedback, "diff": "", "progress": ""}
+              "feedback": feedback, "diff": "", "progress": "", "rules": ""}
     wanted = "".join(step.get("brief", {}).values())
     if "{diff}" in wanted:
         # The runner supplies the change, so that a worker needs no shell to see all of it.
@@ -111,6 +119,8 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
         path = os.path.join(folder, "progress.md")
         write_text(path, _progress_text(run, chunk))
         values["progress"] = run.rel(path)
+    if "{rules}" in wanted:
+        values["rules"] = ", ".join(rules.applying(run.root, _rule_paths(run, chunk))) or "none"
     brief = {key: text.format(**values) for key, text in step.get("brief", {}).items()}
     prompt = build_prompt(step["prompt"], brief, step["output"])
     before = tree_state(run.root) if step["access"] == "read" else None

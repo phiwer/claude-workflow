@@ -788,7 +788,8 @@ and `session.py` runs an interactive session there, sharing the terminal. `works
 workspace: the list of repos, `repo add`, `design` and `status` for several repos, and the choice of the repo for the
 other commands. `viewer.py` opens a spec for
 `view` and `approve`, with `FACTORY_VIEWER` or the system's program. `commands.py` prints the commands that
-messages name so that they work in the folder where the command was started.
+messages name so that they work in the folder where the command was started. `rules.py` finds the rule files
+that apply to a set of paths, for the briefs of the builder and the reviewer and the facts of the close session.
 
 ```bash
 python3 factory/tests/run_parallel.py            # no LLM calls

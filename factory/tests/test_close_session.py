@@ -288,8 +288,9 @@ class PromptTest(CloseSessionCase):
         scripts = os.path.join(REPO, "phiwer", "scripts")
         facts = (f"Ticket: DEMO-1\nVersion: 1\nSpec: {DOC}\nClose record: {RECORD}\nBuild report: {report}\n"
                  f"Home: {os.path.realpath(self.home)}\nMain checkout: {main}\nSpec directory: docs/specs\n"
-                 f"Report directory: docs/builds\nScripts: {scripts}\nJira reference: {JIRA}\n"
-                 f"Check command: factory close --record-only DEMO-1\nCheck timeout: 1260\n\n")
+                 f"Report directory: docs/builds\nRule files: none\nScripts: {scripts}\n"
+                 f"Jira reference: {JIRA}\nCheck command: factory close --record-only DEMO-1\n"
+                 "Check timeout: 1260\n\n")
         with open(os.path.join(REPO, "factory", "prompts", "closer.md"), encoding="utf-8") as handle:
             closer = handle.read()
         self.assertEqual(self.read_in(PROMPT), facts + closer)

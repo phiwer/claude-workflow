@@ -14,7 +14,7 @@
           "prompt": "../prompts/implementer.md",
           "role": "builder",
           "access": "write",
-          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Progress": "{progress}", "Guardrails": "{feedback}"},
+          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Progress": "{progress}", "Rules": "{rules}", "Guardrails": "{feedback}"},
           "output": "../schemas/implement-output.schema.json",
           "verdict": {"field": "status", "map": {"DONE": "pass", "STOPPED": "stopped", "BLOCKED": "stopped"}}
         },
@@ -34,6 +34,7 @@
         "Change set": "{range}",
         "Diff": "{diff} (the complete change set; read this file instead of running git)",
         "Progress": "{progress}",
+        "Rules": "{rules}",
         "Checks": "The compile, test and guardrail commands already passed on this commit. You have no shell: review by reading, and do not report that you could not run something."
       },
       "output": "../schemas/review-output.schema.json",

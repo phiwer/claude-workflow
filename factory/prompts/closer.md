@@ -12,6 +12,9 @@ The lines above this text are facts that the factory knows; look none of them up
 - `Home`: this folder, the ticket's checkout. `Main checkout`: the repo's main checkout; it may be the
   same folder.
 - `Spec directory`, `Report directory`: where the specs and the build reports are.
+- `Rule files`: the project's rule files, comma-separated: the root's `AGENTS.md`, or its `CLAUDE.md`
+  when there is no `AGENTS.md`, then every file in `.claude/rules/`. `none` means that there is none. A
+  `CLAUDE.md` beside an `AGENTS.md` does not hold, even when it is in your context.
 - `Scripts`: the folder with the factory's scripts (`record-token-usage.py`, `check-rule-citations.py`,
   `check-rule-coverage.py`).
 - `Jira reference`: how Jira is used, read only when Jira is active.
@@ -139,7 +142,7 @@ Write the Retrospective section, at most about 15 lines, each point with its cau
   (`{Report directory}/{ticket-lower}-v<n>-*.md`, the last by name), and the line
   `Changed from version <n>:` in the spec that followed it. The factory lists their runs and cost itself.
 - **What went well, what to change** in the process.
-- **CLAUDE.md candidates:** only project-general lessons that a future, unrelated ticket would benefit
+- **Rule candidates:** only project-general lessons that a future, unrelated ticket would benefit
   from, each drafted as the exact text and target file. Tag each with the ticket, e.g. `(TRA-1234)`,
   so that the citation check can track it.
 
@@ -147,19 +150,24 @@ Write the Retrospective section, at most about 15 lines, each point with its cau
 
 Show the candidates to the user, who approves or rejects each. A test rule goes in
 `.claude/rules/test-rules.md`, a production-code rule in `.claude/rules/architecture-rules.md` (if those
-files exist); root CLAUDE.md only for genuinely universal rules. On a second close, leave out candidates
+files exist). Only a genuinely universal rule goes in the root's `AGENTS.md`; where there is none, in the
+root's `CLAUDE.md`; where there is neither, in a new `AGENTS.md`. On a second close, leave out candidates
 that are already in the rules.
+
+Below, "the rule files" are those of `Rule files`, plus one that this step has just created. When there
+are none, skip the consolidation, the citations and the excerpts.
 
 Apply the approved ones now, before the record is finished: an uncommitted rule or roadmap edit would
 stop the check command.
 
-1. Apply the approved candidates. Then do a surgical consolidation pass across CLAUDE.md and
-   `.claude/rules/*.md`: merge duplicates, resolve contradictions (keep the newer or more specific),
-   condense bloat. Report every change.
+1. Apply the approved candidates. Then do a surgical consolidation pass across the rule files: merge
+   duplicates, resolve contradictions (keep the newer or more specific), condense bloat. Report every
+   change.
 2. Check rule citations:
    ```bash
-   python3 "{Scripts}/check-rule-citations.py" --rules CLAUDE.md .claude/rules/*.md --design-dir "{Spec directory}"
+   python3 "{Scripts}/check-rule-citations.py" --rules {the rule files} --design-dir "{Spec directory}"
    ```
+   Give each rule file as an argument of its own.
    It scans every spec and close record under `{Spec directory}`, including `{Spec directory}/archive`
    from before 2.0, once each. If the config sets `archiveDir` to somewhere outside `{Spec directory}`,
    add `--archive-dir "{archiveDir}"`. If specs are still under `{legacyDocDir}`, run it a second time
@@ -167,8 +175,10 @@ stop the check command.
    user to reconsider, not automatic deletions.
 3. If `.factory/guardrails.json` exists, check rule coverage, from `Home`:
    ```bash
-   python3 "{Scripts}/check-rule-coverage.py" --rules CLAUDE.md '.claude/rules/*.md' --config .factory/guardrails.json
+   python3 "{Scripts}/check-rule-coverage.py" --rules {the rule files} --config .factory/guardrails.json
    ```
+   Give each rule file as an argument of its own. When there are none, leave out `--rules`; a project
+   may have ADRs only.
    It prints `| Rule | Text | Enforced by |`, one row per `[ID]` prose rule and per active rule file
    from `ruleFiles`. Show the `prose only` rows to the user as candidates to convert into a check; they
    are not defects. Exit 1 means a stale mapping (listed under `Stale mappings:`: a check's `rules`
@@ -177,9 +187,9 @@ stop the check command.
    usual cause, and the config is a protected file the user edits. Exit 2 (unreadable config, not a git
    repository) is reported and does not block the close.
 4. If `.claude/context/` exists, regenerate `.claude/context/{agent}.md` for each agent in
-   `.claude/agents/` from the updated rules: write the sections of `CLAUDE.md` and `.claude/rules/*.md`
-   that matter to the agent, verbatim, at most 200 lines per file. Skip it when those sources have 100
-   lines or less together.
+   `.claude/agents/` from the updated rules: write the sections of the rule files that matter to the
+   agent, verbatim, at most 200 lines per file. Skip it when those sources have 100 lines or less
+   together.
 5. Only if `roadmapFile` is set and the file exists: mark the ticket complete in it.
 
 Commit these changes, if there are any, by the project's commit rules, with this line in the first
