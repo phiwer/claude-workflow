@@ -204,8 +204,8 @@ GIT-1 went that way.
 
 ### 1. Write the rule in prose
 
-Put it in `CLAUDE.md` or a file in `.claude/rules/`. The builder follows it and the reviewer judges it:
-the LLM enforces it, so it may miss it.
+Put it in `AGENTS.md` (or `CLAUDE.md` where a folder has no `AGENTS.md`) or a file in `.claude/rules/`. The
+builder follows it and the reviewer judges it: the LLM enforces it, so it may miss it.
 
 ```markdown
 - Read a branch name from its full ref (`git symbolic-ref HEAD`, `%(refname:lstrip=2)`), never with
@@ -251,13 +251,14 @@ Add the cheap checks first, because the first one that fails ends the run. Softw
 
 ### 2. Protected and shrink-only files
 
-**Problem:** a builder could change the rules or the tests that judge it. `protectedPaths` lists files that
-no build may change unless the spec names them, and you see that when you approve. `shrinkOnlyPaths` lists
+**Problem:** a builder could change the rules or the tests that judge it. The rule files (`AGENTS.md`, `CLAUDE.md`,
+`.claude/rules/**`) are always protected; `protectedPaths` adds files that no build may change unless the spec names
+them, and you see that when you approve. `shrinkOnlyPaths` lists
 files from which lines may be removed but none added, such as a list of known violations. Software enforces
 both.
 
 ```json
-{"version": 1, "checks": [], "protectedPaths": ["CLAUDE.md", ".claude/rules/**", "architecture-tests/**"],
+{"version": 1, "checks": [], "protectedPaths": ["architecture-tests/**"],
  "shrinkOnlyPaths": ["architecture-tests/known-violations.txt"]}
 ```
 

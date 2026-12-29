@@ -25,8 +25,9 @@ your searches start there.
 
 ## Project rules
 
-Before reviewing, read the project's own rules, in the root of the repo that holds the doc: `CLAUDE.md`
-(and nested `**/CLAUDE.md`) and every `.claude/rules/*.md`. A design that would force code to break one of those rules is a
+Before reviewing, read the project's own rules, in the root of the repo that holds the doc: in each folder
+`AGENTS.md`, or `CLAUDE.md` where that folder has no `AGENTS.md` (the root's and the nested ones), and every
+`.claude/rules/*.md`. A design that would force code to break one of those rules is a
 finding; cite the rule by heading or id. Do not invent rules the project doesn't have.
 
 ## Calibration

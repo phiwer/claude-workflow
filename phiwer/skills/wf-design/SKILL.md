@@ -93,7 +93,7 @@ confirms it and before Step 2b, or at once when Step 1 finds a spec without a cl
    - Command missing: print the install lines and stop:
      `uv tool install git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if
      uv warns about the `PATH`.
-   - Version below 0.13.0: print `uv tool upgrade phiwer-factory` and stop.
+   - Version below 0.14.0: print `uv tool upgrade phiwer-factory` and stop.
    - A spec format other than 1: say that this skill was written for format 1, and go on with what
      `factory template` prints.
 2. **Same `specDir`.** The factory reads `specDir` from `.factory/config.json` (default
@@ -215,7 +215,8 @@ on with Step 2b.
 For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
 and why (if Jira is active, also post a one-line comment on what will change; see Comments in
 `jira.md`), then implement
-directly in this session, following CLAUDE.md and `.claude/rules/`, with tests. Stop using this
+directly in this session, following the project's rules (`AGENTS.md`, or `CLAUDE.md` where that
+folder has no `AGENTS.md`, and `.claude/rules/`), with tests. Stop using this
 skill's remaining steps. If Jira is active, finish by commenting a short summary (`Design:`
 label, 2 lines at most) and transitioning to `statuses.inReview` (no `factory close` runs for small tickets); Jira
 state is session-only, nothing is written to a context file. Escalate to medium if the change
@@ -375,7 +376,8 @@ How to behave while planning:
   with the argument, in Alternatives. This prevents the same idea from being re-proposed during the
   build.
 - **Respect the project's rules.** The design must be implementable without breaking
-  `CLAUDE.md` or `.claude/rules/*.md`. If it can't be, that is a decision for the user, recorded
+  the project's rules: `AGENTS.md`, or `CLAUDE.md` where that folder has no `AGENTS.md`, and
+  `.claude/rules/*.md`. If it can't be, that is a decision for the user, recorded
   in the doc.
 - **Chunk for review.** A chunk is one commit: one logical, reviewable change that passes every
   check on its own. Its file lines are a permission, so list every file it creates, changes or

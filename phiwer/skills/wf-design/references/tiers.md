@@ -10,7 +10,7 @@ Typical: a bug fix with a clear cause, a config change, a local refactor, anythi
 couple of files where the right approach is obvious and easy to revert.
 
 Requires: no doc. State which files you will change and why, then proceed. The always-on rules
-in CLAUDE.md still apply.
+still apply: `AGENTS.md`, or `CLAUDE.md` where that folder has no `AGENTS.md`, and `.claude/rules/`.
 
 Escalate to medium if you discover the change touches more than expected, involves a decision
 the user would want a say in, or the "obvious" approach turns out to have alternatives.
