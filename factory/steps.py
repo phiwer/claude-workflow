@@ -75,8 +75,9 @@ def derive_verdict(rule, answer):
     return "pass", ""
 
 
-def _progress_text(run, chunk):
-    """What the finished chunks did and, for a builder, which checks its chunk has to pass."""
+def _progress_text(run, chunk, retry=False):
+    """What the finished chunks did and, for a builder, which due checks it runs itself and which the
+    factory runs after it. After a failed attempt the builder runs every due check."""
     lines = ["# Finished chunks"]
     for number, commit in sorted(run.finished.items()):
         shown = git(run.root, "show", "--no-color", "--no-show-signature", "--no-ext-diff", "--stat=200",
@@ -86,9 +87,14 @@ def _progress_text(run, chunk):
         lines.append("None")
     if chunk:
         later = against_repo.not_due(run.spec, chunk)
-        lines += [f"# Checks that chunk {chunk} has to pass"] + \
-            [f"- {c['id']}: `{c['run']}`" for c in against_repo.all_checks(run.root, run.spec)
-             if c["id"] not in later]
+        due = [c for c in against_repo.all_checks(run.root, run.spec) if c["id"] not in later]
+        covers = {key for c in run.spec["chunks"] if c["number"] == chunk for key in c["covers"]}
+        named = {c["check"] for c in run.spec["criteria"] if c["id"] in covers and c["check"]}
+        own = [c for c in due if retry or c["id"] in named]
+        rest = [c for c in due if c not in own]
+        for title, checks in ((f"# Checks to run yourself for chunk {chunk}", own),
+                              ("# Checks that the factory runs after you", rest)):
+            lines += [title] + ([f"- {c['id']}: `{c['run']}`" for c in checks] or ["None"])
     return "\n".join(lines) + "\n"
 
 
@@ -117,7 +123,7 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
         values["diff"] = run.rel(path)
     if "{progress}" in wanted:
         path = os.path.join(folder, "progress.md")
-        write_text(path, _progress_text(run, chunk))
+        write_text(path, _progress_text(run, chunk, retry=bool(feedback)))
         values["progress"] = run.rel(path)
     if "{rules}" in wanted:
         values["rules"] = ", ".join(rules.applying(run.root, _rule_paths(run, chunk))) or "none"

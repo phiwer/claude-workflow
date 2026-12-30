@@ -5,13 +5,14 @@ import json
 import os
 import re
 import sys
+import types
 import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
-from factory import against_repo, reuse  # noqa: E402
+from factory import against_repo, reuse, steps  # noqa: E402
 from factory.common import commit_paths, git  # noqa: E402
 from test_approval import APPROVAL, DOC, Terminal  # noqa: E402
 from test_build import REVIEW, TEST_SHORTENED, BuildCase, chunk_1, chunk_2  # noqa: E402
@@ -282,6 +283,45 @@ class ApprovalTest(BuildCase):
         self.save("kept")
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
         self.assertEqual(self.read(reuse.FILE), "kept")
+
+
+class BuilderTest(BuildCase):
+    OWN, FACTORY = "# Checks to run yourself for chunk {}\n", "# Checks that the factory runs after you\n"
+    TESTS = "- tests: `python3 -m unittest discover -s tests -t .`\n"
+    RENAME = "- rename-tests: `python3 -m unittest tests.test_shortened`\n"
+    SLUG = "- slug-tests: `python3 -m unittest tests.test_slugify`\n"
+
+    def checks_part(self, prompt):
+        text = self.brief(prompt, "Progress")
+        return text[text.index("# Checks to run yourself"):]
+
+    # AC13
+    def test_the_builder_runs_the_checks_of_its_criteria(self):
+        self.assertEqual(self.build(chunk_1(), chunk_2(), REVIEW), 0, self.output)
+        # slug-tests is due only after chunk 2, so chunk 1 has it in neither list.
+        self.assertEqual(self.checks_part(self.prompts[0]),
+                         self.OWN.format(1) + self.RENAME + self.FACTORY + self.TESTS)
+        self.assertEqual(self.checks_part(self.prompts[1]),
+                         self.OWN.format(2) + self.SLUG + self.FACTORY + self.TESTS + self.RENAME)
+
+    def test_after_a_failed_attempt_the_builder_runs_every_due_check(self):
+        broken = TEST_SHORTENED.replace('"abc…"', '"wrong"')
+        self.assertEqual(self.build(chunk_1(files={"tests/test_shortened.py": broken}), chunk_1(), chunk_2(), REVIEW),
+                         0, self.output)
+        self.assertNotIn("\nGuardrails: ", self.prompts[0].split("# Your brief")[1])
+        self.assertIn("\nGuardrails: ", self.prompts[1].split("# Your brief")[1])
+        self.assertEqual(self.checks_part(self.prompts[1]),
+                         self.OWN.format(1) + self.TESTS + self.RENAME + self.FACTORY + "None\n")
+
+    def test_a_chunk_whose_criteria_name_no_due_check(self):
+        spec = self.spec()
+        for chunk in spec["chunks"]:
+            if chunk["number"] == 1:
+                chunk["covers"] = ["AC5"]     # manual, names no check
+        run = types.SimpleNamespace(root=self.root, spec=spec, finished={})
+        text = steps._progress_text(run, 1)
+        self.assertEqual(text[text.index("# Checks to run yourself"):],
+                         self.OWN.format(1) + "None\n" + self.FACTORY + self.TESTS + self.RENAME)
 
 
 if __name__ == "__main__":

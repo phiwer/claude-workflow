@@ -134,17 +134,19 @@ class FixtureBuildTest(BuildCase):
         # What each worker was told.
         self.assertIn("You implement one chunk of an approved spec", self.prompts[0])
         self.assertEqual(self.brief(self.prompts[0], "Progress"),
-                         "# Finished chunks\nNone\n# Checks that chunk 1 has to pass\n"
-                         "- tests: `python3 -m unittest discover -s tests -t .`\n"
-                         "- rename-tests: `python3 -m unittest tests.test_shortened`\n")
+                         "# Finished chunks\nNone\n# Checks to run yourself for chunk 1\n"
+                         "- rename-tests: `python3 -m unittest tests.test_shortened`\n"
+                         "# Checks that the factory runs after you\n"
+                         "- tests: `python3 -m unittest discover -s tests -t .`\n")
         text = self.brief(self.prompts[1], "Progress")
         for part in ("## Chunk 1, commit ", "- Deviation: named it differently\n- Spec gap: tabs\n",
-                     "legacy.py", "# Checks that chunk 2 has to pass", "- slug-tests: `"):
+                     "legacy.py", "# Checks to run yourself for chunk 2\n- slug-tests: `"):
             self.assertIn(part, text)
         text = self.brief(self.prompts[2], "Progress")
         self.assertIn("- Deviation: named it differently", text)
         self.assertIn("## Chunk 2, commit ", text)
-        self.assertNotIn("has to pass", text)
+        self.assertNotIn("# Checks to run yourself", text)
+        self.assertNotIn("# Checks that the factory runs after you", text)
 
         ran = [[c["id"] for c in r["output"]["checksRun"]] for r in self.results("guardrails")]
         self.assertEqual(ran, [["tests", "rename-tests"], ["tests", "slug-tests", "rename-tests"]])
