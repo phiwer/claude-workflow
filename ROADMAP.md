@@ -18,29 +18,36 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
 8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28), done
 9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster), done
-10. WF-59: numbers for coupling and cohesion (placed 2026-12-30, before WF-58, which needs the same dependencies from the
+10. WF-60: a build may change the `.claude/` files its chunk lists (placed 2026-12-30, the warning first, because it parked a
+    build)
+11. WF-53: a new worktree is ready for the checks (placed 2026-12-30, because its stopgap `frontend-install` keeps the frontend
+    checks of utopia-game from using the `paths` of WF-57 one by one)
+12. WF-59: numbers for coupling and cohesion (placed 2026-12-30, before WF-58, which needs the same dependencies from the
     code, and before utopia-game changes its architecture)
-11. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a
+13. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a
     clear need for them, and that a design can find the rules by itself)
-12. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
-13. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
-14. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
+14. WF-33: `factory stats`, with WF-27 before it (moved up from last on 2026-12-30: the factory is improved further without a
+    separate trial against plain Claude Code, so the evidence has to come from the normal tickets)
+15. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
+16. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
+17. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
     2026-12-30, because SF-203 and SF-202 passed every chunk on the first attempt and left only small findings)
-15. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
-16. WF-7: the structural contract
-17. WF-33: `factory stats`, with WF-27 before it
+18. WF-62: slow checks run once, at the end of a build (placed 2026-12-30, with WF-43, because both need a repair after the
+    chunks; it moves up if the first utopia-game builds with WF-57 still spend much of their time in slow suites)
+19. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
+20. WF-7: the structural contract (its size is looked at again after WF-58, which may cover much of it)
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
 
 WF-39, `/wf-design` only from `factory design`, was added 2026-12-26; its place is not decided.
 
-WF-42, who writes the tests, was added 2026-12-26; it is decided after WF-32.
+WF-42, who writes the tests, was added 2026-12-26. It waited for WF-32, which is done, and can be decided now.
 
 WF-44, `factory init`, was added 2026-12-28; its place is not decided.
 
-WF-45, designing a ticket that touches several repos, was added 2026-12-28. The user wants it before the design of OPS-19 in
-`server-provisioning`; its place in the list above is not decided. WF-46 and WF-47 were split from it the same day, and come after it.
+WF-45, designing a ticket that touches several repos, was added 2026-12-28. It is done. WF-46 and WF-47 were
+split from it the same day, and come after it; their places are not decided.
 
 WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28, and is done.
 
@@ -53,8 +60,8 @@ before WF-32 (decided later the same day), and is done.
 WF-52, where the roadmap of a ticket in several repos belongs, was added 2026-12-28, during the design of WF-51; its place is
 not decided.
 
-WF-53, a new worktree is ready for the checks, was added 2026-12-28, while setting up utopia-game for WF-32; its place is not
-decided.
+WF-53, a new worktree is ready for the checks, was added 2026-12-28, while setting up utopia-game for WF-32, and
+placed 2026-12-30.
 
 WF-20, project profiles, was rewritten 2026-12-29. It comes before `factory init` (WF-44) lets a project choose a profile.
 
@@ -64,16 +71,15 @@ decided.
 WF-56, where the rules for some files live, was added 2026-12-29, during the design of WF-48. It is open for discussion: no
 solution is chosen. It comes after WF-54, or is settled together with it.
 
-WF-60, a build that may change the `.claude/` files its chunk lists, was added 2026-12-30, after it parked a build. Its place
-is not decided. Suggested: right after WF-57, because any ticket that updates such a file can stop the same way.
+WF-60, a build that may change the `.claude/` files its chunk lists, was added 2026-12-30, after it parked a build, and
+placed the same day.
 
 WF-61, checks that run at the same time, was split from WF-57 on 2026-12-30; its place is not decided. The
 spec and the build report of WF-57 call it WF-58, a number that another ticket got the same day.
 
-WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
-to do it right after WF-45).
+WF-25, commands without the ID, was paused until WF-51 was done. It is, so whether WF-25 is still worth doing can be decided now.
 
-WF-22 stays active beside this list. WF-24 is paused until WF-32 is done.
+WF-22 stays active beside this list. WF-24 was paused until WF-32 was done. It is, so what is left of WF-24 can be decided now.
 
 ## WF-7 The structural contract
 
@@ -94,6 +100,8 @@ and 10.
   in both directions went from 11 to 19. No review, check or person noticed.
 - Whether the constraints file, the contract critic lens and the change-request format belong here or in a
   ticket of their own.
+
+- What is left after WF-58, which compares the planned dependencies with those in the code (2026-12-30).
 
 **Depends on:** WF-3 (done). The spec structure check that it also needed (WF-5) is largely covered by
 `factory check`. After WF-32. Suggested tier: large.
@@ -437,7 +445,7 @@ Step 1 of WF-22. Designed in [docs/specs/wf/wf-23-ticket-branch.v1.md](docs/spec
 
 ## WF-24 Testing a ticket's work locally
 
-**Status:** paused 2026-12-25, until WF-32 is done. Mostly replaced by WF-35: without a
+**Status:** paused 2026-12-25, until WF-32 was done; it is since 2026-12-30, and what is left is to be decided. Mostly replaced by WF-35: without a
 worktree, the ticket is already in the developer's checkout. What is left is for those who keep worktrees on.
 
 **Goal:** a developer can run, debug and try out a ticket's work in the IDE and local setup they already use,
@@ -471,7 +479,7 @@ chunk by hand, should not take more than one command.
 
 ## WF-25 The ticket from the branch you are on
 
-**Status:** paused until WF-51 is done (decided 2026-12-28); then decide whether it is still worth doing. WF-51 makes the ID
+**Status:** paused 2026-12-28 until WF-51 was done. It is, so whether this is still worth doing is to be decided. WF-51 makes the ID
 work from anywhere, so leaving it out helps only on a ticket's own branch, and not in a workspace.
 
 **Goal:** in the ticket's own checkout the ID is never typed: `factory build`, `factory status` and the rest
@@ -1111,7 +1119,7 @@ WF-31 on that test, limit the rounds, and leave minor findings and nits to the p
 - What happens to a finding that nobody fixes. WF-32 and SF-203 left six small points, one of which matters, and none
   became a ticket by itself.
 
-**Depends on:** WF-31 (done). Touches WF-22 (`gate`). Suggested tier: medium.
+**Depends on:** WF-31 (done). Related: WF-62, which needs the same repair after the chunks. Touches WF-22 (`gate`). Suggested tier: medium.
 
 ## WF-44 `factory init`: set up a project from the terminal
 
@@ -1716,15 +1724,17 @@ $4.21, with four of five chunks committed. A person made the two small edits by 
   `Write` and `Bash` allowed. Nobody is there to answer a prompt, so what needs a prompt is refused.
 - The run's record lists both refusals, one of `Edit` and one of `sed -i` in `Bash`.
 - The factory's own permission, a protected path listed in the spec, never reaches the worker's permissions.
+- Claude Code's documentation (read 2026-12-30, [permission modes](https://code.claude.com/docs/en/permission-modes.md)) says
+  that `.claude/` is a protected path: `acceptEdits` asks before a write there, and an allow rule such as
+  `Edit(.claude/**)` does not approve it in advance. It names no supported way to allow single files there without a terminal.
 
 **Not known:**
-- The exact rule in Claude Code that refused the edits. The likely one is its protection of `.claude/`, which holds also when
-  edits are accepted.
+- Whether that protection is what refused these edits. It fits, but was not tried on its own.
 - Why the third file, `.claude/rules/java-testing.md`, did get changed in the same session.
 
 **Options, none chosen:**
-- **The worker gets access to exactly the listed files.** First find out whether Claude Code has a supported way to allow
-  single files there. Turning all permission checks off is not an option.
+- **The worker gets access to exactly the listed files.** The documentation names no way to do this for Claude Code, see above.
+  Turning all permission checks off is not an option.
 - **The builder returns the change and the factory writes it,** only to files that the chunk lists. It works for every vendor,
   but it is a way around the vendor's protection, so a person must have said yes to those files in the spec.
 - **A person makes these edits.** The spec marks them as manual, and the build stops for them at a planned point.
@@ -1757,3 +1767,48 @@ round, after WF-57 has left out the checks that do not need to run again.
 
 **Depends on:** WF-57, for which checks still run. Related: WF-34, which runs the factory's own tests in parallel. Suggested
 tier: medium.
+
+## WF-62 Slow checks run once, at the end of a build
+
+**Goal:** a build no longer waits for the slow suites after every chunk. The finished code is still proved by every check, and a
+slow check that fails at the end is repaired in the build.
+
+**Decide first (2026-12-30):** whether this is worth doing, after one or two utopia-game builds with WF-57. The run records already
+split the builder's time into the model and the commands it ran, so this needs no new code. If slow suites still take a large
+part of the build, this ticket moves up.
+
+**Why:** in the builds of SF-202, SF-203 and SF-212 in utopia-game, 72 to 91% of the time went to checks and to commands that
+the builder ran, not to the model. After WF-57 a suite over all the Java code still runs after every chunk that changes Java code.
+Minutes, from the run records, all from before WF-57:
+
+| | SF-202 | SF-203 | SF-212 |
+|---|---|---|---|
+| The whole build | 107 | 49 | 116 |
+| Commands that the builder ran; WF-57 should shorten this, not measured | 38 | 17 | 44 |
+| Estimated gain here, project checks only | 0 | 0 | 12.5 |
+| Estimated gain here, with the spec's own checks | 7 | 0 | 16 |
+
+The slow suite was a check of the spec itself in SF-202, and partly in SF-212.
+
+73 of 74 check rounds after a chunk passed, and all 19 final rounds. The one failure was a removed name that was still mentioned,
+not a test. That overstates how safe this is: the builder ran the full suites itself then, and since WF-57 it does not.
+
+**What WF-57 already does:** a check with `paths` is left out after a chunk that changes none of its files, and runs in `verify`.
+What is missing is a way to leave out a check whose files did change, and a repair when `verify` fails, which ends the build
+today.
+
+**Proposed, not decided:**
+- **A check can be marked as slow,** in `.factory/guardrails.json` and in a spec. It is left out after the chunks and runs in `verify`.
+- **A failure in `verify` gets a repair attempt** by the builder, with the failure report, before the build stops. This comes first:
+  without it, a problem found late ends the build.
+
+**To settle:**
+- The repair, together with WF-43: which files it may change when the cause can be in any chunk, how it is committed, since a chunk's
+  commit is its progress, and how many attempts it gets.
+- A slow check that is also new: it still has to be proved after its chunk (WF-31).
+- Whether a build with many chunks also runs the slow checks halfway.
+
+**Known limit:** a break is found later, and with several chunks behind it, it is harder to see which one caused it.
+
+**Depends on:** WF-57 (done), and the measurement above. Related: WF-43, WF-61, which runs checks at the same time, and WF-33, which
+can show the times. Suggested tier: medium.
