@@ -14,7 +14,7 @@
           "prompt": "../prompts/implementer.md",
           "role": "builder",
           "access": "write",
-          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Progress": "{progress}", "Rules": "{rules}", "Guardrails": "{feedback}"},
+          "brief": {"Doc": "{doc}", "Chunk": "{chunk}", "Progress": "{progress}", "Rules": "{rules}", "Copies": "{copies}", "Guardrails": "{feedback}"},
           "output": "../schemas/implement-output.schema.json",
           "verdict": {"field": "status", "map": {"DONE": "pass", "STOPPED": "stopped", "BLOCKED": "stopped"}}
         },

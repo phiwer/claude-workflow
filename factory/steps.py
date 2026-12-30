@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, close, commands, contract, progress, proof, reuse, rules, status
+from . import against_repo, approval, close, commands, contract, copies, progress, proof, reuse, rules, status
 from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -114,7 +114,16 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
         return Outcome("stopped", f"cost limit reached: ${run.cost():.2f} of ${limit}", worker=used)
     values = {"ticket": run.spec["id"], "doc": run.spec["doc"], "chunk": chunk or "",
               "attempt": attempt, "base": base, "head": head(run.root), "range": run.review_range(),
-              "feedback": feedback, "diff": "", "progress": "", "rules": ""}
+              "feedback": feedback, "diff": "", "progress": "", "rules": "", "copies": ""}
+    entries = []
+    if chunk and step["access"] == "write":
+        # The vendor's protection refuses edits under .claude/, so the builder edits copies of the files there.
+        files = [f for c in run.spec["chunks"] if c["number"] == chunk for f in c["files"]]
+        try:
+            entries = copies.prepare(run.root, files, folder)
+        except OSError as exc:
+            return Outcome("error", f"cannot make the copies of the files under .claude/: {exc}", worker=used)
+        values["copies"] = copies.brief(run.root, entries)
     wanted = "".join(step.get("brief", {}).values())
     if "{diff}" in wanted:
         # The runner supplies the change, so that a worker needs no shell to see all of it.
@@ -133,13 +142,39 @@ def _prompt(run, step, chunk, attempt, base, feedback, folder):
     try:
         answer, usage, cost = call(worker, run.root, prompt, step["output"], step["access"], folder)
     except WorkerError as exc:
-        return Outcome("error", str(exc), worker=used, usage=exc.usage, cost=exc.cost)
+        return _take_back(run, entries, Outcome("error", str(exc), worker=used, usage=exc.usage, cost=exc.cost))
+    except BaseException:     # such as Ctrl-C: the copies are unfinished work too, and the interrupt goes on
+        try:
+            _take_back(run, entries, Outcome("error", "interrupted"))
+        except FactoryError:
+            pass
+        raise
     if before and tree_state(run.root) != before:
         return Outcome("error", "a read-only worker changed the repo", answer, used, usage, cost)
     verdict, reason = derive_verdict(step.get("verdict", {}), answer)
     if verdict == "stopped" and answer.get("escalation"):
         reason = answer["escalation"]
-    return Outcome(verdict, reason, answer, used, usage, cost)
+    return _take_back(run, entries, Outcome(verdict, reason, answer, used, usage, cost))
+
+
+def _take_back(run, entries, outcome):
+    """Writes the builder's copies back after its call, whatever it answered. A pass with a file that was not
+    written becomes a fail; any other outcome keeps its reason, and the files are only logged."""
+    if not entries:
+        return outcome
+    indent = " " * 8
+    try:
+        written, problems = copies.take_back(run.root, entries, outcome.verdict == "pass")
+    except OSError as exc:
+        return Outcome("error", f"cannot write the copies of the files under .claude/ back: {exc}",
+                       outcome.output, outcome.worker, outcome.usage, outcome.cost)
+    if written:
+        run.log(indent + "Written for the builder: " + ", ".join(written))
+    if problems and outcome.verdict == "pass":
+        return Outcome("fail", "; ".join(problems), outcome.output, outcome.worker, outcome.usage, outcome.cost)
+    if problems:
+        run.log(indent + "; ".join(problems))
+    return outcome
 
 
 # --- shell steps ---------------------------------------------------------------------------
@@ -172,6 +207,14 @@ def _preflight(run, chunk, attempt, base, folder):
     restored = proof.put_back(root)     # before anything looks at the tree
     if restored:
         run.log(f"{indent}Put back {len(restored)} files that a killed build had set aside")
+    left = copies.left_behind(root)
+    if left:
+        return Outcome("error", left)
+    try:
+        if os.path.lexists(os.path.join(root, copies.LIST)):
+            os.remove(os.path.join(root, copies.LIST))
+    except OSError as exc:
+        return Outcome("error", f"cannot delete {copies.LIST}: {exc}")
     run.approval = approval.verify(root, spec)
     run.finished = progress.read(root, spec, config)
     problem = _settle_tree(run)
