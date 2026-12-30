@@ -18,13 +18,13 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
 8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28), done
 9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster)
-10. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
-11. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
-12. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
+10. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a
+    clear need for them, and that a design can find the rules by itself)
+11. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
+12. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
+13. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
     2026-12-30, because SF-203 and SF-202 passed every chunk on the first attempt and left only small findings)
-13. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
-14. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-7, which can check what
-    they show)
+14. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
 15. WF-7: the structural contract
 16. WF-33: `factory stats`, with WF-27 before it
 
