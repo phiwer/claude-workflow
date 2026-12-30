@@ -130,7 +130,10 @@ When every repo is small, no spec is written: go on with step 6.
 First run `factory start --repo <name> <ID>` in the workspace for every repo with a spec, before any spec
 is written, for example `factory start --repo five-forks OPS-15`. The path that it prints on standard
 output is the home. For a ticket without a home it always creates a worktree, whatever the repo's config
-says, and changes nothing in the main checkout. Then, per repo:
+says, and changes nothing in the main checkout. In a worktree it also runs the repo's setup, the key `setup`
+of its `.factory/config.json`, which can install packages for a minute or more: run each command with the
+longest timeout that the tool allows. Its exit 2 can also be a failed setup; the worktree then stays, and the
+message says how to run it again. Then, per repo:
 
 - **The home is the main checkout**, because the developer started the ticket there: stop for this repo.
   Ask the person to switch it back to the default branch, then run the command again. It then makes a

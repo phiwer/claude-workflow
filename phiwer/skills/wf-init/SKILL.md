@@ -370,6 +370,54 @@ not store anything about guardrails in `project-config.json`. In `localOnly` mod
 `.factory/guardrails.json` is not added to the exclude file: it only takes effect when committed. The
 same holds for `.factory/config.json`.
 
+Then offer a setup script (in `upgradeOnly` mode, Step 4U decides whether to ask). A new worktree has
+only the files that git tracks, so packages that the project installs inside its folder are missing
+there. From factory 0.17.0, the key `setup` in `.factory/config.json` names a shell command that
+`factory start` and `factory design` run in a ticket's worktree each time it is started, never in the
+main checkout. The command has to be safe to run again. Remember `setup` for Step 7: the command, `none`
+or `not needed`.
+
+Make the offer only when all of these hold; otherwise say nothing about it:
+- The project installs packages inside its folder, such as `node_modules` (npm, pnpm, yarn) or a
+  virtual environment (`.venv`, uv, poetry). Maven, Gradle, Go and Cargo keep their packages outside
+  the folder and need no offer: `setup` is `not needed`.
+- `.factory/config.json` has no key `setup`. When it has one, `setup` is that command.
+- The factory is installed (Step 0b) and its version is 0.17.0 or later. Without an installed factory
+  make no offer; Step 0b has printed the install lines. With an older one make no offer either, and say
+  instead: "A setup script needs factory 0.17.0 or later; an older factory refuses the whole
+  `.factory/config.json` because of the unknown key `setup`. Run `uv tool upgrade phiwer-factory`, then
+  run /wf-init again."
+
+Use AskUserQuestion:
+- header: "Setup script"
+- question: "A new worktree has no {node_modules | virtual environment}, so a test there fails until someone installs the packages. Add script/setup and the key setup to .factory/config.json? factory start then runs it in each ticket's worktree, every time the worktree is started."
+- option1: label="Yes (Recommended)", description="factory start and factory design run script/setup in a worktree; never in the main checkout"
+- option2: label="No", description="Packages in a worktree are installed by hand or by the checks"
+
+On no, `setup` is `none`. On yes:
+1. When `script/setup` exists already, show no draft and leave the file as it is. Otherwise draft it:
+   ```sh
+   #!/bin/sh
+   set -e
+   cd "$(git rev-parse --show-toplevel)"
+   {the install command that respects the lock file, for example: cd frontend && pnpm install --frozen-lockfile}
+   ```
+   Use the install command of the package manager found in Step 1, in the folder that holds its lock
+   file (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `uv sync --frozen`,
+   `poetry install --no-root`). Show the draft and let the user confirm or edit it (AskUserQuestion,
+   header "Setup script": "Use this script/setup?" with options "Use it" and "Edit it"; on edit, take
+   the user's text). Write it and make it executable (`chmod +x script/setup`).
+2. Set only the key `setup` in `.factory/config.json`, to `script/setup`; when the file is missing,
+   create it as `{"version": 1, "setup": "script/setup"}`. Keep every other key as it is.
+3. When there is a rule file, ask in a question of its own (AskUserQuestion, header "Rule file") whether
+   to add one line to it that names the script, for people and other agents: "Install the packages of a
+   new worktree with `script/setup`; `factory start` runs it there." with "Yes (Recommended)" and "No".
+   Without a rule file, skip this question.
+4. Tell the user to commit `script/setup`, `.factory/config.json` and, if changed, the rule file: a new
+   worktree has only the committed files, so an uncommitted script is not there. Everyone who works in
+   the repo needs factory 0.17.0 or later before the key is committed. In `localOnly` mode none of these
+   files is added to the exclude file.
+
 Then ask whether the workflow files are shared with the team:
 
 Use AskUserQuestion:
@@ -459,7 +507,7 @@ repo; only teammates are unaffected.
 
 Each item is a question of its own (AskUserQuestion), and on no, nothing changes. Skip items that do
 not apply. Items 1, 2 and 5 need `project-config.json`; if it is missing, say so and go on with items
-3 and 4.
+3, 4 and 6.
 
 1. **`designTemplate` is set.** It was retired in 3.0.0: `/wf-design` takes the form of a spec from
    `factory template`, and the questions of the design templates are critic lenses now.
@@ -491,6 +539,10 @@ not apply. Items 1, 2 and 5 need `project-config.json`; if it is missing, say so
    checkout by default. Offer to remove the key, and say why. Someone who wants a worktree per ticket
    sets `"worktrees": true` in `.factory/config.json` instead, which the factory reads and which is
    committed, or passes `--worktree` to `factory start` or `factory design` for one ticket.
+6. **No setup script** (`.factory/config.json` has no key `setup`): go through the setup script part of
+   Step 4. It makes the offer only under the conditions listed there (packages inside the folder,
+   factory 0.17.0 or later), and names `uv tool upgrade phiwer-factory` for an older factory. For the
+   package manager and its lock file, look as in Step 1.
 
 ### Step 4b: Move old specs to the per-prefix layout
 
@@ -615,7 +667,9 @@ Otherwise:
 
 In `upgradeOnly` mode, display the Step 3U table instead of the block below, followed by the
 Config and Available commands sections, and say which keys of `project-config.json` were added or
-removed, or that it was left as it was. List the files that the user still has to commit.
+removed, or that it was left as it was. List the files that the user still has to commit. In every
+mode the line `Setup` shows the key `setup` of `.factory/config.json` when it is set, `not needed` when
+the project keeps no packages inside its folder, and `none` otherwise.
 
 Otherwise display:
 
@@ -634,6 +688,7 @@ Otherwise display:
 - Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
 - Factory: {version | not installed: `uv tool install git+https://github.com/phiwer/claude-workflow`}
 - Guardrails: {configured (.factory/guardrails.json, {N} checks; commit it before a build) | not configured: `factory build` refuses until it is committed}
+- Setup: {command | none | not needed}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
   cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by

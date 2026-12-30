@@ -115,8 +115,11 @@ request. Go there once the tier is confirmed and the factory is checked (Step 2)
    ticket's branch, or, with `--worktree` or `"worktrees": true` in `.factory/config.json`, creates a
    worktree beside the main checkout on it. A new branch starts at the default branch. The switch needs
    a tree without changed, staged or untracked files that git does not ignore. A ticket that has a home
-   stays there, whatever the option. On exit 2, show its message (it lists the files that stop a
-   switch, and the ways out) and stop.
+   stays there, whatever the option. In a worktree it also runs the project's setup, the key `setup`
+   of `.factory/config.json`, which can install packages for a minute or more: run it with the longest
+   timeout that the tool allows. On exit 2, show its message and stop. It lists the files that stop a
+   switch and the ways out, or it says that the setup failed: then the worktree stays, and the user
+   fixes the cause there and runs `factory start {TICKET}` again.
 2. Compare the path with `ROOT`, both through `cd "<dir>" && pwd -P`.
    - The same: go on here. `ROOT` may just have been switched to the ticket's branch, so its files can
      differ from what you read before: read again what you need.
