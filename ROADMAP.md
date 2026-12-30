@@ -77,6 +77,9 @@ placed the same day.
 WF-61, checks that run at the same time, was split from WF-57 on 2026-12-30; its place is not decided. The
 spec and the build report of WF-57 call it WF-58, a number that another ticket got the same day.
 
+WF-63, a graphical interface for the factory, was added 2026-12-30. It comes after WF-33, which calculates its numbers; its exact
+place is not decided.
+
 WF-25, commands without the ID, was paused until WF-51 was done. It is, so whether WF-25 is still worth doing can be decided now.
 
 WF-22 stays active beside this list. WF-24 was paused until WF-32 was done. It is, so what is left of WF-24 can be decided now.
@@ -771,8 +774,15 @@ attempt, yet WF-16, 18, 23 and 28 needed fixes after a clean review.
 - cost and tokens of design, build and close, with failed runs included
 - time spent in checks and in LLM calls
 
-**To settle:** what can come from committed files only (build reports, close records, the ledger), since the
-run folders are local; and how fixes are told from other commits after the build.
+**Added 2026-12-30:** `--json` prints the same numbers for other programs. The numbers are calculated only here, so the terminal
+and the interface of WF-63 cannot disagree.
+
+**To settle:**
+- What can come from committed files only (build reports, close records, the ledger), since the run folders are local.
+- How the run records are kept. They hold the time of every step and check, git ignores them, and they are gone when their
+  worktree is deleted. A trend needs them for longer: for example as a copy in one folder for all repos, or as a short
+  summary that is committed at the close. No record may leave the machine without the user asking for it.
+- How fixes are told from other commits after the build.
 
 **Depends on:** WF-27, or the tokens of phases that share a session are counted twice. Suggested tier: small.
 
@@ -1821,3 +1831,41 @@ today.
 
 **Depends on:** WF-57 (done), and the measurement above. Related: WF-43, WF-61, which runs checks at the same time, and WF-33, which
 can show the times. Suggested tier: medium.
+
+## WF-63 A graphical interface for the factory
+
+**Goal:** the user sees in a page on their own computer how the factory is doing, over all their repos: what runs now, what
+waits for a person, and how cost, time and quality develop.
+
+**Why:** the user, 2026-12-30, after seeing the activity page of OpenRouter: they want a graphical interface for the pipeline,
+for metrics and the like.
+
+**Agreed in outline with the user 2026-12-30:**
+- **It shows local data, and the data stays on the machine.**
+- **It comes on top of WF-33** and calculates nothing itself: the numbers come from `factory stats --json`.
+- **Not an export to Langfuse, Datadog or the like.** They follow single model calls, not tickets, chunks and guardrails, and
+  it would send information about private projects to another service. It can be added later, from the same data.
+
+**Proposed, not decided:**
+- **No account and no server to host,** since others install the factory too.
+- **Read-only at first.** Buttons, such as approve or start a build, come later if they are missed. An approval is where a person
+  takes responsibility, so it needs more than a button.
+- **Parts:**
+
+  | Part | Shows | Data |
+  |---|---|---|
+  | Overview | builds that run or stopped, what waits for a person, the cost of the month | exists |
+  | Trends | cost and time per ticket, chunks that passed at the first attempt, time in checks against time in the model | WF-33 |
+  | A ticket | its spec, chunks, checks, review and close | exists |
+  | Guardrails | which rule or check stopped a chunk, and how often | partly; a follow-up of WF-54 |
+  | Architecture | coupling and cohesion over time | WF-59 |
+
+**To settle:**
+- How it runs: a file that a command writes and opens, or a small local server that also follows a build that runs. A server
+  must not be reachable from other machines.
+- How it finds the repos, since not everyone has a workspace.
+- Which part comes first. The overview and one ticket need the least.
+- Whether it needs a build step or libraries of its own. The factory is Python without dependencies today.
+
+**Depends on:** WF-33. Related: WF-59 for the architecture, WF-58, whose diagrams a ticket's page can show, WF-41, which opens a
+spec in a viewer, and WF-37 for the cost of other models. Suggested tier: medium, for the overview and one ticket.
