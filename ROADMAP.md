@@ -18,7 +18,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
 8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28). SF-202 is built and
    merged (2026-12-30); what the trial showed is still to be written up
-9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster)
+9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster), done
 10. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
 11. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
 12. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
@@ -1555,6 +1555,10 @@ of Claude Code. utopia-game has 9 files in it; no other project here has any, bu
 small to medium, by the option chosen.
 
 ## WF-57 A build does not run the same check twice
+
+**Status:** done, built and closed 2026-12-30:
+[docs/specs/wf/wf-57-reuse-check-results.v1.md](docs/specs/wf/wf-57-reuse-check-results.v1.md), with its
+[close record](docs/specs/wf/wf-57-reuse-check-results.v1.close.md).
 
 **Goal:** a build takes less time and proves the same: every check still passes on the finished code.
 
