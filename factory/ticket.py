@@ -2,9 +2,12 @@
 command derives the home from git; no file records it."""
 import os
 import re
+import subprocess
+import time
 
 from . import commands, contract, workflow
-from .common import FactoryError, changed_files, current_ref, default_branch, git, lock_path, same_path
+from .common import FactoryError, changed_files, current_ref, default_branch, git, lock_path, same_path, shell_argv
+from .session import foreground
 
 
 def version_of(branch, spec_id):
@@ -164,15 +167,40 @@ def _short(root, ref):
 
 def start(root, spec_id, log, worktree=None):
     """The ticket's home. Without one, it switches `root` to the ticket's branch, or creates a worktree
-    at the default path on it: `worktree` decides, None for the config's "worktrees"."""
+    at the default path on it: `worktree` decides, None for the config's "worktrees". Then, when the home
+    is a worktree, found or created, it runs the command of the key "setup" of the home's config there."""
     found = find(root, spec_id)
     if found:
         log(f"{spec_id} is already started in {found}")
-        return found
-    config = workflow.load_config(root)     # also with an option, so an invalid config is refused
-    if worktree is None:
-        worktree = config.get("worktrees", False)
-    return _in_worktree(root, spec_id, log) if worktree else _in_checkout(root, spec_id, log)
+        home_path = found
+    else:
+        config = workflow.load_config(root)     # also with an option, so an invalid config is refused
+        if worktree is None:
+            worktree = config.get("worktrees", False)
+        home_path = _in_worktree(root, spec_id, log) if worktree else _in_checkout(root, spec_id, log)
+    _set_up(home_path, spec_id, log)
+    return home_path
+
+
+def _set_up(home_path, spec_id, log):
+    """Runs the home's setup command in the home, unless the home is the main checkout, the config has
+    none, or a build runs there. Its output goes to standard error, its standard input is empty."""
+    if same_path(checkouts(home_path)[0]["path"], home_path):
+        return
+    command = workflow.load_config(home_path).get("setup")
+    if not command:
+        return
+    lock = lock_path(home_path)
+    if os.path.lexists(lock):
+        log(f"A build is running in {home_path}, so the setup was not run. If no build is running, delete {lock}")
+        return
+    log(f"Setting up {home_path}: {command}")
+    began = time.monotonic()
+    code = foreground(shell_argv(command), home_path, stdin=subprocess.DEVNULL, stdout=2, stderr=2)
+    if code != 0:
+        raise FactoryError(f"the setup command failed with exit code {code} in {home_path}: {command}\n"
+                           f"The worktree stays. Fix the cause there, then run: {commands.factory('start', spec_id)}")
+    log(f"Setup done, {round(time.monotonic() - began)}s")
 
 
 def _in_checkout(root, spec_id, log):

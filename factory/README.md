@@ -50,13 +50,14 @@ and the `results.json` of an eval.
 `status` exits with 0 whatever it has to tell, also when the spec is not approved or its last build failed.
 It exits with 2 when it cannot tell: there is no such spec, or the spec or a build report cannot be read.
 `check` and `approve` exit with 2 when they find a problem, and `approve` with 1 when you say no.
-`start` exits with 0 and prints only the folder on standard output, or with 2 when it refuses.
+`start` exits with 0 and prints only the folder on standard output, or with 2 when it refuses or the setup of
+a worktree fails (see [The setup of a worktree](#the-setup-of-a-worktree)).
 `view` exits with 0 when it opened the spec, or when there is no desktop and nothing was opened, and with 2
 when the viewer fails or cannot be started, or there is no such spec here, or only another branch has it or a
 higher version of it. It prints only the absolute path on standard output, always before anything is opened.
 `design` exits with the session's exit code (128 + n when a signal n killed it), or with 2 when it refuses
-before the session: no terminal, an invalid ID or config, a program that cannot be started, or a start that
-`start` refuses. No terminal is noticed before anything is switched.
+before the session: no terminal, an invalid ID or config, a program that cannot be started, a start that
+`start` refuses, or a failed setup of the worktree. No terminal is noticed before anything is switched.
 `close` exits with 0 when the ticket is closed: the close record is complete and committed. It exits with
 1 when a person has something to do, and with 2 when it cannot close at all, or refuses before the session:
 no terminal, an invalid ID, no home, no committer identity, no passed build, or a program that cannot be
@@ -90,15 +91,17 @@ where they are. Choose a worktree to work on two tickets side by side.
 `--no-worktree` chooses the first mode when the config says `true`. `factory design` takes the same
 options; write them before the ID (`factory design --worktree DEMO-1 fix it`). The option and the key are
 read only when the ticket has no home: a ticket that has one stays there, and `start` prints it and
-changes nothing. An invalid config is refused then, too.
+switches or creates nothing; in a worktree it runs the setup again. An invalid config is refused when the
+ticket has no home, and when its home is a worktree, whose config is read for the setup; the config of a
+main checkout that is the home already is not read.
 
 In both modes the branch is the ticket's highest version branch, local or on `origin` (it does not fetch;
 then a local branch that tracks it), else a new branch `demo-1` that tracks nothing and starts at the
 default branch: the local one, else the one on `origin`, else, in a repo without one, at `HEAD`. To stack
 a ticket on another branch, create its branch with git first. `start` also refuses when the worktree's
 folder exists but is not a worktree of the repo. It prints the folder on standard output and what it did
-on standard error, so `cd "$(factory start DEMO-1)"` works. Run again, it changes nothing and prints the
-same folder.
+on standard error, so `cd "$(factory start DEMO-1)"` works. Run again, it switches or creates nothing and
+prints the same folder; in a worktree it runs the setup again.
 
 From a workspace, the same commands take `--repo <name>`, a repo of its list, and then work as in the main
 checkout of that repo; see [A ticket in several repos](#a-ticket-in-several-repos). There `start` always
@@ -118,6 +121,52 @@ switches the checkout to the second one, and `factory start DEMO-1` switches it 
 
 The skills' context file lives in the home too, under `.claude/workflow/`; only `project-config.json` is
 read from the main checkout, which a worktree lacks.
+
+### The setup of a worktree
+
+A new worktree has only the files that git tracks, so what a project installs inside its folder, such as
+`frontend/node_modules`, is missing there. The key `setup` of `.factory/config.json` names a shell command that
+sets the worktree up, such as `script/setup`:
+
+```json
+{"version": 1, "setup": "script/setup"}
+```
+
+- **When.** `factory start` and `factory design` run it in the home each time it is a worktree, whether it was
+  found or just created; with `--repo` in a workspace too. The command and the files it names are taken from
+  the worktree, so a script that is not committed is not there, and a fix in the worktree is used without a
+  commit. Its standard output and standard error both go to the factory's standard error, live; its standard
+  input is empty. There is no timeout, and Ctrl-C ends it. Before it, the factory logs
+  `Setting up <home>: <command>`, after it `Setup done, <n>s`.
+- **When not.** Never in the main checkout, without the key, while `.factory/runs/lock` says that a build runs
+  in the worktree (it says so, names the file and goes on), and never in `check`, `approve`, `build`, `status`,
+  `view` or `close`, nor in `factory design <ID>` in a workspace without `--repo`.
+- **Safe to run again.** Since it runs at every start, the command has to be safe to run again; an install that
+  respects the lock file is, and is quick once it has run.
+- **A failure.** When the command exits with anything but 0, or cannot be found (127) or run (126), `start`
+  exits with 2 and prints nothing on standard output, and `design` starts no session. The worktree and its
+  branch stay. Fix the cause in the worktree, then run `factory start DEMO-1` again; the same command runs
+  the setup again after a rebase, and in a worktree from before the key.
+- **Ignored files.** The factory copies nothing. A script that needs a file that git ignores, such as `.env`,
+  copies it from the main checkout, as below.
+- **The checks.** The setup runs before a design and a build, not before every check. A check whose packages
+  can change in a chunk still installs them itself, as in `pnpm install && pnpm test`.
+
+An example `script/setup`, committed and executable:
+
+```sh
+#!/bin/sh
+set -e
+cd "$(git rev-parse --show-toplevel)"
+main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+if [ ! -e .env ] && [ -e "$main/.env" ]; then
+  cp "$main/.env" .env      # never replaces a .env that is there
+fi
+(cd frontend && pnpm install --frozen-lockfile)
+```
+
+Name the script in one line of `AGENTS.md` too, such as "Run `script/setup` in a new checkout", for people and
+other agents that start a checkout without the factory.
 
 ## A ticket in several repos
 
@@ -813,6 +862,7 @@ files.
 | `reportDir` | the folder of the build reports | `docs/builds` |
 | `maxCostUsdPerRun` | the cost limit of one build, in USD: once its LLM calls have cost this much, it stops before the next one | `25` |
 | `worktrees` | `true`: a new ticket gets a worktree of its own; `false`: `factory start` switches the checkout it runs in, see [Where a ticket is worked on](#where-a-ticket-is-worked-on) | `false` |
+| `setup` | a shell command that sets up a ticket's worktree, such as `script/setup`; `factory start` and `factory design` run it in every worktree they start, never in the main checkout, see [The setup of a worktree](#the-setup-of-a-worktree). Not empty | |
 | `design` | the design session of `factory design`; replaces the default whole | |
 | `design.command` | its argv, with `{ticket}`, `{description}` and `{folders}`, which as a whole argument becomes one argument per folder of the repos in a workspace, and nothing in a code repo | `["claude", "{folders}", "/phiwer:wf-design {ticket} {description}"]` |
 | `design.folder` | one argument of `{folders}`, with `{folder}`, the absolute path of a folder | `--add-dir={folder}` |

@@ -11,6 +11,7 @@
     "reportDir": {"type": "string", "minLength": 1},
     "maxCostUsdPerRun": {"type": "number", "exclusiveMinimum": 0},
     "worktrees": {"type": "boolean", "description": "factory start and design: a new ticket gets a worktree of its own (true) or the checkout they run in is switched to its branch (false). --worktree and --no-worktree override it."},
+    "setup": {"type": "string", "minLength": 1, "pattern": "\\S", "description": "factory start and design: a shell command that sets up a ticket's worktree, such as script/setup. It runs in the worktree each time it is started, found or created, never in the main checkout, and has to be safe to run again. Its output goes to standard error, its standard input is empty; a failure stops with exit 2 and the worktree stays."},
     "design": {
       "type": "object",
       "required": ["command"],

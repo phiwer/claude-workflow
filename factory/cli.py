@@ -388,7 +388,8 @@ def main(argv=None):
 
     begin = subcommands.add_parser("start", parents=[located], help="find the ticket's home, or switch this "
                                 "checkout to the ticket's branch (or create a worktree on it); prints the path. In "
-                                "a workspace it needs --repo, and a new home is always a worktree")
+                                "a workspace it needs --repo, and a new home is always a worktree. In a worktree, found or created, "
+                                "it runs the config's setup command")
     begin.add_argument("id", help="ticket ID")
     _worktree_option(begin)
     begin.set_defaults(run=cmd_start)
@@ -396,7 +397,8 @@ def main(argv=None):
     designing = subcommands.add_parser("design", parents=[located], help="start the design session in the "
                                     "ticket's home; in a workspace, a git repo with .factory/repos.json, in the "
                                     "workspace, with access to every repo of its list, or with --repo in the "
-                                    "ticket's home in that repo, a worktree when it has none")
+                                    "ticket's home in that repo, a worktree when it has none. In a worktree, the "
+                                    "config's setup command runs before the session")
     designing.add_argument("id", help="ticket ID")
     designing.add_argument("description", nargs="*", help="what the ticket is about; passed to the session")
     _worktree_option(designing)
