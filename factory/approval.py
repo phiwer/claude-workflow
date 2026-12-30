@@ -3,7 +3,7 @@
 import os
 import sys
 
-from . import against_repo, contract, progress, proof, reuse, viewer
+from . import against_repo, contract, copies, progress, proof, reuse, viewer
 from . import commands as printed     # approval.commands is the list of a spec's checks
 from .common import (FactoryError, changed_files, commit_paths, git, head, read_json, utc_now, validate,
                      write_json)
@@ -142,6 +142,23 @@ def _protected(root, spec):
                    and any(guardrails.glob_match(glob, f["path"]) for glob in globs)})
 
 
+def _for_the_builder(spec):
+    """The files under .claude/ that the factory writes, and under them the frontmatter that the spec states."""
+    paths = copies.by_factory(spec["chunks"])
+    if not paths:
+        return []
+    lines = [f"The factory writes these for the builder: {', '.join(paths)}"]
+    for path in paths:
+        given = {}
+        for chunk in spec["chunks"]:
+            for f in chunk["files"]:
+                if f["path"] == path:
+                    given.update(copies.stated(f["text"]))
+        if given:
+            lines.append(f"  {path} gets the frontmatter " + ", ".join(f"`{line}`" for line in given.values()))
+    return lines
+
+
 def summary(root, spec, config, checks, state=""):
     """What everyone needs before approving. `checks`: the lines of against_repo.verdict, or the one
     line that says why the checks did not run; `state`: the approval's state, for check."""
@@ -153,6 +170,7 @@ def summary(root, spec, config, checks, state=""):
         checks.append(proof.NOT_TRIED)
     files = [_files(spec)] + [f"  {chunk['number']}. {chunk['title']}" for chunk in spec["chunks"]]
     files.append(f"Protected files among them: {', '.join(_protected(root, spec)) or 'none'}")
+    files += _for_the_builder(spec)
     lines = manual(spec)
     person = ["For you to check after the build:"] + lines if lines else \
         ["Nothing for you to check after the build."]
