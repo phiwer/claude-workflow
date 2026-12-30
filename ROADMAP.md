@@ -267,6 +267,12 @@ DDD rules would call that an anemic model, and be wrong.
 **What exists after WF-16:** the design templates are gone. Bundled critic lenses `ddd-hexagonal` and `frontend`, and an
 optional project lens file named in the config.
 
+**Input:** the [guardrail catalogue](docs/discovery/software-factory/2026-12-29-guardrail-catalogue.md) of 2026-12-29, still
+exploring. It has generic rules for hexagonal architecture and DDD, grouped in packs, with a bad and a good example of each,
+and a list of [what the factory needs](docs/discovery/software-factory/2026-12-29-guardrail-catalogue.md#what-the-factory-needs)
+for them. Its "profile" is only a project's settings, such as package names; what this ticket calls a profile is closer to its
+packs.
+
 **Proposed, agreed with the user 2026-12-29 in outline:**
 - **A profile covers a part of a repo,** by globs, not the whole application. utopia-game needs three: data-oriented for
   `game-server`, layered Spring for `backend` and React for `frontend`.
