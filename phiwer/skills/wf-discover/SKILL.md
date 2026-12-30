@@ -129,7 +129,7 @@ headings and frontmatter only, `status: exploring`, `previous:` empty.
 
 If absent, write `{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json`, so token usage
 can be recorded. The name deliberately ends in `.context.json`, not `-context.json`, so that
-`/wf-clear-context`, which globs `*-context.json` for tickets, never sees it. The complete file:
+`/wf-build` and `/wf-clear-context`, which glob `*-context.json` for tickets, never see it. The complete file:
 ```json
 {
   "featureId": "discovery-{slug}",
@@ -260,8 +260,8 @@ Without a roadmap, the tasks stay in the doc only. Set the doc's `status: conclu
    Also do this before suggesting the user continue the discovery in a fresh session.
 2. **Do not commit.** List every file written or changed this session (snapshot, diagram
    sources/SVG/PNG, roadmap) so the user can commit them.
-3. Display, per task, the command to run in a terminal:
-   - with an ID: `factory design {ID} "{title}: see {snapshot path}"`
-   - without: `factory design <your ticket ID> "{title}: see {snapshot path}"`
+3. Display, per task:
+   - with an ID: `/phiwer:wf-design {ID} {title}: see {snapshot path}`
+   - without: `/phiwer:wf-design <your ticket ID> {title}: see {snapshot path}`
 
    For a discovery concluded without tasks, show the snapshot path and the reason instead.

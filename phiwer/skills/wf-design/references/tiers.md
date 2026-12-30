@@ -10,7 +10,7 @@ Typical: a bug fix with a clear cause, a config change, a local refactor, anythi
 couple of files where the right approach is obvious and easy to revert.
 
 Requires: no doc. State which files you will change and why, then proceed. The always-on rules
-still apply: `AGENTS.md`, or `CLAUDE.md` where that folder has no `AGENTS.md`, and `.claude/rules/`.
+in CLAUDE.md still apply.
 
 Escalate to medium if you discover the change touches more than expected, involves a decision
 the user would want a say in, or the "obvious" approach turns out to have alternatives.
@@ -23,8 +23,7 @@ where there are real design choices but limited impact outside the team's own co
 Requires: design doc; gates 1, 3, 4 and 5; a goldfish pass with an empty or trivial
 guess-list (at most 2 goldfish rounds). Gates 2 and 6 in light form (a short assumptions list;
 one goldfish, a second only if the first found real gaps). Critic is optional; suggest it if
-the goldfish surfaced several gaps. Lens critics are allowed too, opt-in as for large
-(`critic-lenses.md`).
+the goldfish surfaced several gaps.
 
 ## Large
 
@@ -34,8 +33,8 @@ on it.
 
 Requires: all six gates in full; goldfish loop until clean (at most 3 rounds); critic loop until
 no blocker or major findings (at most 2 rounds). Up to two lens critics may join the general
-critic when the design has matching risks and the user agrees, plus the project's own lenses that
-fit (`critic-lenses.md`); they run in parallel and share the round cap. Suggest human review of the doc by a colleague
+critic when the design has matching risks and the user agrees (`critic-lenses.md`); they run
+in parallel and share the round cap. Suggest human review of the doc by a colleague
 before approval where one is available.
 
 ## Round caps

@@ -2,9 +2,9 @@
 
 Run with: python3 -m unittest discover -s phiwer/scripts/tests
 
-End-to-end cases run the script as a subprocess in a temporary git repository. The path helpers
-are tested directly; the script's file name has a hyphen, so it is loaded with importlib instead
-of imported by name.
+End-to-end cases run the script as a subprocess in a temporary git repository. The glob matcher
+and the table parser are tested directly; the script's file name has a hyphen, so it is loaded
+with importlib instead of imported by name.
 """
 import importlib.util
 import json
@@ -26,7 +26,21 @@ HAS_BASH = shutil.which("bash") is not None
 DOC = "docs/spec.md"
 REPORT = ".claude/workflow/report.json"
 
-ENTRIES = [("change", "src/a.py"), ("change", "src/b.py")]
+DEFAULT_ROWS = [
+    (1, "`src/a.py`"),
+    (1, "`src/b.py`"),
+    (2, "`src/c.py`"),
+    (3, "`src/d.py`"),
+]
+
+
+def doc_text(rows, extra=""):
+    lines = ["---", "status: approved", "---", "", "# Spec", "", "## Plan", "Text.", "",
+             "## Implementation", "Intro.", "", "| Chunk | File | Change | Why |",
+             "|-------|------|--------|-----|"]
+    lines += [f"| {chunk} | {cell} | change | why |" for chunk, cell in rows]
+    lines += ["", "### Chunk progress", "- [ ] Chunk 1", extra]
+    return "\n".join(lines) + "\n"
 
 
 def read_text(path):
@@ -62,8 +76,8 @@ class RepoCase(unittest.TestCase):
         self.write(".gitignore", ".claude/workflow/\nignored/\n")
         for name in ("a", "b", "c", "d"):
             self.write(f"src/{name}.py", f"{name} = 1\n")
-        self.write(DOC, "# Spec\n")
-        self.write(".factory/guardrails.json", json.dumps(config()))
+        self.write(DOC, doc_text(DEFAULT_ROWS))
+        self.write(".claude/guardrails.json", json.dumps(config()))
         self.commit()
 
     def tearDown(self):
@@ -78,14 +92,19 @@ class RepoCase(unittest.TestCase):
     def write(self, path, text):
         full = os.path.join(self.repo, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8", newline="\n") as handle:
+        with open(full, "w", encoding="utf-8") as handle:
             handle.write(text)
 
     def remove(self, path):
         os.remove(os.path.join(self.repo, path))
 
     def set_config(self, data, commit=True):
-        self.write(".factory/guardrails.json", json.dumps(data))
+        self.write(".claude/guardrails.json", json.dumps(data))
+        if commit:
+            self.commit()
+
+    def set_rows(self, rows, commit=True):
+        self.write(DOC, doc_text(rows))
         if commit:
             self.commit()
 
@@ -108,18 +127,8 @@ class RepoCase(unittest.TestCase):
                 data = json.load(handle)
         return result.returncode, result.stdout.decode(), data
 
-    def scope_file(self, entries=(), **changes):
-        data = {"version": 1, "doc": DOC, "chunk": 2,
-                "files": [{"op": op, "path": path} for op, path in entries],
-                "locked": [], "skipChecks": [], "extraChecks": []}
-        data.update(changes)
-        path = os.path.join(self.outside, "scope.json")
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump({k: v for k, v in data.items() if v is not None}, handle)
-        return path
-
-    def chunk(self, entries=ENTRIES, base=None, attempt=1, **kwargs):
-        return self.run_script(["--scope", self.scope_file(entries), "--base", base or self.head(),
+    def chunk(self, n=1, base=None, attempt=1, **kwargs):
+        return self.run_script(["--doc", DOC, "--chunk", str(n), "--base", base or self.head(),
                                 "--attempt", str(attempt)], **kwargs)
 
     def kinds(self, report):
@@ -130,12 +139,12 @@ class ChunkModeTests(RepoCase):
 
     def test_01_clean_pass(self):
         self.write("src/a.py", "a = 2\n")
-        code, out, report = self.chunk(attempt=3)
+        code, out, report = self.chunk()
         self.assertEqual(code, 0, out)
         self.assertEqual(report["result"], "pass")
         self.assertEqual(report["changedFiles"], ["src/a.py"])
-        self.assertEqual(report["chunk"], "2")
-        self.assertEqual(report["attempt"], 3)
+        self.assertEqual(report["chunk"], "1")
+        self.assertEqual(report["attempt"], 1)
         self.assertEqual(report["base"], self.head())
         self.assertEqual([c["id"] for c in report["checksRun"]], ["ok"])
 
@@ -158,6 +167,7 @@ class ChunkModeTests(RepoCase):
                                protectedPaths=["secret.txt"]))
         self.write("secret.txt", "s\n")
         self.commit()
+        self.set_rows(DEFAULT_ROWS + [(2, "`secret.txt`")])
         self.write("secret.txt", "changed\n")
         code, _, report = self.chunk()
         self.assertEqual(code, 1)
@@ -171,28 +181,29 @@ class ChunkModeTests(RepoCase):
                         commit=False)
         code, _, report = self.chunk(base=base)
         self.assertEqual(code, 1)
-        self.assertIn(("protected", ".factory/guardrails.json"), self.kinds(report))
+        self.assertIn(("protected", ".claude/guardrails.json"), self.kinds(report))
         # newly created: the config is read from the base, so "new" means removed from the
         # index and present as an untracked file
-        self.git("checkout", "--", ".factory/guardrails.json")
-        self.git("rm", "-q", "--cached", ".factory/guardrails.json")
+        self.git("checkout", "--", ".claude/guardrails.json")
+        self.git("rm", "-q", "--cached", ".claude/guardrails.json")
         code, _, report = self.chunk(base=base)
         self.assertEqual(code, 1)
-        self.assertIn(("protected", ".factory/guardrails.json"), self.kinds(report))
+        self.assertIn(("protected", ".claude/guardrails.json"), self.kinds(report))
 
     def test_05_shrink_only(self):
         self.write("store/base.txt", "one\ntwo\nthree\n")
         self.write("store/gone.txt", "x\n")
         self.set_config(config(shrinkOnlyPaths=["store/**"], protectedPaths=["store/**"]))
-        entries = [(op, "store/**") for op in rg.OPS]
+        self.set_rows(DEFAULT_ROWS + [(1, "`store/base.txt`"), (1, "`store/gone.txt`"),
+                                      (1, "`store/new.txt`")])
         # removed line passes, deleted file passes, also protected -> judged as shrink-only
         self.write("store/base.txt", "one\nthree\n")
         self.remove("store/gone.txt")
-        code, out, report = self.chunk(entries)
+        code, out, report = self.chunk()
         self.assertEqual(code, 0, out)
         # added line fails
         self.write("store/base.txt", "one\ntwo\nthree\nfour\n")
-        code, _, report = self.chunk(entries)
+        code, _, report = self.chunk()
         self.assertEqual(code, 1)
         self.assertIn({"kind": "shrink-only", "path": "store/base.txt", "addedLines": 1},
                       report["failures"])
@@ -200,7 +211,7 @@ class ChunkModeTests(RepoCase):
         # new untracked file fails with its line count
         self.git("checkout", "--", "store/base.txt")
         self.write("store/new.txt", "a\nb\nc\n")
-        code, _, report = self.chunk(entries)
+        code, _, report = self.chunk()
         self.assertEqual(code, 1)
         self.assertIn({"kind": "shrink-only", "path": "store/new.txt", "addedLines": 3},
                       report["failures"])
@@ -210,23 +221,26 @@ class ChunkModeTests(RepoCase):
         code, _, report = self.chunk()
         self.assertEqual(code, 1)
         self.assertEqual(self.kinds(report), [("scope", "src/c.py")])
-        # doc edited: doc-edited, no scope failure for it, and reported before the others
-        self.write(DOC, "edited\n")
+        self.git("checkout", "--", "src/c.py")
+        # doc edited: doc-edited, no scope failure for it
+        self.write(DOC, doc_text(DEFAULT_ROWS, extra="edited"))
         code, _, report = self.chunk()
         self.assertEqual(code, 1)
-        self.assertEqual(self.kinds(report), [("doc-edited", DOC), ("scope", "src/c.py")])
-        self.git("checkout", "--", DOC, "src/c.py")
+        self.assertEqual(self.kinds(report), [("doc-edited", DOC)])
+        self.git("checkout", "--", DOC)
         # untracked new listed file and deleted listed file pass; workflow dir ignored
+        self.set_rows(DEFAULT_ROWS + [(1, "`src/new.py`")])
         self.write("src/new.py", "n = 1\n")
         self.remove("src/b.py")
         self.write(".claude/workflow/state.json", "{}")
-        code, out, report = self.chunk([("create", "src/new.py"), ("delete", "src/b.py")])
+        code, out, report = self.chunk()
         self.assertEqual(code, 0, out)
         self.assertEqual(report["changedFiles"], ["src/b.py", "src/new.py"])
 
     def test_06b_rename_counts_old_path(self):
+        self.set_rows(DEFAULT_ROWS + [(1, "`src/renamed.py`")])
         self.git("mv", "src/c.py", "src/renamed.py")
-        code, _, report = self.chunk([("create", "src/renamed.py")])
+        code, _, report = self.chunk()
         self.assertEqual(code, 1)
         self.assertEqual(self.kinds(report), [("scope", "src/c.py")])
         self.assertIn("src/renamed.py", report["changedFiles"])
@@ -241,41 +255,56 @@ class ChunkModeTests(RepoCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(report["changedFiles"], [])
 
-    def _expect_error(self, contains):
+    def test_07_chunk_all_and_specific(self):
+        self.write("src/d.py", "d = 2\n")
+        code, _, report = self.chunk(n="all")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["chunk"], "all")
+        code, _, report = self.chunk(n=2)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.kinds(report), [("scope", "src/d.py")])
+        code, _, report = self.chunk(n="02")
+        self.assertEqual(report["chunk"], "2")
+
+    def _expect_error(self, n=1, contains=None):
         stale = os.path.join(self.repo, REPORT)
         os.makedirs(os.path.dirname(stale), exist_ok=True)
         with open(stale, "w") as handle:
             handle.write('{"stale": true}')
-        code, out, report = self.chunk()
+        code, out, report = self.chunk(n=n)
         self.assertEqual(code, 2, out)
         self.assertEqual(report["result"], "error")
         self.assertNotIn("stale", report)
         self.assertEqual(report["mode"], "chunk")
-        self.assertIn(contains, report["error"])
+        if contains:
+            self.assertIn(contains, report["error"])
         self.assertTrue(out.splitlines()[0].startswith("guardrails: ERROR"))
         self.assertTrue(out.splitlines()[-1].startswith("report: "))
         return report
 
-    def test_08_config_errors(self):
+    def test_08_usage_errors(self):
+        self.write(DOC, "# no table\n")
+        self.commit()
+        self._expect_error(contains="Implementation")
+        self.set_rows([("x", "`src/a.py`")])
+        self._expect_error(contains="Chunk cell")
+        self.set_rows([(1, "src/a.py")])
+        self._expect_error(contains="backticked")
+        self.set_rows([(1, "`/src/a.py`")])
+        self._expect_error(contains="starts with /")
+        self.set_rows([(1, "`src/../a.py`")])
+        self._expect_error(contains="..")
+        self.set_rows(DEFAULT_ROWS)
+        self._expect_error(n=9, contains="chunk 9")
         self.set_config({"version": 2, "checks": []})
         self._expect_error(contains="version")
         self.set_config(config([{"id": "x", "run": "true"}, {"id": "x", "run": "true"}]))
         self._expect_error(contains="duplicate")
         self.set_config(config(maxAttempts=0))
         self._expect_error(contains="maxAttempts")
-        self.git("rm", "-q", ".factory/guardrails.json")
+        self.git("rm", "-q", ".claude/guardrails.json")
         self.commit()
         self._expect_error(contains="not found")
-
-    def test_08c_test_paths(self):
-        self.assertEqual(rg.load_config(self.repo, "HEAD")["testPaths"], [])
-        self.set_config(config(testPaths=["tests/**", "src/*_test.py"]))
-        self.assertEqual(rg.load_config(self.repo, "HEAD")["testPaths"], ["tests/**", "src/*_test.py"])
-        code, out, _ = self.chunk()
-        self.assertEqual(code, 0, out)
-        for wrong in ("tests/**", [1], {"glob": "tests/**"}):
-            self.set_config(config(testPaths=wrong))
-            self._expect_error(contains="testPaths must be a list of strings")
 
     @unittest.skipUnless(HAS_BASH, "bash not available")
     def test_08b_check_command_not_found(self):
@@ -298,8 +327,10 @@ class ChunkModeTests(RepoCase):
                                 {"id": "b", "run": "echo out; exit 1"}]))
         self.write("src/a.py", "a = 2\n")
         self.write("src/c.py", "c = 2\n")
+        self.write(DOC, doc_text(DEFAULT_ROWS, extra="x"))
         reports = []
         for _ in range(2):
+            self.git("checkout", "--", DOC)
             _, _, report = self.chunk()
             for entry in report["checksRun"]:
                 entry["seconds"] = 0
@@ -322,7 +353,7 @@ class ChunkModeTests(RepoCase):
         self.write("src/a.py", "a = 2\n")
         self.git("add", "src/a.py")
         self.git("commit", "-q", "-m", "sneaky")
-        self.git("checkout", "--", ".factory/guardrails.json")
+        self.git("checkout", "--", ".claude/guardrails.json")
         code, _, report = self.chunk(base=base)
         self.assertEqual(code, 1)
         self.assertEqual(report["failures"], [{"kind": "unexpected-commit", "head": self.head()}])
@@ -332,11 +363,7 @@ class ChunkModeTests(RepoCase):
     @unittest.skipUnless(HAS_BASH, "bash not available")
     def test_14_shell_selection(self):
         _, _, report = self.chunk()
-        if os.name == "nt":
-            self.assertTrue(report["shell"].lower().endswith("\\bin\\bash.exe"), report["shell"])
-            self.assertNotIn("system32", report["shell"].lower())
-        else:
-            self.assertEqual(report["shell"], shutil.which("bash", path=self.env.get("PATH")))
+        self.assertEqual(report["shell"], shutil.which("bash", path=self.env.get("PATH")))
         fake = os.path.join(self.outside, "mybash")
         os.symlink(shutil.which("bash"), fake)
         env = dict(self.env, CLAUDE_CODE_GIT_BASH_PATH=fake)
@@ -365,23 +392,47 @@ class ChunkModeTests(RepoCase):
         self.assertIn("  line500", lines)
         self.assertEqual(len(report["failures"][0]["outputTail"].splitlines()), 150)
 
-    def test_15b_output_is_utf8_whatever_the_code_page(self):
-        for i in range(40):
-            self.write(f"extra/f{i:02d}.txt", "x\n")
-        env = dict(self.env, PYTHONIOENCODING="cp1252")
-        code, out, _ = self.chunk(env=env)
-        self.assertEqual(code, 1)
-        self.assertIn("… and 25 more", out.splitlines())
-
-    def test_16_glob_entry(self):
-        entries = [("change", "src/*.py"), ("create", "src/*.py")]
+    def test_16_glob_token_in_file_cell(self):
+        self.set_rows([(1, "`src/*.py`")])
         self.write("src/c.py", "c = 2\n")
         self.write("src/new.py", "x\n")
-        code, out, _ = self.chunk(entries)
+        code, out, _ = self.chunk()
         self.assertEqual(code, 0, out)
         self.write("src/sub/deep.py", "x\n")
-        code, _, report = self.chunk(entries)
+        code, _, report = self.chunk()
         self.assertEqual(self.kinds(report), [("scope", "src/sub/deep.py")])
+
+    def test_17_table_read_from_base(self):
+        self.write("src/x.py", "x\n")
+        self.write(DOC, doc_text(DEFAULT_ROWS + [(1, "`src/x.py`")]))
+        code, _, report = self.chunk()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.kinds(report), [("doc-edited", DOC), ("scope", "src/x.py")])
+        self.git("add", DOC)
+        self.git("commit", "-q", "-m", "row")
+        code, out, _ = self.chunk()
+        self.assertEqual(code, 0, out)
+
+    def test_18_authorization(self):
+        self.set_config(config(protectedPaths=["rules/**"]))
+        self.write("rules/one.md", "r\n")
+        self.commit()
+        self.set_rows(DEFAULT_ROWS + [(1, "`rules/one.md`"), (2, "`rules/two.md`"),
+                                      (3, "`rules/*.md`")])
+        self.write("rules/one.md", "r2\n")
+        code, out, report = self.chunk(n=1)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(report["authorizedProtected"], ["rules/one.md"])
+        # listed only for another chunk
+        code, _, report = self.chunk(n=2)
+        self.assertIn(("protected", "rules/one.md"), self.kinds(report))
+        # matched only by a glob token
+        code, _, report = self.chunk(n=3)
+        self.assertEqual(self.kinds(report), [("protected", "rules/one.md")])
+        # a token naming the config is a table error
+        self.git("checkout", "--", "rules/one.md")
+        self.set_rows(DEFAULT_ROWS + [(1, "`.claude/guardrails.json`")])
+        self._expect_error(contains="guardrails.json")
 
     def test_19_checks_changing_the_tree(self):
         self.set_config(config([{"id": "litter", "run": "echo x > untracked.txt"}]))
@@ -400,7 +451,7 @@ class ChunkModeTests(RepoCase):
         self.assertEqual(code, 0, out)
         # shrink-only file changed by a check: shrinking passes even when unlisted
         self.write("store/s.txt", "1\n2\n3\n")
-        self.set_config(config([{"id": "shrink", "run": "tail -n +2 store/s.txt > ignored/s && cp ignored/s store/s.txt"}],
+        self.set_config(config([{"id": "shrink", "run": "sed -i '1d' store/s.txt"}],
                                shrinkOnlyPaths=["store/**"]))
         code, out, _ = self.chunk()
         self.assertEqual(code, 0, out)
@@ -413,12 +464,13 @@ class ChunkModeTests(RepoCase):
                          [{"kind": "shrink-only", "path": "store/s.txt", "addedLines": 1}])
 
     def test_21_status_handling(self):
+        self.set_rows(DEFAULT_ROWS + [(1, "`src/copy.py`")])
         # a copy counts as its new path only (staged copy detected by status)
         self.git("config", "status.renames", "copies")
         shutil.copy(os.path.join(self.repo, "src/a.py"), os.path.join(self.repo, "src/copy.py"))
         self.write("src/a.py", "a = 1\na = 2\n")
         self.git("add", "src/copy.py", "src/a.py")
-        code, out, report = self.chunk(ENTRIES + [("create", "src/copy.py")])
+        code, out, report = self.chunk()
         self.assertEqual(code, 0, out)
         self.assertEqual(report["changedFiles"], ["src/a.py", "src/copy.py"])
         self.git("reset", "-q", "--hard")
@@ -458,13 +510,13 @@ class ChunkModeTests(RepoCase):
         self.set_config(config([]), commit=False)
         code, _, report = self.chunk()
         self.assertEqual(code, 1)
-        self.assertIn(("protected", ".factory/guardrails.json"), self.kinds(report))
+        self.assertIn(("protected", ".claude/guardrails.json"), self.kinds(report))
         # protected stops before checks; with the edit gone, the committed check still fails
-        self.git("checkout", "--", ".factory/guardrails.json")
+        self.git("checkout", "--", ".claude/guardrails.json")
         code, _, report = self.chunk()
         self.assertEqual(self.kinds(report), [("check", "bad")])
         # config only in the working tree
-        self.git("rm", "-q", "--cached", ".factory/guardrails.json")
+        self.git("rm", "-q", "--cached", ".claude/guardrails.json")
         self.git("commit", "-q", "-m", "untrack config")
         code, _, report = self.chunk()
         self.assertEqual(code, 2)
@@ -478,7 +530,7 @@ class ChunkModeTests(RepoCase):
         os.makedirs(os.path.dirname(stale), exist_ok=True)
         with open(stale, "w") as handle:
             handle.write('{"stale": true}')
-        proc = subprocess.Popen([sys.executable, SCRIPT, "--scope", self.scope_file(), "--base",
+        proc = subprocess.Popen([sys.executable, SCRIPT, "--doc", DOC, "--chunk", "1", "--base",
                                  self.head(), "--attempt", "1", "--report", REPORT],
                                 cwd=self.repo, env=self.env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE)
@@ -522,380 +574,6 @@ class ChunkModeTests(RepoCase):
                     pass
 
 
-class ScopeTests(RepoCase):
-    """What the scope file says, key by key."""
-
-    def scope(self, entries=(), **changes):
-        return self.run_script(["--scope", self.scope_file(entries, **changes), "--base",
-                                self.head(), "--attempt", "1"])
-
-    def all_scope(self, **changes):
-        return self.run_script(["--all", "--scope", self.scope_file(**changes)])
-
-    def reset(self):
-        self.git("reset", "-q", "--hard")
-        self.git("clean", "-fdq")
-
-    def extra(self, name, run, timeout=60):
-        return {"id": name, "run": run, "timeoutSec": timeout}
-
-    def test_each_op_that_fits(self):
-        self.write("src/new.py", "n\n")
-        self.write("src/a.py", "a = 2\n")
-        self.remove("src/b.py")
-        code, out, report = self.scope([("create", "src/new.py"), ("change", "src/a.py"),
-                                        ("delete", "src/b.py")])
-        self.assertEqual(code, 0, out)
-        self.assertTrue(out.startswith("guardrails: PASS (chunk 2, attempt 1)"))
-        self.assertEqual((report["mode"], report["doc"], report["chunk"]), ("chunk", DOC, "2"))
-        self.assertEqual(report["changedFiles"], ["src/a.py", "src/b.py", "src/new.py"])
-        # the same through globs, where nothing has to happen
-        code, out, _ = self.scope([("create", "src/*.py"), ("change", "src/*.py"),
-                                   ("delete", "src/*.py"), ("create", "other/**")])
-        self.assertEqual(code, 0, out)
-
-    def test_each_op_that_does_not_fit(self):
-        def new():
-            self.write("src/new.py", "n\n")
-
-        def change():
-            self.write("src/a.py", "a = 2\n")
-
-        def delete():
-            self.remove("src/a.py")
-
-        for act, path, happened in ((new, "src/new.py", "create"), (change, "src/a.py", "change"),
-                                    (delete, "src/a.py", "delete")):
-            for op in {"create", "change", "delete"} - {happened}:
-                with self.subTest(happened=happened, op=op):
-                    act()
-                    code, out, report = self.scope([(op, "src/*.py")])
-                    self.assertEqual(code, 1)
-                    self.assertEqual(report["failures"],
-                                     [{"kind": "scope", "path": path, "op": happened}])
-                    self.assertIn(f"scope: {path} ({happened})", out)
-                    self.reset()
-        self.write("src/c.py", "c = 2\n")
-        _, _, report = self.scope([("change", "src/a.py")])
-        self.assertEqual(self.kinds(report), [("scope", "src/c.py")])
-
-    def test_ops_with_staged_changes(self):
-        self.git("mv", "src/a.py", "src/moved.py")
-        code, out, _ = self.scope([("delete", "src/a.py"), ("create", "src/moved.py")])
-        self.assertEqual(code, 0, out)
-        self.reset()
-        # removed from the index only: the file was and is there
-        self.git("rm", "-q", "--cached", "src/a.py")
-        code, out, _ = self.scope([("change", "src/a.py")])
-        self.assertEqual(code, 0, out)
-        self.reset()
-        # a file replaced by a folder is deleted
-        self.remove("src/a.py")
-        self.write("src/a.py/x", "x\n")
-        code, out, _ = self.scope([("delete", "src/a.py"), ("create", "src/a.py/x")])
-        self.assertEqual(code, 0, out)
-
-    def test_missing(self):
-        self.set_config(config([{"id": "marker", "run": f"touch {self.outside}/ran"}]))
-        code, out, report = self.scope([("create", "src/new.py"), ("delete", "src/b.py"),
-                                        ("change", "src/a.py"), ("delete", "src/z*.py")])
-        self.assertEqual((code, report["result"]), (1, "fail"))
-        self.assertEqual(report["failures"],
-                         [{"kind": "missing", "path": "src/b.py", "op": "delete"},
-                          {"kind": "missing", "path": "src/new.py", "op": "create"}])
-        self.assertIn("missing: src/new.py (create)", out)
-        self.assertFalse(os.path.exists(os.path.join(self.outside, "ran")))
-        # an ignored file would never be committed, so it was not created
-        self.write("ignored/x.txt", "x\n")
-        _, _, report = self.scope([("create", "ignored/x.txt")])
-        self.assertEqual(self.kinds(report), [("missing", "ignored/x.txt")])
-        # after scope
-        self.write("src/c.py", "c = 2\n")
-        _, _, report = self.scope([("create", "a.py")])
-        self.assertEqual(self.kinds(report), [("scope", "src/c.py"), ("missing", "a.py")])
-
-    def test_protected_and_locked(self):
-        self.set_config(config(protectedPaths=["rules/**"], shrinkOnlyPaths=["store/**"]))
-        self.write("rules/one.md", "r\n")
-        self.write("docs/x.approval.json", "{}\n")
-        self.write("store/s.txt", "1\n2\n")
-        self.commit()
-        self.write("rules/one.md", "r2\n")
-        code, out, report = self.scope([("change", "rules/one.md")])
-        self.assertEqual(code, 0, out)
-        self.assertEqual(report["authorizedProtected"], ["rules/one.md"])
-        _, _, report = self.scope([("change", "rules/*.md")])
-        self.assertEqual(self.kinds(report), [("protected", "rules/one.md")])
-        _, _, report = self.scope([("change", "rules/one.md")], locked=["rules/*.md"])
-        self.assertEqual(self.kinds(report), [("protected", "rules/one.md")])
-        self.reset()
-        self.write("docs/x.approval.json", "{1}\n")
-        for path in ("docs/**", "docs/x.approval.json"):
-            _, _, report = self.scope([("change", path)], locked=["docs/**/*.approval.json"])
-            self.assertEqual(self.kinds(report), [("protected", "docs/x.approval.json")])
-        self.reset()
-        # shrink-only files stay exempt from scope, but not from the lock
-        self.write("store/s.txt", "1\n")
-        code, out, _ = self.scope()
-        self.assertEqual(code, 0, out)
-        _, _, report = self.scope(locked=["store/s.txt"])
-        self.assertEqual(self.kinds(report), [("protected", "store/s.txt")])
-
-    def test_doc_and_config(self):
-        self.write(DOC, "edited\n")
-        _, _, report = self.scope([("change", "docs/**")], locked=[DOC])
-        self.assertEqual(self.kinds(report), [("doc-edited", DOC)])
-        self.reset()
-        self.set_config(config([]), commit=False)
-        _, _, report = self.scope([("change", ".factory/guardrails.json")])
-        self.assertEqual(self.kinds(report), [("protected", ".factory/guardrails.json")])
-
-    def test_doc_is_not_read(self):
-        code, out, report = self.scope(doc="docs/absent.md")
-        self.assertEqual((code, report["doc"]), (0, "docs/absent.md"), out)
-
-    def test_unexpected_commit(self):
-        base = self.head()
-        self.commit()
-        code, _, report = self.run_script(["--scope", self.scope_file(), "--base", base,
-                                           "--attempt", "1"])
-        self.assertEqual((code, report["failures"][0]["kind"]), (1, "unexpected-commit"))
-
-    def test_skip_and_extra_checks(self):
-        self.set_config(config([{"id": "red", "run": "exit 1"}, {"id": "ok", "run": "true"}]))
-        code, out, report = self.scope(skipChecks=["red"], extraChecks=[self.extra("more", "true")])
-        self.assertEqual(code, 0, out)
-        self.assertEqual([c["id"] for c in report["checksRun"]], ["ok", "more"])
-        # the first failure ends a chunk run
-        _, _, report = self.scope(extraChecks=[self.extra("more", "true")])
-        self.assertEqual([c["id"] for c in report["checksRun"]], ["red"])
-        # --all leaves out skipChecks too, and ignores everything else about the chunk
-        self.write("src/a.py", "a = 2\n")
-        code, out, report = self.all_scope(skipChecks=["red"], extraChecks=[self.extra("more", "true")],
-                                           files=None, doc=None, chunk=None, locked=["**"])
-        self.assertEqual((code, report["mode"]), (0, "all"), out)
-        self.assertEqual([c["id"] for c in report["checksRun"]], ["ok", "more"])
-
-    def test_all_reports_every_failure(self):
-        loud = "for i in $(seq 1 100); do echo {0}$i; done; exit 1"
-        self.set_config(config([{"id": "one", "run": loud.format("first")}]))
-        code, out, report = self.all_scope(extraChecks=[
-            self.extra("two", loud.format("second")), self.extra("three", "sleep 30", 1)])
-        self.assertEqual(code, 1)
-        self.assertEqual(sorted(f["id"] for f in report["failures"]), ["one", "three", "two"])
-        lines = out.splitlines()
-        self.assertLessEqual(len(lines), 30)
-        for line in ("check one: exit 1", "  first100", "check two: exit 1", "  second100",
-                     "check three: timed out after 1s"):
-            self.assertIn(line, lines)
-
-    @unittest.skipUnless(HAS_BASH, "bash not available")
-    def test_check_that_cannot_start(self):
-        extra = [self.extra("absent", "no-such-command-xyz")]
-        for code, _, report in (self.scope(extraChecks=extra), self.all_scope(extraChecks=extra)):
-            self.assertEqual(code, 1)
-            self.assertEqual((self.kinds(report), report["failures"][0]["exit"]),
-                             ([("check", "absent")], 127))
-        self.set_config(config([{"id": "absent", "run": "no-such-command-xyz"}]))
-        for code, _, report in (self.scope(), self.all_scope()):
-            self.assertEqual((code, report["result"]), (2, "error"))
-
-    def test_bad_scope_file(self):
-        bad = [{key: None} for key in ("version", "doc", "chunk", "files", "locked", "skipChecks",
-                                       "extraChecks")]
-        bad += [{"version": 2}, {"files": [{"op": "rename", "path": "a"}]},
-                {"files": [{"op": "create"}]}, {"extraChecks": [{"id": "x", "run": "true"}]}]
-        for changes in bad:
-            with self.subTest(changes=changes):
-                code, out, report = self.scope(**changes)
-                self.assertEqual((code, report["result"]), (2, "error"), out)
-                self.assertIn("scope file", report["error"])
-        path = os.path.join(self.outside, "broken.json")
-        for text in ("{", "[]", None):
-            if text is None:
-                os.remove(path)
-            else:
-                with open(path, "w") as handle:
-                    handle.write(text)
-            for args in (["--base", "HEAD", "--attempt", "1"], ["--all"]):
-                code, _, report = self.run_script(["--scope", path] + args)
-                self.assertEqual((code, report["result"]), (2, "error"))
-
-    def test_usage_errors(self):
-        path = self.scope_file()
-        for args in ([], ["--base", "HEAD"], ["--attempt", "1"],
-                     ["--base", "HEAD", "--attempt", "0"], ["--all", "--base", "HEAD"]):
-            code, _, report = self.run_script(["--scope", path] + args)
-            self.assertEqual(code, 2, args)
-            self.assertIsNone(report, args)
-
-
-class CheckPathsTest(RepoCase):
-    """A check's `paths`, and `skipChecks` with --all."""
-
-    def all_scope(self, **changes):
-        changes = {"doc": None, "chunk": None, "files": None, "locked": None, **changes}
-        return self.run_script(["--all", "--scope", self.scope_file(**changes)])
-
-    def test_paths_are_returned_as_given(self):
-        self.set_config(config([{"id": "web", "run": "true", "paths": ["frontend/**", "package.json"]},
-                                {"id": "ok", "run": "true"}]))
-        checks = rg.load_config(self.repo, "HEAD")["checks"]
-        self.assertEqual([c["paths"] for c in checks], [["frontend/**", "package.json"], None])
-        code, out, _ = self.chunk()
-        self.assertEqual(code, 0, out)
-
-    def test_bad_paths_are_an_invalid_config(self):
-        for wrong in ([], None, "src/**", [1], [""]):
-            with self.subTest(paths=wrong):
-                self.set_config(config([{"id": "web", "run": "true", "paths": wrong}]))
-                for args in (["--scope", self.scope_file(ENTRIES), "--base", self.head(),
-                              "--attempt", "1"], ["--all"]):
-                    code, out, report = self.run_script(args)
-                    self.assertEqual((code, report["result"]), (2, "error"), out)
-                    self.assertIn("check web: paths must be a non-empty list of strings",
-                                  report["error"])
-
-    def test_all_leaves_out_skip_checks(self):
-        marks = os.path.join(self.outside, "ran")
-        self.set_config(config([{"id": name, "run": f"echo {name} >> {marks}"}
-                                for name in ("one", "two", "three")]))
-        extra = [{"id": "more", "run": f"echo more >> {marks}", "timeoutSec": 60}]
-        for skip, expected in ((["two", "more"], ["one", "three", "more"]),
-                               (None, ["one", "two", "three", "more"]),
-                               ([], ["one", "two", "three", "more"])):
-            with self.subTest(skip=skip):
-                if os.path.exists(marks):
-                    os.remove(marks)
-                code, out, report = self.all_scope(skipChecks=skip, extraChecks=extra)
-                self.assertEqual(code, 0, out)
-                self.assertEqual([c["id"] for c in report["checksRun"]], expected)
-                self.assertEqual(read_text(marks).split(), expected)
-
-    def test_bad_skip_checks_with_all(self):
-        for wrong in ("one", [1], {"id": "one"}):
-            with self.subTest(skipChecks=wrong):
-                code, out, report = self.all_scope(skipChecks=wrong)
-                self.assertEqual((code, report["result"]), (2, "error"), out)
-                self.assertIn("skipChecks must be a list of strings", report["error"])
-
-
-class RuleFilesTest(RepoCase):
-    """Rule files are protected whatever protectedPaths says, and never shrink-only."""
-
-    RULE_FILES = ("AGENTS.md", "web/AGENTS.md", "CLAUDE.md", ".claude/rules/a.md")
-
-    def setUp(self):
-        super().setUp()
-        for path in self.RULE_FILES:
-            self.write(path, "- [R-1] A rule.\n")
-        self.write("web/AGENTS.new.md", "not a rule file\n")
-        self.commit()
-
-    def touch(self, op, path):
-        """Make `op` happen to `path`. To create it, a commit without it becomes the base."""
-        self.base = self.head()
-        if op == "create":
-            self.remove(path)
-            self.commit()
-            self.write(path, "- [R-2] Another rule.\n")
-        elif op == "change":
-            self.write(path, "- [R-1] A rule.\n- [R-2] Another rule.\n")
-        else:
-            self.remove(path)
-
-    def reset(self):
-        self.git("reset", "-q", "--hard", self.base)
-        self.git("clean", "-fdq")
-
-    def configs(self):
-        yield "no protectedPaths", config()
-        yield "shrinkOnlyPaths matches", config(shrinkOnlyPaths=["**"])
-
-    def test_rule_file_without_its_exact_path_is_protected(self):
-        for label, data in self.configs():
-            self.set_config(data)
-            for path in self.RULE_FILES:
-                for op in rg.OPS:
-                    with self.subTest(config=label, path=path, op=op):
-                        self.touch(op, path)
-                        code, out, report = self.chunk([(o, "**") for o in rg.OPS])
-                        self.assertEqual(code, 1, out)
-                        self.assertIn(("protected", path), self.kinds(report))
-                        self.assertEqual(report["authorizedProtected"], [])
-                        self.reset()
-
-    def test_rule_file_with_its_exact_path_passes(self):
-        for label, data in self.configs():
-            self.set_config(data)
-            for path in self.RULE_FILES:
-                for op in rg.OPS:
-                    with self.subTest(config=label, path=path, op=op):
-                        self.touch(op, path)
-                        code, out, report = self.chunk([(op, path)])
-                        self.assertEqual(code, 0, out)
-                        self.assertEqual(report["failures"], [])
-                        self.assertEqual(report["authorizedProtected"], [path])
-                        self.reset()
-
-    def test_other_files_stay_shrink_only(self):
-        self.set_config(config(shrinkOnlyPaths=["web/**"]))
-        self.write("web/AGENTS.new.md", "not a rule file\nmore\n")
-        code, _, report = self.chunk([])
-        self.assertEqual(code, 1)
-        self.assertEqual(self.kinds(report), [("shrink-only", "web/AGENTS.new.md")])
-
-    def test_configured_paths_come_first_without_duplicates(self):
-        self.set_config(config(protectedPaths=["docs/**", "**/CLAUDE.md"]))
-        loaded = rg.load_config(self.repo, "HEAD")
-        self.assertEqual(loaded["protectedPaths"],
-                         ["docs/**", "**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**"])
-        self.set_config(config())
-        self.assertEqual(rg.load_config(self.repo, "HEAD")["protectedPaths"], list(rg.RULE_PATHS))
-
-
-class DotClaudeTests(RuleFilesTest):
-    """Every file under a .claude folder is protected, at any depth, and never shrink-only."""
-
-    RULE_FILES = (".claude/agents/x.md", ".claude/settings.json", "web/.claude/rules/x.md")
-
-    def test_configured_paths_come_first_without_duplicates(self):
-        """Covered by RuleFilesTest; not run twice."""
-
-
-class RunCheckTests(unittest.TestCase):
-
-    @unittest.skipIf(os.name == "nt", "POSIX process groups")
-    def test_interrupted_check_leaves_no_process(self):
-        class Stop(Exception):
-            pass
-
-        def stop(signum, frame):
-            raise Stop()
-
-        tmp = tempfile.mkdtemp(prefix="guardrails-test-")
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        pid_file = os.path.join(tmp, "pid")
-        previous = signal.signal(signal.SIGALRM, stop)
-        self.addCleanup(signal.signal, signal.SIGALRM, previous)
-        self.addCleanup(signal.setitimer, signal.ITIMER_REAL, 0)
-        signal.setitimer(signal.ITIMER_REAL, 1)
-        with self.assertRaises(Stop):
-            rg.run_check({"id": "long", "run": f"echo $$ > {pid_file}; sleep 60; true",
-                          "timeoutSec": 60}, tmp, rg.select_shell())
-        pgid = int(read_text(pid_file))
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                os.killpg(pgid, 0)
-            except ProcessLookupError:
-                break
-            if time.monotonic() > deadline:
-                os.killpg(pgid, signal.SIGKILL)
-                self.fail("check process group still running")
-            time.sleep(0.05)
-
-
 class AllModeTests(RepoCase):
 
     def test_12_all_runs_checks_only(self):
@@ -912,30 +590,42 @@ class AllModeTests(RepoCase):
         self.assertEqual(code, 1)
 
     def test_usage_errors_without_report(self):
-        for args in ([], ["--base", "HEAD", "--attempt", "1"], ["--all", "--attempt", "1"]):
+        for args in (["--all", "--doc", DOC], ["--chunk", "1", "--doc", DOC],
+                     ["--preflight"], ["--chunk", "x", "--doc", DOC, "--base", "HEAD",
+                                       "--attempt", "1"]):
             code, _, report = self.run_script(args)
             self.assertEqual(code, 2, args)
             self.assertIsNone(report, args)
 
 
-class RemovedModesTests(RepoCase):
+class PreflightTests(RepoCase):
 
-    def test_old_modes_are_gone(self):
-        chunk = ["--scope", self.scope_file(), "--base", self.head(), "--attempt", "1"]
-        doc, number, check = ["--doc", DOC], ["--chunk", "1"], ["--" + "preflight"]
-        for old in (doc, number, check):
-            for args in (old, ["--all"] + old, chunk + old, check + doc, chunk[2:] + doc + number):
-                with self.subTest(args=args):
-                    result = subprocess.run([sys.executable, SCRIPT, *args, "--report", REPORT],
-                                            cwd=self.repo, env=self.env, stdout=subprocess.PIPE,
-                                            stderr=subprocess.PIPE, timeout=120)
-                    self.assertEqual(result.returncode, 2)
-                    self.assertIn("usage:", result.stderr.decode())
-                    self.assertFalse(os.path.exists(os.path.join(self.repo, REPORT)))
-        usage = subprocess.run([sys.executable, SCRIPT, "--help"], stdout=subprocess.PIPE,
-                               timeout=120).stdout.decode()
-        for option in (doc[0], number[0], check[0]):
-            self.assertNotIn(option, usage)
+    def test_20_preflight(self):
+        self.set_config(config(protectedPaths=["rules/**", "CLAUDE.md"]))
+        self.write("README.md", "x\n")
+        self.set_rows(DEFAULT_ROWS + [(2, "`rules/one.md`"), (2, "`rules/*.md`"),
+                                      (3, "`frontend.md`"), (3, "`README.md`"),
+                                      (1, "`CLAUDE.md`")])
+        code, out, report = self.run_script(["--preflight", "--doc", DOC])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(report["authorizedProtected"],
+                         [{"chunk": 1, "path": "CLAUDE.md"}, {"chunk": 2, "path": "rules/one.md"}])
+        self.assertEqual(report["warnings"], [{"chunk": 1, "path": "CLAUDE.md"},
+                                              {"chunk": 3, "path": "frontend.md"}])
+        self.assertEqual(report["dirtyFiles"], [])
+        self.assertTrue(out.startswith("guardrails: PASS (preflight)"))
+        self.set_rows([(1, "`../x`")])
+        code, _, report = self.run_script(["--preflight", "--doc", DOC])
+        self.assertEqual(code, 2)
+        self.assertEqual(report["result"], "error")
+
+    def test_24_preflight_dirty_files(self):
+        self.write("unrelated.txt", "x\n")
+        self.write("src/a.py", "a = 9\n")
+        code, out, report = self.run_script(["--preflight", "--doc", DOC])
+        self.assertEqual(code, 0)
+        self.assertEqual(report["dirtyFiles"], ["src/a.py", "unrelated.txt"])
+        self.assertIn("dirty: unrelated.txt", out)
 
 
 class GlobMatcherTests(unittest.TestCase):
@@ -964,16 +654,26 @@ class GlobMatcherTests(unittest.TestCase):
         self.assertFalse(m("a.b", "axb"))
 
 
-class PathTokenTests(unittest.TestCase):
+class TableParserTests(unittest.TestCase):
 
-    def test_invalid_tokens(self):
-        for token, reason in (("", "empty"), ("/src/a.py", "starts with /"), ("a\\b.py", "backslash"),
-                              ("a b.py", "whitespace"), ("src/../a.py", ".."), ("../x", ".."),
-                              (".factory/guardrails.json", "never be authorized")):
-            with self.subTest(token=token):
-                self.assertIn(reason, rg._invalid_token(token))
-        for token in ("a/x.py", "b/*.py", "c.md", "a..b/c"):
-            self.assertIsNone(rg._invalid_token(token))
+    def test_parses_rows_and_tokens(self):
+        rows = rg.parse_implementation_table(doc_text([
+            (1, "`a/x.py`, `a/y.py`"), (2, "`b/*.py`"), (10, "`c.md`")]))
+        self.assertEqual(rows, [(1, ["a/x.py", "a/y.py"]), (2, ["b/*.py"]), (10, ["c.md"])])
+
+    def test_skips_tables_with_other_headers(self):
+        text = ("## Implementation\n\n| Key | Value |\n|---|---|\n| `x` | y |\n\n"
+                "| chunk | FILE | Change |\n|---|---|---|\n| 02 | `p/q.md` | c |\nafter\n"
+                "| 3 | `ignored.md` | c |\n")
+        self.assertEqual(rg.parse_implementation_table(text), [(2, ["p/q.md"])])
+
+    def test_errors(self):
+        for text in ("no heading\n", "## Implementation\nno table\n",
+                     doc_text([("1, 2", "`a.py`")]), doc_text([(1, "none")]),
+                     doc_text([(1, "``")]), doc_text([(1, "`a b.py`")]),
+                     doc_text([(1, "`a\\b.py`")])):
+            with self.assertRaises(rg.GuardrailError):
+                rg.parse_implementation_table(text)
 
 
 if __name__ == "__main__":

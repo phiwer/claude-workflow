@@ -9,14 +9,12 @@ subagents it spawned (`<session>/subagents/agent-*.jsonl`), then:
                   given) and a tokenUsage entry into the workflow context JSON.
   --mode total  : reads the context's recorded per-phase usage and writes a
                   "## Token Usage (all phases)" grand-total table into the
-                  artifact. No skill uses it: it knows only the context file, which lacks
-                  the factory's build rows. `factory close` sums the ledger instead.
-                  The table surfaces non-cached output (generated) tokens per phase
-                  alongside the gross total.
+                  artifact (used by /wf-close). The table surfaces non-cached
+                  output (generated) tokens per phase alongside the gross total.
 
 If --ledger-dir is given, every --mode record call also appends to a git-committed CSV
 ledger (ticket, phase, who ran it, model, tokens) -- unlike the context JSON (gitignored,
-deleted by the close session of `factory close`) and the per-doc markdown tables (scattered across many files), the
+deleted by /wf-close) and the per-doc markdown tables (scattered across many files), the
 ledger is a durable, structured record of what every feature/phase actually cost, and who
 ran it. The ledger is one file per ticket, <ledger-dir>/<TICKET>.csv, so branches working on
 different tickets never edit the same file and merging them cannot conflict. Read the whole
@@ -389,7 +387,7 @@ def _worktree_roots():
 def _merge_stray_contexts(context_path, data):
     """Best-effort recovery for a context file written into a worktree instead of the main
     checkout. Confirmed on TRA-1531: /wf-design wrote its context (and its token usage) under
-    the worktree after EnterWorktree, while the later phases used the main checkout's
+    the worktree after EnterWorktree, while /wf-build and /wf-close used the main checkout's
     file, so the design phase was missing from the grand total. Copies in phases and keys the
     main file lacks; never overwrites, so a phase is never counted twice. Returns the list of
     stray files merged."""
@@ -528,7 +526,7 @@ def _total(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Record workflow phase token usage.")
-    parser.add_argument("--phase", default="", help="phase key, e.g. wf-design")
+    parser.add_argument("--phase", default="", help="phase key, e.g. wf-build")
     parser.add_argument("--context", default="", help="path to {FEATURE-ID}-context.json")
     parser.add_argument("--artifact", default="", help="phase artifact markdown file")
     parser.add_argument("--mode", choices=["record", "total", "detail", "split"],

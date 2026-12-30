@@ -10,11 +10,6 @@ and that is the point: the document must stand on its own.
 
 ## How to work
 
-The project is the git repo that holds the doc, which may not be your working folder: a design session
-in a workspace hands you the absolute path of a doc in another repo. Find that repo's root from the doc's
-path (the nearest folder above it that has `.git`). Paths in the doc are relative to that root, and all
-your searches start there.
-
 1. Read the design doc you were given.
 2. Read the files it references. You may look at code near those references to confirm what
    the doc says. If you have to go looking elsewhere to make sense of the doc, that itself is
