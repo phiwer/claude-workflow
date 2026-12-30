@@ -3,6 +3,7 @@
 How to update the factory and the plugin, and what to do when you come from an older version.
 
 - [Updating](#updating)
+- [Upgrading to 4.8.0](#upgrading-to-480)
 - [Upgrading to 4.7.0](#upgrading-to-470)
 - [Upgrading to 4.5.0](#upgrading-to-450)
 - [Upgrading to 4.0.0](#upgrading-to-400)
@@ -30,8 +31,10 @@ The skills of 4.6.0 need factory 0.14.0 or later. A check with `paths` in `.fact
 4.6.0 describes, needs factory 0.15.0 or later: an older factory refuses no such config, but runs the check
 after every chunk. The skills of 4.7.0 need factory 0.14.0 or later too, and a chunk that lists files under
 `.claude/` needs factory 0.16.0 or later: an older factory gives the builder no copies, so the vendor refuses the
-edits and the build parks. Coming from 4.6 or earlier, read [Upgrading to 4.7.0](#upgrading-to-470); coming from
-4.4 or earlier, also [Upgrading to 4.5.0](#upgrading-to-450); coming from 3.x, also
+edits and the build parks. The skills of 4.8.0 need factory 0.14.0 or later, and the key `setup` in
+`.factory/config.json` needs factory 0.17.0 or later: an older factory refuses the whole config because of the unknown
+key. Coming from 4.7 or earlier, read [Upgrading to 4.8.0](#upgrading-to-480); coming from 4.6 or earlier, also
+[Upgrading to 4.7.0](#upgrading-to-470); coming from 4.4 or earlier, also [Upgrading to 4.5.0](#upgrading-to-450); coming from 3.x, also
 [Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
@@ -42,6 +45,20 @@ When a plugin release changes the generated part of the project agents, see
 
 The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
 removed in 2.0.0. It is still available at the git tag `v1-final`.
+
+## Upgrading to 4.8.0
+
+A project may now name a setup command in `.factory/config.json`, such as `"setup": "script/setup"`, which
+`factory start` and `factory design` run in a ticket's worktree, so that its checks can run there at once (see
+[The setup of a worktree](../factory/README.md#the-setup-of-a-worktree)). A project without the key
+needs no change. To use it:
+
+1. **Everyone who works in the repo upgrades the factory** to 0.17.0 or later, before the key is committed:
+   `uv tool upgrade phiwer-factory`. An older factory refuses the whole config because of the unknown key, and
+   stops with exit 2.
+2. **Add the script and the key**, by hand or with `/phiwer:wf-init`, which offers them for a project that
+   installs packages inside its folder. The command has to be safe to run again: it runs at every start of a
+   worktree. Commit both.
 
 ## Upgrading to 4.7.0
 

@@ -1,0 +1,9 @@
+timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total,scope,agent_type,effort,dispatches,outcomes,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens
+2026-12-30T21:00:32+00:00,WF-53,wf-design,Philip Werner,claude-opus-5-6,2076399,423490,1,2499889,phase,,,,,,,,
+2026-12-30T21:00:32+00:00,WF-53,wf-design,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,30,24926,1883718,167725
+2026-12-30T21:00:32+00:00,WF-53,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,1,,14,13718,318178,91580
+2026-12-30T21:31:32+00:00,WF-53,wf-build,Philip Werner,,0,1548598,4,1548598,phase,,,,,,,,
+2026-12-30T21:31:32+00:00,WF-53,wf-build,Philip Werner,claude-opus-5-5,,,,,subagent,factory:implement,medium,3,pass:3,64,22351,1075553,109226
+2026-12-30T21:31:32+00:00,WF-53,wf-build,Philip Werner,claude-opus-5-5,,,,,subagent,factory:review,medium,1,pass:1,14,5286,278490,57614
+2026-12-30T21:39:43+00:00,WF-53,wf-close,Philip Werner,claude-sonnet-5-6,842170,0,0,842170,phase,,,,,,,,
+2026-12-30T21:39:43+00:00,WF-53,wf-close,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,26,6260,774324,61560
