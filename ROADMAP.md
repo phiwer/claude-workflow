@@ -64,6 +64,9 @@ decided.
 WF-56, where the rules for some files live, was added 2026-12-29, during the design of WF-48. It is open for discussion: no
 solution is chosen. It comes after WF-54, or is settled together with it.
 
+WF-60, a build that may change the `.claude/` files its chunk lists, was added 2026-12-30, after it parked a build. Its place
+is not decided. Suggested: right after WF-57, because any ticket that updates such a file can stop the same way.
+
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
 
@@ -1681,3 +1684,40 @@ measuring took 15 seconds for all of them. For its game server:
 
 **Depends on:** nothing; after WF-57 by order. WF-58 and WF-7 can use the same command, and WF-33 can show the trend.
 Suggested tier: medium.
+
+## WF-60 A build may change the `.claude/` files that its chunk lists
+
+**Goal:** a chunk that lists a file under `.claude/`, such as a rule or an agent, gets built without a person making the edit.
+Where that is not possible, the user learns it before the approval and not in the last chunk.
+
+**Why:** SF-212 in utopia-game, 2026-12-30. Its approved spec listed three files under `.claude/` in chunk 5 and named two of
+them as protected paths that may be changed. The builder's edits to two of the files were refused, so the build parked after
+$4.21, with four of five chunks committed. A person made the two small edits by hand.
+
+**What is known:**
+- `factory/workers.py` starts the builder with `--permission-mode acceptEdits`, `--permission-prompts none`, and `Edit`,
+  `Write` and `Bash` allowed. Nobody is there to answer a prompt, so what needs a prompt is refused.
+- The run's record lists both refusals, one of `Edit` and one of `sed -i` in `Bash`.
+- The factory's own permission, a protected path listed in the spec, never reaches the worker's permissions.
+
+**Not known:**
+- The exact rule in Claude Code that refused the edits. The likely one is its protection of `.claude/`, which holds also when
+  edits are accepted.
+- Why the third file, `.claude/rules/java-testing.md`, did get changed in the same session.
+
+**Options, none chosen:**
+- **The worker gets access to exactly the listed files.** First find out whether Claude Code has a supported way to allow
+  single files there. Turning all permission checks off is not an option.
+- **The builder returns the change and the factory writes it,** only to files that the chunk lists. It works for every vendor,
+  but it is a way around the vendor's protection, so a person must have said yes to those files in the spec.
+- **A person makes these edits.** The spec marks them as manual, and the build stops for them at a planned point.
+- **At the least, a warning:** `factory check` and `factory approve` say that a chunk lists files that the worker may not be able
+  to change.
+
+**To settle:**
+- Which files count: `.claude/settings.json` and hooks change what an agent may do, and rules and agents change what it is
+  told. The first group may need to stay with a person.
+- What other vendors' workers protect.
+
+**Depends on:** nothing. Related: WF-54 and WF-56, which may move the rules out of `.claude/`, and WF-18, the way back from a
+parked build. Suggested tier: small for the warning, medium with write access.
