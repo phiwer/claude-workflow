@@ -18,15 +18,17 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
 8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28), done
 9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster)
-10. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a
+10. WF-59: numbers for coupling and cohesion (placed 2026-12-30, before WF-58, which needs the same dependencies from the
+    code, and before utopia-game changes its architecture)
+11. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a
     clear need for them, and that a design can find the rules by itself)
-11. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
-12. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
-13. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
+12. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
+13. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
+14. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
     2026-12-30, because SF-203 and SF-202 passed every chunk on the first attempt and left only small findings)
-14. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
-15. WF-7: the structural contract
-16. WF-33: `factory stats`, with WF-27 before it
+15. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
+16. WF-7: the structural contract
+17. WF-33: `factory stats`, with WF-27 before it
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
@@ -1612,7 +1614,7 @@ spec itself, which GitHub draws, and not a link to an image or a file that has t
   spec is not edited (WF-14). For Java, `jdeps` gives the dependencies; the trial read them from classes that were already
   compiled.
 - **The two are compared,** and a dependency that is only in the actual diagram is named in the build report.
-- **One number beside the diagram:** the size of the largest dependency cycle, before and after. Before the approval it comes
+- **One number beside the diagram,** from WF-59: the size of the largest dependency cycle, before and after. Before the approval it comes
   from today's code with the planned dependencies added, and after the build from the code. A ticket that makes it larger
   says so where the person approves.
 - **Level:** packages or components (C3 of the C4 model) by default. Systems and containers (C1, C2) only when the ticket
@@ -1634,4 +1636,48 @@ spec itself, which GitHub draws, and not a link to an image or a file that has t
 - Whether the pull request shows the diagrams too, and whether colours work in GitHub's light and dark themes.
 - Who sees that a diagram is wrong: `factory check` can tell that a block is there, not that GitHub can draw it.
 
-**Depends on:** WF-32 (done). Related: WF-7, WF-41, whose `factory view` shows the spec, and WF-54. Suggested tier: medium.
+**Depends on:** WF-32 (done), WF-59 for the dependencies and the number. Related: WF-7, WF-41, whose `factory view` shows the spec, and WF-54. Suggested tier: medium.
+
+## WF-59 Numbers that show where the architecture is heading
+
+**Goal:** a project sees whether coupling and cohesion get better or worse, over time and per ticket. The few numbers that
+matter most may not get worse without a person saying yes.
+
+**Why:** the user, 2026-12-30: to see in what direction a code base is heading, and to stop the drift. The numbers must be
+recorded in utopia-game before its architecture changes, so that the effect shows.
+
+**Tried on utopia-game (2026-12-30):** nine versions from July 2025 to today were compiled and measured with `jdeps`. The
+measuring took 15 seconds for all of them. For its game server:
+
+| | Feb 2026 | May 2026 | Before SF-202 | After SF-202 | Verdict |
+|---|---|---|---|---|---|
+| Largest cycle of packages | 8 | 13 | 14 | 41 | Guard: caught the jump |
+| Pairs of packages that depend on each other | 4 | 5 | 6 | 14 | Guard: caught it too, and names the pairs |
+| Packages that a package depends on, average | 3.8 | 3.9 | 4.0 | 4.2 | Trend of coupling |
+| Dependencies that stay inside their package | 28.8% | 25.6% | 24.9% | 24.6% | Trend of cohesion |
+| Largest file, lines | 929 | 1,937 | 2,475 | 2,553 | Trend |
+| Classes that a class can reach, average | 27.8% | 23.3% | 24.0% | 23.5% | Left out: improved while the code got worse |
+| Packages changed per commit | - | - | - | - | Left out: depends on how work is split into commits |
+
+**Proposed, not decided:**
+- **The project names a command that prints its dependencies,** one `from to` per line. The factory calculates the numbers. So
+  they mean the same in every language: `jdeps` for Java, and a tool such as `dependency-cruiser` for TypeScript.
+- **Per module,** since a repo often has several with different shapes.
+- **`factory metrics`** prints the numbers, and measures an older commit on request, so a project that starts late still gets
+  its history.
+- **Recorded in a committed file,** one entry per ticket, at the end of the build. The build report shows before and after.
+- **Two kinds:** a guard may not get worse, and a trend is only shown. A trend as a limit invites tricks: one large package
+  has perfect cohesion.
+- **A guard starts at today's value** and is lowered as the code improves. Making it worse takes a person's yes in the spec.
+
+**To settle:**
+- Whether a guard that gets worse stops the chunk or only the end of the build, since a chunk may be halfway through a move.
+- How to count dependencies that point the wrong way, for example from the core to infrastructure. It would show best how far
+  a clean-up has come, but needs the project's layers (WF-20).
+- Measuring an old commit means compiling it: where, and what if it no longer compiles.
+- Where the command stands: `guardrails.json`, or a file of its own.
+- Whether numbers per class are worth it. Not tried. Common ones for cohesion assume that a class owns its logic, which is
+  not so in data-oriented code.
+
+**Depends on:** nothing; after WF-57 by order. WF-58 and WF-7 can use the same command, and WF-33 can show the trend.
+Suggested tier: medium.
