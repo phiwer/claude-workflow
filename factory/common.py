@@ -160,10 +160,10 @@ def validate(value, schema_name, what):
 
 # --- git -----------------------------------------------------------------------------------
 
-def git(root, *args, check=True, stdin=None):
+def git(root, *args, check=True, stdin=None, env=None):
     """Run git; return the CompletedProcess. Commit hooks may be slow, so no short timeout."""
     result = subprocess.run(["git", *args], cwd=root, input=stdin, capture_output=True,
-                            text=True, encoding="utf-8", errors="surrogateescape")
+                            text=True, encoding="utf-8", errors="surrogateescape", env=env)
     if check and result.returncode != 0:
         raise FactoryError(f"git {args[0]} failed: {result.stderr.strip() or result.stdout.strip()}")
     return result

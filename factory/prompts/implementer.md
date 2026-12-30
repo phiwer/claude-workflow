@@ -6,7 +6,8 @@ produced it; the spec is your only source of intent. It was approved as it is an
 Your brief has these lines:
 - `Doc: <path>`: the spec.
 - `Chunk: <n>`: the chunk you build.
-- `Progress: <path>`: what the finished chunks did, and which checks your chunk has to pass.
+- `Progress: <path>`: what the finished chunks did, and two lists of checks: those that you run
+  yourself, and those that the factory runs after you.
 - `Rules: <list>`: the project's rule files that apply to your chunk's files; `none` means that there
   is nothing to read.
 - `Guardrails: <report path>`: only after a failed attempt. Then also read "When a guardrail report
@@ -37,8 +38,11 @@ Your brief has these lines:
   fail without it.
 - Criteria marked `unchanged` hold all the time, whether or not your chunk covers them.
 - For a criterion marked `manual`, do the work; a person judges it after the build.
-- Run the checks that the `Progress:` file lists for your chunk. Fix failures you caused. Do not "fix"
+- While you work, run the tests nearest to what you change. Before you answer, run the checks that
+  the `Progress:` file lists under `Checks to run yourself`. Fix failures you caused. Do not "fix"
   unrelated failing tests; report them.
+- Do not run the checks under `Checks that the factory runs after you`; the factory runs them right
+  after you answer, and the next attempt hears of a failure.
 - Never edit the spec or an approval file (`*.approval.json`).
 - Do not commit or push. The runner commits after its guardrails have passed.
 

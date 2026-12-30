@@ -39,6 +39,7 @@ class Run:
         self.finished, self.approval = {}, None     # {chunk: commit}; both set by preflight
         self.results, self.resumed_chunk, self.ledgered = [], None, False
         self.report, self.warning = "", ""     # set by report.write
+        self.passed = set()     # the keys of the checks that ran and passed in this build (reuse.py)
         self.notices = []       # "<label>: <reason>" of each step that did not pass but let the build go on
         self.branch = None      # the full ref checked out when the build started; set by build
         self.check_steps = [s["id"] for s in flow["steps"] if s.get("uses") == "checks"]

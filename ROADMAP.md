@@ -17,7 +17,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it), done
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
 8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28), done
-9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster)
+9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster), done
 10. WF-59: numbers for coupling and cohesion (placed 2026-12-30, before WF-58, which needs the same dependencies from the
     code, and before utopia-game changes its architecture)
 11. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a
@@ -66,6 +66,9 @@ solution is chosen. It comes after WF-54, or is settled together with it.
 
 WF-60, a build that may change the `.claude/` files its chunk lists, was added 2026-12-30, after it parked a build. Its place
 is not decided. Suggested: right after WF-57, because any ticket that updates such a file can stop the same way.
+
+WF-61, checks that run at the same time, was split from WF-57 on 2026-12-30; its place is not decided. The
+spec and the build report of WF-57 call it WF-58, a number that another ticket got the same day.
 
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
@@ -1570,6 +1573,10 @@ small to medium, by the option chosen.
 
 ## WF-57 A build does not run the same check twice
 
+**Status:** done, built and closed 2026-12-30:
+[docs/specs/wf/wf-57-reuse-check-results.v1.md](docs/specs/wf/wf-57-reuse-check-results.v1.md), with its
+[close record](docs/specs/wf/wf-57-reuse-check-results.v1.close.md).
+
 **Goal:** a build takes less time and proves the same: every check still passes on the finished code.
 
 **Why:** measured 2026-12-29 from the run records of utopia-game. The build of SF-203 took 49 minutes, and the factory's own
@@ -1721,3 +1728,22 @@ $4.21, with four of five chunks committed. A person made the two small edits by 
 
 **Depends on:** nothing. Related: WF-54 and WF-56, which may move the rules out of `.claude/`, and WF-18, the way back from a
 parked build. Suggested tier: small for the warning, medium with write access.
+
+## WF-61 Checks run at the same time
+
+**Goal:** a build waits less for its checks, because checks that do not depend on each other run at the same time.
+
+**Why:** split from WF-57 on 2026-12-30 (its D8), where it is called WF-58. A build runs the project's checks
+one after another, on a machine with 20 cores in utopia-game. Running some at the same time gains up to a minute per full
+round, after WF-57 has left out the checks that do not need to run again.
+
+**To settle:**
+- How a project says which checks may overlap. Two Maven runs in one checkout write to the same `target/`, so the factory
+  cannot decide this alone; it needs a setting in `.factory/guardrails.json`.
+- What the script does when one of the checks that run together fails: today the first failing check ends the run in chunk
+  mode.
+- How the output of checks that run at the same time is kept apart in the report and its `outputTail`.
+- Whether the proof of new checks runs its checks at the same time too.
+
+**Depends on:** WF-57, for which checks still run. Related: WF-34, which runs the factory's own tests in parallel. Suggested
+tier: medium.

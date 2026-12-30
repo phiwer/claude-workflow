@@ -6,8 +6,8 @@ planning gates.) The same working tree, config, scope file and check output alwa
 verdict.
 
 The caller of the script is the factory (a separate install). `factory build` runs it on every chunk
-before it commits, and on the whole build at the end; `factory close` runs it again when the branch has
-changed since. The factory writes a scope file before each run, from the approved spec. How often a
+before it commits, and on the whole build at the end, each time without the checks that passed on the same
+files (see [In a build](#in-a-build)); `factory close` runs it again when the branch has changed since. The factory writes a scope file before each run, from the approved spec. How often a
 failing chunk is tried again, and when a build is parked, is the factory's business and described in its
 README.
 
@@ -39,7 +39,9 @@ The path is fixed (the script has no `--config` argument).
     {"id": "compile", "run": "./gradlew -q compileJava compileTestJava", "timeoutSec": 300},
     {"id": "architecture", "run": "./gradlew -q :architecture-tests:test", "timeoutSec": 600,
      "rules": ["docs/adr/0012-aggregate-references.md", "ARCH-3"]},
-    {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200}
+    {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200},
+    {"id": "frontend-tests", "run": "npm --prefix frontend test", "timeoutSec": 600,
+     "paths": ["frontend/**"]}
   ],
   "ruleFiles": ["docs/adr/*.md"],
   "protectedPaths": ["docs/adr/**", "architecture-tests/**"],
@@ -56,6 +58,7 @@ The path is fixed (the script has no `--config` argument).
 | `checks[].run` | yes | non-empty string | |
 | `checks[].timeoutSec` | no | number > 0 | `600` |
 | `checks[].rules` | no | list of strings: rule ids or rule-file paths this check enforces | `[]` |
+| `checks[].paths` | no | non-empty list of non-empty strings: globs for the files this check depends on; read by the script, used by the factory (see [In a build](#in-a-build)) | none |
 | `maxAttempts` | no | integer ≥ 1; attempts per chunk, the first one included | `3` |
 | `protectedPaths` | no | list of globs the builder may not change; the rule files are added to it (see Fixed rules) | the rule files only |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
@@ -92,6 +95,10 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   may gain lines. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
 - **Scope.** Every changed file, test files included, must be listed for the chunk in the spec, under
   `create`, `change` or `delete`, or the chunk fails with a `scope` failure. Shrink-only files are exempt.
+- **Check paths.** The script reads and validates a check's `paths` (a non-empty list of non-empty
+  strings, else exit 2), but judges nothing with it and runs the check whatever files changed. The factory
+  uses it to leave the check out after a chunk that changed none of its files, see
+  [In a build](#in-a-build).
 - **Test paths.** The script reads and validates `testPaths` (a list of strings, else exit 2), but
   judges nothing with it. The factory uses it: in the `guardrails` step it proves each new check of a spec
   by running it with the chunk's other files set back to the state before the chunk; a check that still
@@ -133,9 +140,9 @@ python3 run-guardrails.py --all [--scope <file>] --report <path>
   8. After the checks, the tree must be unchanged apart from shrink-only files (which are judged
      again as in step 5). A check that wrote into the tree is a script error
      (`check-changed-tree`); the maintainer fixes the check or its gitignore.
-- **`--all` mode**: steps 7 and 8 only, at the end of the build. With `--scope` it runs all project
-  checks, then the file's `extraChecks`, and does not stop at the first failure. It ignores the
-  rest of the file.
+- **`--all` mode**: steps 7 and 8 only, at the end of the build. With `--scope` it runs the project
+  checks that the file's `skipChecks` does not name, then the file's `extraChecks`, and does not stop at
+  the first failure. It ignores the rest of the file.
 
 **The scope file** says what a chunk may change. The factory writes it just before each run, from the
 approved spec; it is not read from a commit. The config still is.
@@ -148,7 +155,7 @@ approved spec; it is not read from a commit. The config still is.
  "extraChecks": [{"id": "slug-tests", "run": "python3 -m unittest tests.test_slugify", "timeoutSec": 600}]}
 ```
 
-Every key is required (with `--all` only `version` and `extraChecks`). `doc` and all paths are
+Every key is required (with `--all` only `version` and `extraChecks`; `skipChecks` is optional there). `doc` and all paths are
 relative to the repo root.
 
 - `doc`: the spec. Changing it is `doc-edited`. The file itself is not read.
@@ -161,7 +168,7 @@ relative to the repo root.
   other path failures, it keeps the checks from running.
 - `locked`: paths or globs. A changed file that matches is a `protected` failure that nothing can
   authorize, shrink-only files included.
-- `skipChecks`: ids of project checks that do not run for this chunk.
+- `skipChecks`: ids of project checks that do not run for this chunk, or in `--all` mode for this run.
 - `extraChecks`: run after the project checks. One that cannot start (exit 126 or 127) is an
   ordinary `check` failure; for a project check that stays exit 2.
 
@@ -186,7 +193,7 @@ runs on the same tree.
 | Option | Used in | Meaning |
 |--------|---------|---------|
 | `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
-| `--scope <file>` | both modes | Written by the factory from the approved spec. Without `--all`: judge the uncommitted change against what the file says the chunk may do, then run the checks. With `--all`: also run the spec's own checks. |
+| `--scope <file>` | both modes | Written by the factory from the approved spec. Without `--all`: judge the uncommitted change against what the file says the chunk may do, then run the checks. With `--all`: leave out the project checks under `skipChecks` and also run the spec's own checks. |
 | `--base <sha>` | chunk mode | `HEAD` as recorded before the builder started. The config is read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
 | `--attempt <k>` | chunk mode | Integer ≥ 1, copied into the report. |
 | `--report <path>` | both modes | Where the JSON report is written. Always required. |
@@ -207,8 +214,49 @@ Chunks are built one at a time, and the checks run after each attempt:
 - **Error** (bad config, a check that cannot start or that writes into the tree): the build stops, with
   no retry.
 
-After the last chunk every check runs once more. `factory close` runs them again when the branch was
-rebased or got more commits after the build. Growing a shrink-only baseline is a human edit.
+After the last chunk the factory checks the finished code with every check, and `factory close` runs them all
+again when the branch was rebased or got more commits after the build. Growing a shrink-only baseline is a
+human edit.
+
+**A check that passed is not run again** in a build while its command and the files it checks are the same.
+The files are those that git tracks, or that are new and not ignored, with their content and mode; the
+ticket's design output is left out. So:
+
+- **Before the first chunk,** a check whose result `factory approve` got on the same files is not run again,
+  however long ago that was. The results are in `.factory/runs/checks.json` of the checkout, which git ignores;
+  a missing or broken file means that every check runs. A build that goes on after finished or resumed chunks
+  runs no checks there anyway.
+- **After a chunk,** a check that passed earlier in the build is not run again when no file changed since, or
+  when the check has `paths` and no file that matches them changed, was added or was deleted.
+- **At the end,** `paths` does not count: every check runs that did not pass on exactly the finished files.
+  Normally those are the ones that were left out after the last chunk by their `paths`. Globs that are too
+  narrow are found there, and the build fails.
+
+A check that was left out has `, not run again` after its line in the first step; the other steps print
+`Not run again, nothing they check has changed:` with their ids, and the build report gives their criteria
+the result they had. The proof of new checks always runs its checks, and `factory close` and
+`factory check --run-checks` run every check and read no earlier result.
+
+**What is not noticed.** Only the files above are in the comparison. A change to a file that git ignores
+(such as `.env`), to installed packages, to Docker images, or to git's history for a check that reads it, does
+not make a check run again, within a build or from the approval to the build. Then a check that would now fail
+counts as passed until CI runs it.
+
+**`paths` for one part of the repo.** A check that covers only one part of the repo gets `paths`, the globs
+of everything it depends on, its build files and config included. For a frontend:
+
+```json
+{"id": "frontend-tests", "run": "npm --prefix frontend test", "timeoutSec": 600,
+ "paths": ["frontend/**"]}
+```
+
+After a chunk that changes only Java code, `frontend-tests` is then not run, and it runs once at the end.
+
+Give a check `paths` only if it neither needs files that another check makes nor makes files that another
+check needs. The factory cannot see what a command reads and writes, and the proof of new checks runs checks
+on the old code: a `compile` that is left out can leave the proof's old compiled files behind, and a `tests`
+that reads them then passes on the wrong code. Without `paths`, a check runs after every chunk that changed
+any file.
 
 ## Rule ids and coverage
 

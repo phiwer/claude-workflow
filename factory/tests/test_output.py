@@ -157,7 +157,7 @@ class WordsTest(FixtureCase):
         self.ready_to_build()
         self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
         self.build()     # no worker answers, so it stops after the first step
-        self.assertIn("\n        slug-tests    ok, fails until the build\n", self.output)
+        self.assertIn("\n        slug-tests    ok, fails until the build, not run again\n", self.output)
         indent = " " * 8
         self.assertIn(f"\n{indent}Checks: all 3 as expected\n{indent}{NEW}\n{indent}{GUARD}\n", self.output)
 

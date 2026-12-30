@@ -3,7 +3,7 @@
 import os
 import sys
 
-from . import against_repo, contract, progress, proof, viewer
+from . import against_repo, contract, progress, proof, reuse, viewer
 from . import commands as printed     # approval.commands is the list of a spec's checks
 from .common import (FactoryError, changed_files, commit_paths, git, head, read_json, utc_now, validate,
                      write_json)
@@ -272,6 +272,7 @@ def approve(root, config, target, yes=False, more=False):
             print("Nothing was run, and the spec is not approved.")
             return 1
     print("Running the checks:", flush=True)
+    listed = reuse.files(root, spec["id"], config)     # before the checks, which may change files
     results, problems = against_repo.baseline(root, spec)
     stop_on(doc, problems, against_repo.what_to_do(spec, results))
     print("\n" + summary(root, spec, config, against_repo.verdict(spec, results)) + "\n")
@@ -292,6 +293,7 @@ def approve(root, config, target, yes=False, more=False):
 
     if contract.spec_hash(_read_bytes(root, doc)) != spec["sha256"]:
         raise FactoryError(f"{doc} changed meanwhile; nothing is approved. Run approve again")
+    reuse.save(root, against_repo.all_checks(root, spec), listed, results)
     approval = {
         "version": 1,
         "spec": {"id": spec["id"], "version": spec["version"], "file": os.path.basename(doc),

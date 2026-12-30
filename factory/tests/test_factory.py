@@ -488,9 +488,9 @@ class ReportTest(RepoCase):
         self.assertEqual(self.status(), "")
 
     def test_a_failed_run(self):
-        # Passes per chunk and fails once both files are committed.
+        # Fails once b.txt is there, but names only a.txt: not run after chunk 2, so it fails in verify.
         self.write(".factory/guardrails.json", json.dumps(dict(GUARDRAILS, checks=[
-            *GUARDRAILS["checks"], {"id": "late", "run": "! git cat-file -e HEAD:b.txt 2>/dev/null"}])))
+            *GUARDRAILS["checks"], {"id": "late", "run": "! test -e b.txt", "paths": ["a.txt"]}])))
         self.commit("late check")
         self.assertEqual(self.build(done(a="1"), done(b="2")), 1, self.output)
         text, = self.reports("failed")
@@ -729,7 +729,7 @@ class OwnRepoTest(RepoCase):
         self.assertIn("inside the repo it would build", self.output)
         self.assertIn("uv tool install git+https://github.com/phiwer/claude-workflow", self.output)
         self.assertEqual((git(self.root, "branch", "--list").stdout, self.status()), before)
-        self.assertFalse(os.path.exists(os.path.join(self.root, ".factory", "runs")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".factory", "runs", "DEMO-1")))     # approve makes .factory/runs
 
     def test_not_when_git_ignores_it(self):
         self.write(".gitignore", "venv/\n")

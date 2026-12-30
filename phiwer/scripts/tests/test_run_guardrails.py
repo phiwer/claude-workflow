@@ -669,13 +669,12 @@ class ScopeTests(RepoCase):
         # the first failure ends a chunk run
         _, _, report = self.scope(extraChecks=[self.extra("more", "true")])
         self.assertEqual([c["id"] for c in report["checksRun"]], ["red"])
-        # --all ignores skipChecks and everything else about the chunk
+        # --all leaves out skipChecks too, and ignores everything else about the chunk
         self.write("src/a.py", "a = 2\n")
-        code, _, report = self.all_scope(skipChecks=["red"], extraChecks=[self.extra("more", "true")],
-                                         files=None, doc=None, chunk=None, locked=["**"])
-        self.assertEqual((code, report["mode"]), (1, "all"))
-        self.assertEqual(self.kinds(report), [("check", "red")])
-        self.assertEqual([c["id"] for c in report["checksRun"]], ["red", "ok", "more"])
+        code, out, report = self.all_scope(skipChecks=["red"], extraChecks=[self.extra("more", "true")],
+                                           files=None, doc=None, chunk=None, locked=["**"])
+        self.assertEqual((code, report["mode"]), (0, "all"), out)
+        self.assertEqual([c["id"] for c in report["checksRun"]], ["ok", "more"])
 
     def test_all_reports_every_failure(self):
         loud = "for i in $(seq 1 100); do echo {0}$i; done; exit 1"
@@ -729,6 +728,56 @@ class ScopeTests(RepoCase):
             code, _, report = self.run_script(["--scope", path] + args)
             self.assertEqual(code, 2, args)
             self.assertIsNone(report, args)
+
+
+class CheckPathsTest(RepoCase):
+    """A check's `paths`, and `skipChecks` with --all."""
+
+    def all_scope(self, **changes):
+        changes = {"doc": None, "chunk": None, "files": None, "locked": None, **changes}
+        return self.run_script(["--all", "--scope", self.scope_file(**changes)])
+
+    def test_paths_are_returned_as_given(self):
+        self.set_config(config([{"id": "web", "run": "true", "paths": ["frontend/**", "package.json"]},
+                                {"id": "ok", "run": "true"}]))
+        checks = rg.load_config(self.repo, "HEAD")["checks"]
+        self.assertEqual([c["paths"] for c in checks], [["frontend/**", "package.json"], None])
+        code, out, _ = self.chunk()
+        self.assertEqual(code, 0, out)
+
+    def test_bad_paths_are_an_invalid_config(self):
+        for wrong in ([], None, "src/**", [1], [""]):
+            with self.subTest(paths=wrong):
+                self.set_config(config([{"id": "web", "run": "true", "paths": wrong}]))
+                for args in (["--scope", self.scope_file(ENTRIES), "--base", self.head(),
+                              "--attempt", "1"], ["--all"]):
+                    code, out, report = self.run_script(args)
+                    self.assertEqual((code, report["result"]), (2, "error"), out)
+                    self.assertIn("check web: paths must be a non-empty list of strings",
+                                  report["error"])
+
+    def test_all_leaves_out_skip_checks(self):
+        marks = os.path.join(self.outside, "ran")
+        self.set_config(config([{"id": name, "run": f"echo {name} >> {marks}"}
+                                for name in ("one", "two", "three")]))
+        extra = [{"id": "more", "run": f"echo more >> {marks}", "timeoutSec": 60}]
+        for skip, expected in ((["two", "more"], ["one", "three", "more"]),
+                               (None, ["one", "two", "three", "more"]),
+                               ([], ["one", "two", "three", "more"])):
+            with self.subTest(skip=skip):
+                if os.path.exists(marks):
+                    os.remove(marks)
+                code, out, report = self.all_scope(skipChecks=skip, extraChecks=extra)
+                self.assertEqual(code, 0, out)
+                self.assertEqual([c["id"] for c in report["checksRun"]], expected)
+                self.assertEqual(read_text(marks).split(), expected)
+
+    def test_bad_skip_checks_with_all(self):
+        for wrong in ("one", [1], {"id": "one"}):
+            with self.subTest(skipChecks=wrong):
+                code, out, report = self.all_scope(skipChecks=wrong)
+                self.assertEqual((code, report["result"]), (2, "error"), out)
+                self.assertIn("skipChecks must be a list of strings", report["error"])
 
 
 class RuleFilesTest(RepoCase):

@@ -224,7 +224,14 @@ def load_config(root, rev):
         rules = check.get("rules", [])
         if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
             raise GuardrailError(f"invalid config: check {cid}: rules must be a list of strings")
-        parsed.append({"id": cid, "run": run, "timeoutSec": timeout, "rules": rules})
+        paths = check.get("paths")
+        if "paths" in check and (not isinstance(paths, list) or not paths
+                                 or not all(isinstance(p, str) and p for p in paths)):
+            raise GuardrailError(
+                f"invalid config: check {cid}: paths must be a non-empty list of strings")
+        # Read here, used by the factory: the files that the check depends on.
+        parsed.append({"id": cid, "run": run, "timeoutSec": timeout, "rules": rules,
+                       "paths": paths})
     max_attempts = config.get("maxAttempts", DEFAULT_MAX_ATTEMPTS)
     if not _is_int(max_attempts) or max_attempts < 1:
         raise GuardrailError("invalid config: maxAttempts must be an integer >= 1")
@@ -267,7 +274,8 @@ def _is_literal(token):
 
 def load_scope(path, checks_only=False):
     """The scope file, validated. Its extra checks get `extra: True`: one that cannot start is a
-    failure of the chunk, not a script error. `checks_only` (--all) reads nothing but those."""
+    failure of the chunk, not a script error. `checks_only` (--all) reads nothing but those and
+    `skipChecks`, which may be missing there."""
     try:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
@@ -300,6 +308,7 @@ def load_scope(path, checks_only=False):
     scope = {"extraChecks": [{"id": c["id"], "run": c["run"], "timeoutSec": c["timeoutSec"],
                               "extra": True} for c in extra]}
     if checks_only:
+        scope["skipChecks"] = strings("skipChecks") if "skipChecks" in data else []
         return scope
     require(isinstance(data.get("doc"), str) and data["doc"], "doc must be a non-empty string")
     require(_is_int(data.get("chunk")), "chunk must be an integer")
@@ -647,9 +656,11 @@ def run_chunk_mode(args, root, report, scope):
 
 
 def run_all_mode(root, report, scope=None):
-    """With a scope file: its extra checks too, and every check gets a result."""
+    """With a scope file: its extra checks too, but not the project checks under skipChecks, and
+    every check gets a result."""
     config = load_config(root, "HEAD")
     if scope:
+        config["checks"] = [c for c in config["checks"] if c["id"] not in scope["skipChecks"]]
         config["checks"] += scope["extraChecks"]
     shell = select_shell()
     report.update({"shell": shell, "result": "pass", "failures": [], "checksRun": []})
