@@ -729,7 +729,7 @@ class OwnRepoTest(RepoCase):
         self.assertIn("inside the repo it would build", self.output)
         self.assertIn("uv tool install git+https://github.com/phiwer/claude-workflow", self.output)
         self.assertEqual((git(self.root, "branch", "--list").stdout, self.status()), before)
-        self.assertFalse(os.path.exists(os.path.join(self.root, ".factory", "runs")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, ".factory", "runs", "DEMO-1")))     # approve makes .factory/runs
 
     def test_not_when_git_ignores_it(self):
         self.write(".gitignore", "venv/\n")

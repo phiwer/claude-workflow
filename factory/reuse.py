@@ -2,7 +2,8 @@
 
 A check's full key covers its id, its command, the shell and the file list of the working tree. A project
 check with `paths` also has a narrow key, over the same and the globs, but only the files that match them.
-A build keeps the keys of the checks that passed in `Run.passed`, in memory only."""
+A build keeps the keys of the checks that passed in `Run.passed`, in memory only. `factory approve` writes
+the results it got, with their full keys, to FILE, which the build's first step reads."""
 import hashlib
 import json
 import os
@@ -10,7 +11,10 @@ import shutil
 import tempfile
 
 from . import progress
-from .common import git, guardrails
+from .common import git, guardrails, write_json, write_text
+
+FILE = ".factory/runs/checks.json"
+VERSION = 1
 
 
 def files(root, spec_id, config):
@@ -54,3 +58,30 @@ def keys(check, listed):
     if check.get("paths"):
         found.add(key(check, listed, check["paths"]))
     return found
+
+
+def save(root, checks, listed, results):
+    """Writes the results of these checks, {check id: result}, with their full keys on the files listed;
+    replaces an earlier file whole."""
+    write_text(os.path.join(root, os.path.dirname(FILE), ".gitignore"), "*\n")
+    write_json(os.path.join(root, FILE), {"version": VERSION, "results": {
+        check["id"]: {"key": key(check, listed), "result": results[check["id"]]}
+        for check in checks if check["id"] in results}})
+
+
+def load(root):
+    """{check id: {"key", "result"}} from FILE; {} when it is missing, cannot be read, or has another
+    version or shape anywhere."""
+    try:
+        with open(os.path.join(root, FILE), encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or set(data) != {"version", "results"} or data["version"] != VERSION \
+            or isinstance(data["version"], bool) or not isinstance(data["results"], dict):
+        return {}
+    for entry in data["results"].values():
+        if not isinstance(entry, dict) or set(entry) != {"key", "result"} \
+                or not all(isinstance(entry[name], str) for name in entry):
+            return {}
+    return data["results"]

@@ -306,9 +306,11 @@ def what_to_do(spec, results):
     return lines
 
 
-def baseline(root, spec, log=print):
+def baseline(root, spec, log=print, known=None):
     """Runs every check on the working tree as it is. Returns ({check: result}, problems), with the
-    results pass, fail, not started and timed out."""
+    results pass, fail, not started and timed out. `known`: {check: result} of the checks that are not
+    run again; they are in the results like the others, with `, not run again` after their text."""
+    known = known or {}
     expected_to_fail, shell = _new_checks(spec), guardrails.select_shell()
     shrink_only = project_config(root)["shrinkOnlyPaths"]
     results, problems = {}, []
@@ -318,6 +320,10 @@ def baseline(root, spec, log=print):
         before = guardrails.tree_snapshot(root, shrink_only)
         for check in checks:
             name, new = check["id"], check["id"] in expected_to_fail
+            if name in known:
+                results[name] = known[name]
+                log(f"  {name:<{width}}  {result_text(results[name], new)}, not run again")
+                continue
             tail = ""
             try:
                 # extra: a new check that cannot start is a failure, not an error of the script.

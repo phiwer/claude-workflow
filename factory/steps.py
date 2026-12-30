@@ -178,7 +178,8 @@ def _preflight(run, chunk, attempt, base, folder):
         run.log(indent + "the checks are not run, because the build of this version has begun")
     elif not problems:
         listed = reuse.files(root, spec["id"], config)     # before the checks, which may change files
-        results, problems = against_repo.baseline(root, spec, log=lambda line: run.log(indent[2:] + line))
+        results, problems = against_repo.baseline(root, spec, log=lambda line: run.log(indent[2:] + line),
+                                                  known=_approved_results(root, spec, listed))
         lost = bool(problems)
         if not problems:
             _record_passes(run, [c for c in against_repo.all_checks(root, spec) if results.get(c["id"]) == "pass"],
@@ -195,6 +196,18 @@ def _preflight(run, chunk, attempt, base, folder):
         return Outcome("error", f"{text}\nOtherwise: {progress.advice(root, spec, config)}")
     return Outcome("pass", "", {"finished": {str(n): c for n, c in run.finished.items()},
                                 "baseline": results})
+
+
+def _approved_results(root, spec, listed):
+    """{check: result} of the results that `factory approve` saved and that still count: the full key is
+    the same, and the result is the expected one, pass, or for a new check fail or not started."""
+    saved, new, known = reuse.load(root), against_repo._new_checks(spec), {}
+    for check in against_repo.all_checks(root, spec):
+        entry = saved.get(check["id"])
+        expected = ("fail", "not started") if check["id"] in new else ("pass",)
+        if entry and entry["result"] in expected and entry["key"] == reuse.key(check, listed):
+            known[check["id"]] = entry["result"]
+    return known
 
 
 def _resumes(run):

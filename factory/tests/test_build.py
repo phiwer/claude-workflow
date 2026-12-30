@@ -335,6 +335,7 @@ class FixtureBuildTest(BuildCase):
         self.assertIn("\nresult: failed\n", self.report())
 
     def test_interrupted_in_preflight(self):
+        os.remove(os.path.join(self.root, ".factory", "runs", "checks.json"))     # else no check runs
         with mock.patch("factory.against_repo.guardrails.run_check", side_effect=KeyboardInterrupt):
             self.assertEqual(self.build(), 2)
         self.assertNotIn("Ways on", self.output)

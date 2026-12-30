@@ -11,9 +11,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(HERE))]
 
-from factory import reuse  # noqa: E402
+from factory import against_repo, reuse  # noqa: E402
 from factory.common import commit_paths, git  # noqa: E402
-from test_approval import DOC  # noqa: E402
+from test_approval import APPROVAL, DOC, Terminal  # noqa: E402
 from test_build import REVIEW, TEST_SHORTENED, BuildCase, chunk_1, chunk_2  # noqa: E402
 
 TESTS = {"id": "tests", "run": "python3 -m unittest discover -s tests -t ."}
@@ -160,6 +160,128 @@ class BuildTest(BuildCase):
         self.assertNotEqual(reuse.key(check, files), reuse.key(dict(check, run="false"), files))
         self.assertEqual(len(reuse.keys(check, files)), 2)
         self.assertEqual(reuse.keys({"id": "x", "run": "true"}, files), {reuse.key({"id": "x", "run": "true"}, files)})
+
+
+class ApprovalTest(BuildCase):
+    ALL = ["tests", "slug-tests", "rename-tests"]
+
+    def first_step(self, *calls):
+        """The ids of the checks that the first step of a build ran; the step's lines are in self.step."""
+        ran, real = [], against_repo.guardrails.run_check
+
+        def spy(check, *args, **kwargs):
+            ran.append(check["id"])
+            return real(check, *args, **kwargs)
+
+        with mock.patch.object(against_repo.guardrails, "run_check", spy):
+            self.build(*calls)     # without calls it stops after the first step
+        self.step = self.output.split("] Checking the starting point\n", 1)[1].split("\n[2/", 1)[0]
+        return ran
+
+    def saved(self):
+        with open(os.path.join(self.root, reuse.FILE), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def save(self, data):
+        self.write(reuse.FILE, data if isinstance(data, str) else json.dumps(data))
+
+    # AC9
+    def test_a_build_right_after_the_approval_runs_no_check(self):
+        year_ago = os.path.getmtime(os.path.join(self.root, reuse.FILE)) - 366 * 24 * 3600
+        os.utime(os.path.join(self.root, reuse.FILE), (year_ago, year_ago))
+        self.assertEqual(self.first_step(), [])
+        for line in ("  tests         ok, passes, not run again\n",
+                     "  slug-tests    ok, fails until the build, not run again\n",
+                     "  rename-tests  ok, fails until the build, not run again\n"):
+            self.assertIn(line, self.step)
+        verdict = self.step.splitlines()[3:-1]     # after the lines of the checks, before the step's end
+        self.assertEqual(verdict[0].strip(), "Checks: all 3 as expected")
+        os.remove(os.path.join(self.root, reuse.FILE))
+        self.assertEqual(self.first_step(), self.ALL)
+        self.assertNotIn("not run again", self.step)
+        self.assertEqual(self.step.splitlines()[3:-1], verdict)
+
+    # AC10
+    def test_a_commit_after_the_approval_runs_every_check(self):
+        self.write("other.txt", "x\n")
+        self.commit("other")
+        self.assertEqual(self.first_step(), self.ALL)
+
+    def test_a_change_of_the_project_checks_runs_every_check(self):
+        self.write(".factory/guardrails.json", json.dumps(json.loads(self.read(".factory/guardrails.json")), indent=4))
+        self.commit("the same checks, written otherwise")
+        self.assertEqual(self.first_step(), self.ALL)
+
+    def test_a_missing_or_broken_file_runs_every_check(self):
+        good = self.saved()
+        one_bad = json.loads(json.dumps(good))
+        one_bad["results"]["rename-tests"] = {"key": one_bad["results"]["rename-tests"]["key"]}
+        for data in (None, "not json", "[]", dict(good, version=2), dict(good, version=True),
+                     dict(good, results=[]), one_bad):
+            with self.subTest(data=data):
+                if data is None:
+                    os.remove(os.path.join(self.root, reuse.FILE))
+                else:
+                    self.save(data)
+                self.assertEqual(self.first_step(), self.ALL)
+                self.assertNotIn("not run again", self.step)
+                self.assertNotIn(reuse.FILE, self.output)
+
+    def test_another_key_runs_that_check_only(self):
+        data = self.saved()
+        data["results"]["slug-tests"]["key"] = "0" * 64
+        self.save(data)
+        self.assertEqual(self.first_step(), ["slug-tests"])
+        self.assertIn("  tests         ok, passes, not run again\n", self.step)
+        self.assertIn("  slug-tests    ok, fails until the build\n", self.step)
+
+    # AC11
+    def test_a_result_that_is_not_the_expected_one_is_not_used(self):
+        data = self.saved()
+        self.assertEqual({name: entry["result"] for name, entry in data["results"].items()},
+                         {"tests": "pass", "slug-tests": "fail", "rename-tests": "fail"})
+        data["results"]["tests"]["result"] = "fail"
+        data["results"]["slug-tests"]["result"] = "pass"
+        self.save(data)
+        self.assertEqual(self.first_step(), ["tests", "slug-tests"])
+        self.assertIn("Checks: all 3 as expected", self.step)
+
+    # AC12
+    def test_a_file_that_a_builder_writes_changes_nothing_in_the_build(self):
+        data = self.saved()
+        for entry in data["results"].values():
+            entry["result"] = "nonsense"
+        written = json.dumps(data)
+        loads = []
+        real = reuse.load
+
+        def spy(root):
+            loads.append(self.read(reuse.FILE))
+            return real(root)
+
+        with mock.patch.object(reuse, "load", spy):
+            self.assertEqual(self.build(chunk_1(files={reuse.FILE: written}), chunk_2(), REVIEW), 0, self.output)
+        self.assertEqual(len(loads), 1)
+        self.assertNotEqual(loads[0], written)
+        self.assertEqual(self.read(reuse.FILE), written)     # the build never writes it
+
+    def test_a_build_with_finished_chunks_does_not_read_it(self):
+        self.build(chunk_1())     # chunk 1 is done, then no worker answers
+        with mock.patch.object(reuse, "load", side_effect=AssertionError("read")):
+            self.assertEqual(self.first_step(chunk_2(), REVIEW), [])
+        self.assertIn("the checks are not run", self.step)
+        self.assertEqual(self.results("verify")[0]["verdict"], "pass")
+
+    def test_a_declined_approval_does_not_write_it(self):
+        os.remove(os.path.join(self.root, reuse.FILE))
+        os.remove(os.path.join(self.root, APPROVAL))
+        self.assertEqual(self.approve(stdin=Terminal("y", "n")), 1, self.err)
+        self.assertFalse(os.path.exists(os.path.join(self.root, reuse.FILE)))
+
+    def test_an_approval_of_an_approved_text_leaves_it(self):
+        self.save("kept")
+        self.assertEqual(self.approve("DEMO-2", "--yes"), 0, self.err)
+        self.assertEqual(self.read(reuse.FILE), "kept")
 
 
 if __name__ == "__main__":
