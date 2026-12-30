@@ -1744,6 +1744,9 @@ $4.21, with four of five chunks committed. A person made the two small edits by 
 **To settle:**
 - Which files count: `.claude/settings.json` and hooks change what an agent may do, and rules and agents change what it is
   told. The first group may need to stay with a person.
+  The [guardrail catalogue](docs/discovery/software-factory/2026-12-29-guardrail-catalogue.md#what-the-factory-needs) has the
+  same concern about a project's profile: whoever can edit it can switch a rule off. Its rules, with a sample project that
+  they are tried on, are in [assets/generic](docs/discovery/software-factory/assets/generic).
 - What other vendors' workers protect.
 
 **Depends on:** nothing. Related: WF-54 and WF-56, which may move the rules out of `.claude/`, and WF-18, the way back from a

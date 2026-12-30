@@ -1,0 +1,210 @@
+//// stub/Entity.java
+package stub; public @interface Entity {}
+//// stub/Embeddable.java
+package stub; public @interface Embeddable {}
+//// stub/Table.java
+package stub; public @interface Table { String schema() default ""; }
+//// stub/EnumType.java
+package stub; public enum EnumType { ORDINAL, STRING }
+//// stub/Enumerated.java
+package stub; public @interface Enumerated { EnumType value() default EnumType.ORDINAL; }
+//// stub/Fetch.java
+package stub; public enum Fetch { LAZY, EAGER }
+//// stub/ManyToOne.java
+package stub; public @interface ManyToOne { Fetch fetch() default Fetch.EAGER; }
+//// stub/OneToMany.java
+package stub; public @interface OneToMany { Fetch fetch() default Fetch.LAZY; }
+//// stub/Size.java
+package stub; public @interface Size { int max() default Integer.MAX_VALUE; }
+//// stub/Root.java
+package stub; public @interface Root {}
+//// stub/Part.java
+package stub; public @interface Part {}
+//// stub/Identity.java
+package stub; public @interface Identity {}
+//// stub/Id.java
+package stub; public @interface Id {}
+//// stub/Modifying.java
+package stub; public @interface Modifying {}
+//// stub/Query.java
+package stub; public @interface Query { String value(); }
+//// stub/ReadingRepository.java
+package stub; public interface ReadingRepository<T> { java.util.List<T> findAll(); }
+//// stub/WritingRepository.java
+package stub; public interface WritingRepository<T> extends ReadingRepository<T> { T save(T t); }
+//// stub/Bean.java
+package stub; public @interface Bean {}
+//// stub/Rest.java
+package stub; public @interface Rest {}
+//// stub/Traced.java
+package stub; public @interface Traced {}
+//// stub/Scheduled.java
+package stub; public @interface Scheduled {}
+//// stub/Tx.java
+package stub; public @interface Tx { Class<?>[] rollbackFor() default {}; }
+//// stub/Logger.java
+package stub; public class Logger {}
+//// stub/Json.java
+package stub; public class Json {}
+//// stub/tech/Queue.java
+package stub.tech; public class Queue { public void block() {} public void block(int seconds) {} }
+//// stub/telemetry/Span.java
+package stub.telemetry; public class Span {}
+//// stub/contract/InvoiceMessage.java
+package stub.contract; public class InvoiceMessage {}
+
+//// shop/domain/shared/BaseEntity.java
+package shop.domain.shared; public abstract class BaseEntity { @stub.Id protected Long id; public Long getId() { return id; } }
+//// shop/domain/shared/BaseId.java
+package shop.domain.shared; public abstract class BaseId {}
+//// shop/domain/shared/BaseEvent.java
+package shop.domain.shared; public abstract class BaseEvent {}
+//// shop/domain/shared/BaseHandler.java
+package shop.domain.shared; public abstract class BaseHandler {}
+//// shop/domain/shared/Publisher.java
+package shop.domain.shared; public class Publisher { public static void publish(BaseEvent e) {} }
+//// shop/domain/shared/BadHelper.java
+package shop.domain.shared; class BadHelper { shop.domain.model.billing.Invoice invoice; }
+
+//// shop/domain/model/ordering/OrderId.java
+package shop.domain.model.ordering; import stub.*;
+@Embeddable public class OrderId extends shop.domain.shared.BaseId { private final String v; private OrderId(String v) { this.v = v; } public static OrderId of(String v) { return new OrderId(v); } @Override public boolean equals(Object o) { return o instanceof OrderId i && i.v.equals(v); } @Override public int hashCode() { return v.hashCode(); } }
+//// shop/domain/model/ordering/Status.java
+package shop.domain.model.ordering; public enum Status { NEW, PAID }
+//// shop/domain/model/ordering/Order.java
+package shop.domain.model.ordering; import stub.*; import java.util.*;
+@Root @Entity @Table(schema = "shop") public class Order extends shop.domain.shared.BaseEntity {
+  @Identity private OrderId orderId; @OneToMany @Size(max = 50) private Set<OrderLine> orderLines; @Override public int hashCode() { return orderId.hashCode(); }
+  @Enumerated(EnumType.STRING) private Status status; private List<String> lines = new ArrayList<>();
+  protected Order() {} public static Order create() { return new Order(); }
+  public List<String> getLines() { return List.copyOf(lines); }
+  void setStatus(Status s) { status = s; }
+  void markPaid() { setStatus(Status.PAID); }
+  public void transitionToPaid() { markPaid(); shop.domain.shared.Publisher.publish(new shop.domain.model.ordering.event.OrderPaidEvent()); } }
+//// shop/domain/model/ordering/PriceList.java
+package shop.domain.model.ordering; import stub.*;
+@Root @Entity @Table(schema = "shop") public class PriceList extends shop.domain.shared.BaseEntity {
+  @Identity private OrderId orderId; private int priceVersion; protected PriceList() {} private void setPriceVersion(int v) { priceVersion = v; } }
+//// shop/domain/model/ordering/OrderRepository.java
+package shop.domain.model.ordering; public interface OrderRepository extends stub.WritingRepository<Order> { java.util.Optional<Order> find(OrderId id); @stub.Modifying @stub.Query("delete from Order o where o.orderId = :id") void deleteById(OrderId id); }
+//// shop/domain/model/ordering/OrderLine.java
+package shop.domain.model.ordering; import stub.*;
+@Part @Entity @Table(schema = "shop") public class OrderLine extends shop.domain.shared.BaseEntity { @Identity private int number; @ManyToOne(fetch = Fetch.LAZY) private Order order; protected OrderLine() {} static OrderLine first() { return new OrderLine(); } }
+//// shop/domain/model/ordering/OrderFactory.java
+package shop.domain.model.ordering; public class OrderFactory { Order create() { return Order.create(); } }
+//// shop/domain/model/ordering/OrderReadOnlyRepository.java
+package shop.domain.model.ordering; public interface OrderReadOnlyRepository extends stub.ReadingRepository<Order> {}
+//// shop/domain/model/billing/InvoiceRepository.java
+package shop.domain.model.billing; import shop.domain.model.ordering.*; public interface InvoiceRepository extends stub.WritingRepository<Invoice> { Invoice findByNumber(String number); Order findOrder(String number); void saveOrder(Order order); @stub.Modifying @stub.Query("update Order o set o.status = null") void updateOrders(); }
+//// shop/domain/model/billing/InvoiceRow.java
+package shop.domain.model.billing; import stub.*; @Part @Entity public class InvoiceRow { public InvoiceRow() {} }
+//// shop/domain/model/billing/InvoiceRowRepository.java
+package shop.domain.model.billing; public interface InvoiceRowRepository extends stub.WritingRepository<InvoiceRow> {}
+//// shop/domain/model/billing/InvoiceReadOnlyRepository.java
+package shop.domain.model.billing; public interface InvoiceReadOnlyRepository extends stub.WritingRepository<Invoice> {}
+//// shop/domain/model/billing/Reminder.java
+package shop.domain.model.billing; import stub.*; @Entity public class Reminder extends shop.domain.shared.BaseEntity { @Root static class Unused {} @OneToMany @Size(max = 3) java.util.List<InvoiceRow> rows; }
+//// shop/domain/model/billing/CreditNote.java
+package shop.domain.model.billing; import stub.*; @Root @Entity public class CreditNote extends shop.domain.shared.BaseEntity { @OneToMany @Size(max = 3) java.util.List<InvoiceRow> rows; }
+//// shop/domain/model/billing/Period.java
+package shop.domain.model.billing; import stub.*; @Embeddable public class Period { java.time.LocalDate from; Invoice invoice; void move() { from = java.time.LocalDate.now(); } }
+//// shop/domain/model/billing/InvoiceFactory.java
+package shop.domain.model.billing; public class InvoiceFactory { InvoiceRepository invoices; void create() { invoices.save(new Invoice(null)); } }
+//// shop/domain/model/billing/Status.java
+package shop.domain.model.billing; public enum Status { OPEN }
+//// shop/domain/model/ordering/PriceListRepository.java
+package shop.domain.model.ordering; public interface PriceListRepository extends stub.WritingRepository<PriceList> {}
+//// shop/domain/model/ordering/PaymentPort.java
+package shop.domain.model.ordering; public interface PaymentPort { void pay(); }
+//// shop/domain/model/ordering/MailPort.java
+package shop.domain.model.ordering; public interface MailPort { void send(); }
+//// shop/domain/model/ordering/event/OrderPaidEvent.java
+package shop.domain.model.ordering.event; public class OrderPaidEvent extends shop.domain.shared.BaseEvent { String orderId; public OrderPaidEvent() {} }
+//// shop/domain/model/ordering/OutOfStock.java
+package shop.domain.model.ordering; public class OutOfStock extends Exception {}
+//// shop/domain/model/ordering/BadCycle.java
+package shop.domain.model.ordering; class BadCycle { shop.domain.model.billing.Invoice invoice; }
+
+//// shop/domain/model/billing/InvoiceId.java
+package shop.domain.model.billing; public class InvoiceId extends shop.domain.shared.BaseId { public InvoiceId() {} }
+//// shop/domain/model/billing/Kind.java
+package shop.domain.model.billing; public enum Kind { A, B }
+//// shop/domain/model/billing/Invoice.java
+package shop.domain.model.billing; import stub.*; import java.util.*; import shop.domain.model.ordering.*;
+@Root @Entity @Table(schema = "other") public class Invoice {
+  @Id private Long id; private String customerId; @OneToMany private List<InvoiceRow> rows; @Override public int hashCode() { return Objects.hash(id); } public Long getId() { return id; }
+  private Kind kind; private int invoiceVersion; @ManyToOne private Order order; private List<String> lines; private Kind status;
+  private stub.Logger logger; private stub.telemetry.Span span; private shop.infrastructure.http.HttpPaymentClient client;
+  public Invoice(OrderRepository r) {}
+  public List<String> getLines() { return lines; } public void setStatus(Kind k) { status = k; } public void transitionToPaid() { status = Kind.B; } }
+//// shop/domain/model/billing/InvoicePaid.java
+package shop.domain.model.billing; public class InvoicePaid extends shop.domain.shared.BaseEvent { Invoice invoice; public InvoicePaid(Invoice i) { invoice = i; } }
+//// shop/domain/model/billing/InvoiceBroken.java
+package shop.domain.model.billing; public class InvoiceBroken extends RuntimeException {}
+//// shop/domain/service/BadTransactionalService.java
+package shop.domain.service; @stub.Bean @stub.Tx public class BadTransactionalService {}
+
+//// shop/application/ordering/PlaceOrderUseCase.java
+package shop.application.ordering; public interface PlaceOrderUseCase { OrderDto place(String id) throws OrderAppException; }
+//// shop/application/ordering/PlaceOrderService.java
+package shop.application.ordering; import stub.*;
+@Bean @Tx(rollbackFor = Exception.class) public class PlaceOrderService implements PlaceOrderUseCase {
+  private final shop.domain.model.ordering.OrderRepository orders; public PlaceOrderService(shop.domain.model.ordering.OrderRepository o) { orders = o; }
+  shop.domain.model.ordering.PriceListRepository prices; public void remember(shop.domain.model.ordering.Order o, shop.domain.model.ordering.PriceList p) { orders.save(o); prices.save(p); }
+  public OrderDto place(String id) throws OrderAppException { if (id == null) throw new OrderAppException("Could not place the order"); return new OrderDto(id); }
+  int rank(shop.domain.model.ordering.Status s) { return switch (s) { case NEW -> 1; case PAID -> 2; }; } }
+//// shop/application/ordering/OrderDto.java
+package shop.application.ordering; public record OrderDto(String id) {}
+//// shop/application/ordering/OrderAppException.java
+package shop.application.ordering; public class OrderAppException extends Exception { public OrderAppException(String message) { super(message); } }
+//// shop/application/billing/BillUseCase.java
+package shop.application.billing; public interface BillUseCase { shop.domain.model.billing.Invoice bill(); }
+//// shop/application/billing/BadBillingService.java
+package shop.application.billing; import stub.*;
+@Bean public class BadBillingService { shop.domain.model.ordering.OrderRepository orders; shop.domain.model.billing.InvoiceRepository invoices;
+  public void both(shop.domain.model.ordering.Order o, shop.domain.model.billing.Invoice i) { invoices.findAll(); orders.save(o); store(i); new shop.domain.model.billing.InvoiceRow(); i.getId(); }
+  private void store(shop.domain.model.billing.Invoice i) { invoices.save(i); }
+ shop.application.ordering.PlaceOrderUseCase other; stub.tech.Queue queue; stub.contract.InvoiceMessage message;
+  shop.controller.OrderController controller; shop.infrastructure.http.HttpPaymentClient client; shop.api.OrderResponse response;
+  void touch(shop.domain.model.billing.Invoice i) { i.setStatus(null); throw new IllegalStateException(); } }
+//// shop/application/billing/InvoiceDto.java
+package shop.application.billing; public class InvoiceDto { shop.domain.model.billing.Invoice invoice; Json json; static class Json extends stub.Json {} stub.Json raw; }
+//// shop/application/billing/BillingAppException.java
+package shop.application.billing; public class BillingAppException extends RuntimeException { shop.domain.model.billing.Invoice invoice; public BillingAppException(Throwable cause) { super(cause); } }
+//// shop/application/billing/InvoiceConverter.java
+package shop.application.billing; public class InvoiceConverter { shop.domain.model.ordering.OrderRepository orders; public String convert() { return ""; } }
+
+//// shop/api/OrderApi.java
+package shop.api; public interface OrderApi { OrderResponse get(); }
+//// shop/api/OrderResponse.java
+package shop.api; public class OrderResponse {}
+//// shop/controller/OrderController.java
+package shop.controller; import stub.*; import shop.api.*;
+@Rest public class OrderController implements OrderApi { private final shop.application.ordering.PlaceOrderUseCase u; public OrderController(shop.application.ordering.PlaceOrderUseCase u) { this.u = u; }
+  @Traced public OrderResponse get() { try { u.place("1"); } catch (final shop.application.ordering.OrderAppException e) { return null; } return OrderConverter.convert(); } }
+//// shop/controller/OrderConverter.java
+package shop.controller; public class OrderConverter { private OrderConverter() {} static shop.api.OrderResponse convert() { return new shop.api.OrderResponse(); } }
+//// shop/controller/BadBillingController.java
+package shop.controller; import stub.*; import shop.domain.model.ordering.*;
+@Rest public class BadBillingController { OrderRepository orders; stub.tech.Queue queue; public BadBillingController() {} public BadBillingController(OrderRepository o) {} public Order get() { return null; }
+  public void bill(shop.application.billing.BillUseCase u) { try { u.bill(); } catch (final shop.domain.model.billing.InvoiceBroken e) { orders = null; } } }
+
+//// shop/infrastructure/json/JsonFactory.java
+package shop.infrastructure.json; public class JsonFactory { public static stub.Json create() { return new stub.Json(); } }
+//// shop/infrastructure/http/HttpPaymentClient.java
+package shop.infrastructure.http; public class HttpPaymentClient implements shop.domain.model.ordering.PaymentPort { public void pay() { new stub.tech.Queue().block(5); } }
+//// shop/infrastructure/http/MailPortImpl.java
+package shop.infrastructure.http; public class MailPortImpl implements shop.domain.model.ordering.MailPort { public void send() {} }
+//// shop/infrastructure/jobs/OrderJob.java
+package shop.infrastructure.jobs; import stub.*;
+@Bean public class OrderJob { public OrderJob(shop.application.ordering.PlaceOrderUseCase u) {} @Scheduled public void run() { try { System.nanoTime(); } catch (final Exception e) { System.err.println(e); } } }
+//// shop/infrastructure/jobs/RegisterHandlers.java
+package shop.infrastructure.jobs; public class RegisterHandlers { Object h = new shop.infrastructure.handler.MailOnOrderPaidHandler(); }
+//// shop/infrastructure/handler/MailOnOrderPaidHandler.java
+package shop.infrastructure.handler; public class MailOnOrderPaidHandler extends shop.domain.shared.BaseHandler {}
+//// shop/infrastructure/handler/BadListener.java
+package shop.infrastructure.handler; public class BadListener extends shop.domain.shared.BaseHandler {}
+//// shop/infrastructure/billing/BadPoller.java
+package shop.infrastructure.billing; import stub.*;
+public class BadPoller { shop.controller.OrderController c; shop.application.ordering.PlaceOrderUseCase u; Object json = new Json();
+  @Scheduled public void poll() { new stub.tech.Queue().block(); shop.domain.shared.Publisher.publish(null); } }

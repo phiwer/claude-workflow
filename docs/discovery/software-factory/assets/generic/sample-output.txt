@@ -1,0 +1,159 @@
+LAY-1     36 selected   1 break  domain depends on no outer layer
+            - domain.model.billing.Invoice [HttpPaymentClient]
+LAY-2     11 selected   1 break  application does not depend on controller
+            - application.billing.BadBillingService [OrderController]
+LAY-3     11 selected   1 break  application uses no infrastructure
+            - application.billing.BadBillingService [HttpPaymentClient]
+LAY-4      3 selected   1 break  controller uses no domain model or service
+            - controller.BadBillingController [InvoiceBroken,Order,OrderRepository]
+LAY-5      8 selected   1 break  infrastructure does not depend on controller
+            - infrastructure.billing.BadPoller [OrderController]
+LAY-6      6 selected   1 break  only driving adapters call the application layer
+            - infrastructure.billing.BadPoller [PlaceOrderUseCase]
+LAY-7     82 selected   1 break  generated API types stay in controller
+            - application.billing.BadBillingService [OrderResponse]
+LAY-8     50 selected   2 break  technology types stay in infrastructure
+            - application.billing.BadBillingService [Queue]
+            - controller.BadBillingController [Queue]
+LAY-9     47 selected   1 break  message contract types stay out of domain and application
+            - application.billing.BadBillingService [InvoiceMessage]
+LAY-10  cycles=1  between features of domain.model
+LAY-11     6 selected   1 break  shared domain does not depend on features
+            - domain.shared.BadHelper [Invoice]
+APP-1      2 selected   1 break  use case injects no other use case
+            - application.billing.BadBillingService [PlaceOrderUseCase]
+APP-2      2 selected   1 break  use case is transactional and rolls back on every exception
+            - application.billing.BadBillingService [not transactional]
+APP-3      2 selected   1 break  use case bean implements a use case interface
+            - application.billing.BadBillingService
+APP-4      2 selected   1 break  use case signatures expose only application and JDK types
+            - application.billing.BillUseCase [Invoice]
+APP-5      2 selected   1 break  application exceptions are all checked, or all unchecked
+            - application.billing.BillingAppException
+APP-6     47 selected   1 break  transactions start only in the application layer
+            - domain.service.BadTransactionalService
+APP-7      2 selected   1 break  DTO depends on no domain and no serialization type
+            - application.billing.InvoiceDto [Invoice,Json]
+APP-8      2 selected   1 break  DTO is immutable
+            - application.billing.InvoiceDto
+EXC-2      2 selected   1 break  application exception holds no cause and no inner type
+            - application.billing.BillingAppException [Invoice,Throwable]
+EXC-6      2 selected   1 break  domain exceptions are checked, so the compiler makes the use case handle them
+            - domain.model.billing.InvoiceBroken
+EXC-7      2 selected   1 break  a caller of a use case catches only application exceptions, or everything
+            - controller.BadBillingController [InvoiceBroken]
+EXC-8      2 selected   1 break  use case creates only application exceptions
+            - application.billing.BadBillingService [IllegalStateException]
+DOM-1      7 selected   4 break  entity has the agreed base class, schema and hidden no-arg constructor
+            - domain.model.billing.CreditNote [no-arg,schema]
+            - domain.model.billing.Invoice [base,no-arg,schema]
+            - domain.model.billing.InvoiceRow [base,no-arg,schema]
+            - domain.model.billing.Reminder [no-arg,schema]
+DOM-2      2 selected   1 break  enum column is stored by name
+            - domain.model.billing.Invoice [kind,status]
+DOM-4      2 selected   1 break  identifier is built through a factory method, never a public constructor
+            - domain.model.billing.InvoiceId [no factory method,not embeddable,public constructor]
+DOM-5      7 selected   1 break  entity has no public setter
+            - domain.model.billing.Invoice [setStatus]
+DOM-6      7 selected   4 break  entity has no public constructor
+            - domain.model.billing.CreditNote
+            - domain.model.billing.Invoice
+            - domain.model.billing.InvoiceRow
+            - domain.model.billing.Reminder
+DOM-7      7 selected   1 break  entity uses no repository
+            - domain.model.billing.Invoice [OrderRepository]
+DOM-8      2 selected   1 break  entity does not hand out its own collection
+            - domain.model.billing.Invoice [getLines]
+DOM-9     36 selected   1 break  domain does not log
+            - domain.model.billing.Invoice
+DOM-10     2 selected   1 break  versioned entity is append-only
+            - domain.model.billing.Invoice
+DOM-11     2 selected   1 break  state is written only from the entity's own package
+            - domain.model.billing.Invoice [BadBillingService]
+DOM-12    36 selected   1 break  domain does not use telemetry
+            - domain.model.billing.Invoice [Span]
+AGG-1      7 selected   1 break  every entity is marked as an aggregate root or as part of one
+            - domain.model.billing.Reminder
+AGG-2      7 selected   1 break  an aggregate refers to another by identifier
+            - domain.model.billing.Invoice [order:Order]
+AGG-3      8 selected   1 break  a repository exists only for an aggregate root
+            - domain.model.billing.InvoiceRowRepository [InvoiceRow]
+AGG-4      8 selected   1 break  a repository writes only its own root
+            - domain.model.billing.InvoiceRepository [saveOrder,updateOrders]
+AGG-5      6 selected   1 break  a repository returns no other aggregate than its own
+            - domain.model.billing.InvoiceRepository [findOrder]
+AGG-6      4 selected   1 break  a collection in an aggregate declares its maximum size
+            - domain.model.billing.Invoice [rows]
+AGG-7      4 selected   3 break  items with their own repository are not also held in a collection
+            - domain.model.billing.CreditNote [rows]
+            - domain.model.billing.Invoice [rows]
+            - domain.model.billing.Reminder [rows]
+AGG-8      2 selected   1 break  one use case method writes one kind of aggregate
+            - application.billing.BadBillingService [both:Invoice+Order]
+AGG-9      3 selected   1 break  a part is created only next to its root
+            - domain.model.billing.InvoiceRow [BadBillingService]
+AGG-10     2 selected   1 break  a read-only repository offers no writes
+            - domain.model.billing.InvoiceReadOnlyRepository [WritingRepository]
+AGG-11     3 selected   1 break  nobody loads a whole table to filter it in memory
+            - application.billing.BadBillingService [InvoiceRepository]
+AGG-12     3 selected   1 break  a part belongs to one kind of root
+            - domain.model.billing.InvoiceRow [CreditNote+Invoice]
+DOM-13     2 selected   1 break  a value object does not change and is compared by value
+            - domain.model.billing.Period [changes,no equals]
+DOM-14     2 selected   1 break  a value object holds no entity
+            - domain.model.billing.Period [invoice]
+DOM-15     3 selected   1 break  an identifier in an entity has its own type
+            - domain.model.billing.Invoice [customerId]
+DOM-16    11 selected   1 break  the database id stays inside persistence
+            - application.billing.BadBillingService [Invoice]
+DOM-17     2 selected   1 break  hashCode of an entity does not use the generated id
+            - domain.model.billing.Invoice
+DOM-18    36 selected   1 break  the domain is told the time, it does not read the clock
+            - domain.model.billing.Period [line 1]
+DOM-19     2 selected   1 break  a factory creates, it does not save
+            - domain.model.billing.InvoiceFactory [InvoiceRepository]
+DOM-20    35 selected   2 break  one domain name means one thing
+            - domain.model.billing.Status [also in domain.model.ordering]
+            - domain.model.ordering.Status [also in domain.model.billing]
+DOM-21     8 selected   1 break  a repository says when nothing was found: single results are Optional
+            - domain.model.billing.InvoiceRepository [findByNumber,findOrder]
+DOM-22     7 selected   4 break  an entity states what identifies it
+            - domain.model.billing.CreditNote
+            - domain.model.billing.Invoice
+            - domain.model.billing.InvoiceRow
+            - domain.model.billing.Reminder
+DOM-23     5 selected   1 break  associations are loaded lazily
+            - domain.model.billing.Invoice [order]
+EVT-1      2 selected   1 break  event has the agreed name and package, a no-arg constructor and a plain payload
+            - domain.model.billing.InvoicePaid [Invoice,name or package,no-arg]
+EVT-2      2 selected   1 break  only the domain publishes domain events
+            - infrastructure.billing.BadPoller
+EVT-3      2 selected   1 break  event handler has the agreed name and lives in infrastructure
+            - infrastructure.handler.BadListener
+EVT-4      2 selected   1 break  event handler is registered
+            - infrastructure.handler.BadListener
+EVT-5      2 selected   1 break  every state transition publishes an event
+            - domain.model.billing.Invoice [transitionToPaid]
+ADP-1      5 selected   1 break  driving adapters use no repository
+            - controller.BadBillingController [OrderRepository]
+ADP-2      2 selected   1 break  adapter is named for its technology
+            - infrastructure.http.MailPortImpl
+ADP-3      2 selected   1 break  scheduled methods live in the scheduling packages
+            - infrastructure.billing.BadPoller
+ADP-4      2 selected   1 break  scheduled method contains a catch-all
+            - infrastructure.billing.BadPoller [poll]
+ADP-5      2 selected   1 break  blocking wait is given a timeout
+            - infrastructure.billing.BadPoller [line 3]
+ADP-6      3 selected   2 break  serializer is configured in one place
+            - application.billing.InvoiceDto$Json
+            - infrastructure.billing.BadPoller
+ADP-7      6 selected   1 break  bean has exactly one constructor
+            - controller.BadBillingController
+API-1      2 selected   1 break  REST controller implements a generated interface
+            - controller.BadBillingController
+API-2      2 selected   1 break  endpoint is traced
+            - controller.BadBillingController [bill,get]
+CNV-1      2 selected   1 break  converter is stateless: static methods, private constructor
+            - application.billing.InvoiceConverter [constructor]
+CNV-2      2 selected   1 break  converter only converts: no repository, service or use case
+            - application.billing.InvoiceConverter [OrderRepository]

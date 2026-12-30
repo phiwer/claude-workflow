@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<!-- PMD rules of the guardrail catalogue. The only project setting is the application layer's package pattern,
+     \.application(\.|$), used by EXC-1, EXC-3, EXC-4 and EXC-5. -->
+<ruleset name="guardrails" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+    <description>Source-level guardrails</description>
+    <!-- EXC-1: outside the application layer a rethrown exception keeps its cause. Inside, EXC-4 wants the opposite. -->
+    <rule ref="category/java/bestpractices.xml/PreserveStackTrace">
+        <properties><property name="violationSuppressXPath"><value><![CDATA[.[ancestor-or-self::*/root()//PackageDeclaration[matches(@Name,'\.application(\.|$)')]]]]></value></property></properties>
+    </rule>
+    <rule name="EXC-3" language="java" message="Caught exception rethrown as it is" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>The application layer translates what it catches</description><priority>3</priority>
+        <properties><property name="xpath"><value><![CDATA[//CompilationUnit[PackageDeclaration[matches(@Name,'\.application(\.|$)')]]//CatchClause//ThrowStatement/VariableAccess[@Name=ancestor::CatchClause/CatchParameter/VariableId/@Name]]]></value></property></properties>
+    </rule>
+    <rule name="EXC-4" language="java" message="Caught exception, or part of it, passed on to the caller" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Neither the cause nor its message leaves the application layer</description><priority>3</priority>
+        <properties><property name="xpath"><value><![CDATA[//CompilationUnit[PackageDeclaration[matches(@Name,'\.application(\.|$)')]]//CatchClause//ThrowStatement/ConstructorCall[.//VariableAccess[@Name=ancestor::CatchClause/CatchParameter/VariableId/@Name]]]]></value></property></properties>
+    </rule>
+    <rule name="EXC-5" language="java" message="Exception caught without logging it" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>The application layer is the last place that knows the details</description><priority>3</priority>
+        <properties><property name="xpath"><value><![CDATA[//CompilationUnit[PackageDeclaration[matches(@Name,'\.application(\.|$)')]]//CatchClause[not(.//MethodCall[@MethodName=('trace','debug','info','warn','error')]/ArgumentList//VariableAccess[@Name=ancestor::CatchClause/CatchParameter/VariableId/@Name])]]]></value></property></properties>
+    </rule>
+    <rule name="OPT-1" language="java" message="Optional as a parameter" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>Optional is for return types only</description><priority>3</priority>
+        <properties><property name="xpath"><value><![CDATA[//FormalParameter/ClassType[pmd-java:typeIs('java.util.Optional')]]]></value></property></properties>
+    </rule>
+    <rule name="SWI-1" language="java" message="default arm that does not throw" class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>A default arm may only throw, so a new enum value or subtype is never ignored</description><priority>3</priority>
+        <properties><property name="xpath"><value><![CDATA[(//SwitchArrowBranch|//SwitchFallthroughBranch)[SwitchLabel[@Default=true()]][not(.//ThrowStatement)]]]></value></property></properties>
+    </rule>
+</ruleset>
