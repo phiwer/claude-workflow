@@ -17,7 +17,8 @@ Exactly when `.factory/guardrails.json` exists in `HEAD`:
 `git cat-file -e HEAD:.factory/guardrails.json` succeeds. The factory needs the file: `factory check`,
 `approve` and `build` refuse while it is not in `HEAD`. A project without check commands commits
 `{"version": 1, "checks": []}`. A newly written config takes effect once it is committed. `/wf-init` offers
-to write it: it proposes checks from `CLAUDE.md` and never overwrites an existing file. Or write it by
+to write it: it proposes checks from the root's `AGENTS.md`, or its `CLAUDE.md` where there is no `AGENTS.md`, and never
+overwrites an existing file. Or write it by
 hand from the example below.
 
 **Stated limit.** The script sees only what `git status` shows: a builder can hide a file from it
@@ -41,7 +42,7 @@ The path is fixed (the script has no `--config` argument).
     {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200}
   ],
   "ruleFiles": ["docs/adr/*.md"],
-  "protectedPaths": ["CLAUDE.md", ".claude/rules/**", "docs/adr/**", "architecture-tests/**"],
+  "protectedPaths": ["docs/adr/**", "architecture-tests/**"],
   "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"],
   "testPaths": ["**/src/test/**"]
 }
@@ -56,7 +57,7 @@ The path is fixed (the script has no `--config` argument).
 | `checks[].timeoutSec` | no | number > 0 | `600` |
 | `checks[].rules` | no | list of strings: rule ids or rule-file paths this check enforces | `[]` |
 | `maxAttempts` | no | integer ≥ 1; attempts per chunk, the first one included | `3` |
-| `protectedPaths` | no | list of globs the builder may not change | `[]` |
+| `protectedPaths` | no | list of globs the builder may not change; the rule files are added to it (see Fixed rules) | the rule files only |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
 | `ruleFiles` | no | list of globs; each matched file (an ADR) is one rule | `[]` |
 | `testPaths` | no | list of globs: the test files; read by the script, used by the factory (see below) | `[]` |
@@ -82,9 +83,13 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   `a/b/pom.xml`; `CLAUDE.md` does not match `docs/CLAUDE.md`.
 - **Read from a commit**, never from the working tree: at `--base` in chunk mode, at `HEAD` in
   `--all`. A builder can neither edit nor delete it to change its verdict.
-- **Fixed rules.** `.factory/guardrails.json` is always protected and can never be authorized. A
-  path matching `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still
-  judged as shrink-only. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
+- **Fixed rules.** `.factory/guardrails.json` is always protected and can never be authorized.
+  The rule files, `**/AGENTS.md`, `**/CLAUDE.md` and `.claude/rules/**`, are always protected, whatever
+  `protectedPaths` says: the script adds those of these globs that the config does not list after its own.
+  Like any protected file, a rule file may change when the chunk names its exact path. A path matching
+  `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still judged as shrink-only;
+  a rule file never counts as shrink-only, so it is judged by protection and scope alone, and a listed one
+  may gain lines. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
 - **Scope.** Every changed file, test files included, must be listed for the chunk in the spec, under
   `create`, `change` or `delete`, or the chunk fails with a `scope` failure. Shrink-only files are exempt.
 - **Test paths.** The script reads and validates `testPaths` (a list of strings, else exit 2), but
@@ -210,8 +215,8 @@ rebased or got more commits after the build. Growing a shrink-only baseline is a
 - **Rule files** (ADRs) matched by `ruleFiles` are rules; the id is the repo-relative path. An ADR
   whose status (MADR frontmatter `status:`, the first line under `## Status`, or a `Status:`
   line) starts with `superseded`, `deprecated` or `rejected` is inactive.
-- **Prose rules** in `CLAUDE.md` and `.claude/rules/*.md` that are meant to be enforced start their
-  list item with a bracketed id: `- [ARCH-3] Aggregates reference other aggregates by id only.`
+- **Prose rules** in `AGENTS.md` (or `CLAUDE.md` where a folder has no `AGENTS.md`) and `.claude/rules/*.md`
+  that are meant to be enforced start their list item with a bracketed id: `- [ARCH-3] Aggregates reference other aggregates by id only.`
   Pattern `[A-Z][A-Z0-9]*-\d+`. Ticket tags stay in parentheses, `(TRA-1475)`, so they never
   collide.
 - A check names what it enforces in `rules`: an entry with `/` is a rule-file path, anything else
@@ -222,7 +227,7 @@ rebased or got more commits after the build. Growing a shrink-only baseline is a
 **The script** `check-rule-coverage.py`, run from the repo root:
 
 ```
-python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' --config .factory/guardrails.json
+python3 check-rule-coverage.py --rules AGENTS.md '.claude/rules/*.md' --config .factory/guardrails.json
 ```
 
 | Option | Meaning |

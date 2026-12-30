@@ -3,6 +3,7 @@
 How to update the factory and the plugin, and what to do when you come from an older version.
 
 - [Updating](#updating)
+- [Upgrading to 4.5.0](#upgrading-to-450)
 - [Upgrading to 4.0.0](#upgrading-to-400)
 - [Upgrading to 3.5.0](#upgrading-to-350)
 - [Upgrading to 3.3.0](#upgrading-to-330)
@@ -24,7 +25,8 @@ Then the plugin, in Claude Code:
 /reload-plugins
 ```
 
-The skills of 4.4.0 need factory 0.13.0 or later. Coming from 3.x, read
+The skills of 4.5.0 need factory 0.14.0 or later. Coming from 4.4 or earlier, read
+[Upgrading to 4.5.0](#upgrading-to-450); coming from 3.x, also
 [Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
@@ -35,6 +37,25 @@ When a plugin release changes the generated part of the project agents, see
 
 The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
 removed in 2.0.0. It is still available at the git tag `v1-final`.
+
+## Upgrading to 4.5.0
+
+A project's rules may now be in `AGENTS.md`, the name that coding agents of several vendors read. In each folder
+the rule file is `AGENTS.md`, or `CLAUDE.md` where that folder has no `AGENTS.md`: an `AGENTS.md` replaces the
+`CLAUDE.md` beside it, which then no longer holds. `.claude/rules/` stays and is binding. The factory lists the rule
+files that apply in the brief of the builder and the reviewer, and protects them in every build, whatever
+`protectedPaths` says. What to do:
+
+1. **Upgrade the factory** to 0.14.0 or later: `uv tool upgrade phiwer-factory`.
+2. **To move to `AGENTS.md`**, rename the file and commit it: `git mv CLAUDE.md AGENTS.md`, and the same for a
+   `CLAUDE.md` in a subfolder. A project with only `CLAUDE.md` needs no change.
+3. **Add a `CLAUDE.md` with the one line `@AGENTS.md`** only when the repo has a `CLAUDE.md` or `CLAUDE.local.md`
+   above or beside its `AGENTS.md`: Claude Code then loads that file and skips the `AGENTS.md`. Otherwise
+   `AGENTS.md` alone is enough.
+4. **A workflow file of your own** (`.factory/build.json`) adds `"Rules": "{rules}"` to the `brief` of the
+   implement and the review steps, after `Progress`, as [`factory/defaults/build.json`](../factory/defaults/build.json)
+   does.
+5. **`protectedPaths`** no longer needs `CLAUDE.md` or `.claude/rules/**`; listing them does no harm.
 
 ## Upgrading to 4.0.0
 

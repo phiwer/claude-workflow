@@ -34,7 +34,7 @@ WF-44, `factory init`, was added 2026-12-28; its place is not decided.
 WF-45, designing a ticket that touches several repos, was added 2026-12-28. The user wants it before the design of OPS-19 in
 `server-provisioning`; its place in the list above is not decided. WF-46 and WF-47 were split from it the same day, and come after it.
 
-WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not decided.
+WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28, and is done.
 
 WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
 the design of WF-45. Both come after it; their places are not decided.
@@ -56,6 +56,9 @@ choose a profile; its exact place is not decided.
 
 WF-55, `factory design` reads the brief from a file, was added 2026-12-29, before the trial of SF-202; its place is not
 decided.
+
+WF-56, `.claude/rules/` moves to a vendor-neutral place, was added 2026-12-29, during the design of WF-48. It comes after
+WF-54; its exact place is not decided.
 
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
@@ -1248,6 +1251,10 @@ For this, a map entry also needs the owning team, and what data and rules the se
 
 ## WF-48 From `CLAUDE.md` to `AGENTS.md`
 
+**Status:** done, built and closed 2026-12-30:
+[docs/specs/wf/wf-48-agents-md.v1.md](docs/specs/wf/wf-48-agents-md.v1.md), with its
+[close record](docs/specs/wf/wf-48-agents-md.v1.close.md).
+
 **Goal:** a project's rules are in `AGENTS.md`, which other coding agents read too, and the factory's builder, reviewers
 and checks follow and protect them there.
 
@@ -1509,3 +1516,14 @@ waiting at `quote>`. What works today is `factory design <ID> "$(cat brief.txt)"
 - Whether the brief is kept with the ticket, so that a later session can read what was asked for.
 
 **Depends on:** WF-28 (done). Suggested tier: small.
+
+## WF-56 Move .claude/rules/ to a vendor-neutral place
+
+**Goal:** the rules that hold only for some files live in a place that the agents of every vendor read, not in
+`.claude/rules/`, which only Claude Code knows.
+
+**Why:** found 2026-12-29, during the design of WF-48. That ticket moved the prose rules to `AGENTS.md`, but kept
+`.claude/rules/` binding (its D5), because WF-54 decides how a rule with file patterns is written. utopia-game has 9 files
+in `.claude/rules/`; no other project has any.
+
+**Depends on:** WF-54, for the format of a rule with file patterns. Related: WF-48. Suggested tier: small to medium.

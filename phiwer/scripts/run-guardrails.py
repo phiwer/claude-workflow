@@ -42,6 +42,8 @@ NOT_STARTED_TAIL = 20
 FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "scope", "missing",
                  "check"]
 OPS = ("create", "change", "delete")
+# Where a project keeps its rules: always protected, and never shrink-only.
+RULE_PATHS = ("**/AGENTS.md", "**/CLAUDE.md", ".claude/rules/**")
 
 
 class GuardrailError(Exception):
@@ -163,11 +165,17 @@ def file_digest(root, path):
     return None
 
 
+def is_shrink_only(path, shrink_only):
+    """Whether shrinkOnlyPaths covers the path. A rule file never counts as shrink-only."""
+    if any(glob_match(g, path) for g in RULE_PATHS):
+        return False
+    return any(glob_match(g, path) for g in shrink_only)
+
+
 def tree_snapshot(root, shrink_only):
-    """{path: digest} for every changed file not matching shrinkOnlyPaths."""
+    """{path: digest} for every changed file that is not shrink-only."""
     files = changed_files(root)
-    return {p: file_digest(root, p) for p in sorted(files)
-            if not any(glob_match(g, p) for g in shrink_only)}
+    return {p: file_digest(root, p) for p in sorted(files) if not is_shrink_only(p, shrink_only)}
 
 
 # --- config --------------------------------------------------------------------------------
@@ -220,10 +228,11 @@ def load_config(root, rev):
     max_attempts = config.get("maxAttempts", DEFAULT_MAX_ATTEMPTS)
     if not _is_int(max_attempts) or max_attempts < 1:
         raise GuardrailError("invalid config: maxAttempts must be an integer >= 1")
+    protected = _string_list(config, "protectedPaths")
     return {
         "checks": parsed,
         "maxAttempts": max_attempts,
-        "protectedPaths": _string_list(config, "protectedPaths"),
+        "protectedPaths": protected + [g for g in RULE_PATHS if g not in protected],
         "shrinkOnlyPaths": _string_list(config, "shrinkOnlyPaths"),
         "ruleFiles": _string_list(config, "ruleFiles"),
         # Read here, used by the factory: the files that its proof of new checks never sets back.
@@ -467,7 +476,7 @@ def shrink_only_failures(root, files, shrink_only):
     failures = []
     for path in sorted(files):
         status = files[path]
-        if not any(glob_match(g, path) for g in shrink_only):
+        if not is_shrink_only(path, shrink_only):
             continue
         if status == "D":
             continue
@@ -503,7 +512,7 @@ def judge_paths(root, files, doc, entries, config, locked, happened):
     protected = config["protectedPaths"]
     shrink_only = config["shrinkOnlyPaths"]
     for path in sorted(judged):
-        is_shrink = any(glob_match(g, path) for g in shrink_only)
+        is_shrink = is_shrink_only(path, shrink_only)
         if path == CONFIG_PATH or any(glob_match(g, path) for g in locked):
             failures.append({"kind": "protected", "path": path})
         elif not is_shrink and any(glob_match(g, path) for g in protected):
@@ -513,7 +522,7 @@ def judge_paths(root, files, doc, entries, config, locked, happened):
                 failures.append({"kind": "protected", "path": path})
     failures.extend(shrink_only_failures(root, judged, shrink_only))
     for path in sorted(judged):
-        if any(glob_match(g, path) for g in shrink_only):
+        if is_shrink_only(path, shrink_only):
             continue
         if not any(op == happened.get(path) and glob_match(token, path) for op, token in entries):
             failure = {"kind": "scope", "path": path}

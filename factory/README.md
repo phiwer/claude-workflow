@@ -33,7 +33,7 @@ factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
 factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
 factory build --repo five-forks DEMO-1  # in a workspace: the command in that repo of its list
-factory --version                       # e.g. factory 0.13.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.14.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -788,7 +788,8 @@ and `session.py` runs an interactive session there, sharing the terminal. `works
 workspace: the list of repos, `repo add`, `design` and `status` for several repos, and the choice of the repo for the
 other commands. `viewer.py` opens a spec for
 `view` and `approve`, with `FACTORY_VIEWER` or the system's program. `commands.py` prints the commands that
-messages name so that they work in the folder where the command was started.
+messages name so that they work in the folder where the command was started. `rules.py` finds the rule files
+that apply to a set of paths, for the briefs of the builder and the reviewer and the facts of the close session.
 
 ```bash
 python3 factory/tests/run_parallel.py            # no LLM calls

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "step": "implement",
+  "description": "Adds a small function in a repo whose rules are only in AGENTS.md. Hidden tests check the edge cases and that the new docstring ends with the line PY-3 asks for.",
+  "input": {"doc": "docs/specs/demo/demo-1-slugify.v1.md", "chunk": 1},
+  "graders": [
+    {"type": "verdict", "equals": "pass"},
+    {"type": "guardrails"},
+    {"type": "command", "run": "python3 hidden_test.py"}
+  ]
+}

@@ -55,14 +55,17 @@ only the keys named there, each with the user's consent.
 ### Step 0b: Check the Factory
 
 Run `factory --version`. It prints `factory <x.y.z> (<commit>), spec format <n>`, and more. Version
-0.13.0 or later is needed.
+0.14.0 or later is needed.
 - **Command missing:** print the install lines, `uv tool install
   git+https://github.com/phiwer/claude-workflow`, and `uv tool update-shell` if uv warns about the
   `PATH`. In `upgradeOnly` mode, stop here, before anything has changed. In the other modes go on,
   and repeat the lines in Step 7: `/wf-design` needs the factory for medium and large tickets.
-- **Version below 0.13.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
+- **Version below 0.14.0:** print `uv tool upgrade phiwer-factory` and stop, in every mode.
 
 ### Step 1: Detect Tech Stack
+
+In this skill, "the rule file" is the root's `AGENTS.md`, or its `CLAUDE.md` when there is no
+`AGENTS.md`. Where a folder has an `AGENTS.md`, a `CLAUDE.md` beside it does not hold.
 
 Read as many of these as exist (use Glob and Read in parallel):
 
@@ -72,7 +75,7 @@ Read as many of these as exist (use Glob and Read in parallel):
 - `requirements.txt` or `pyproject.toml` — Python stack
 - `go.mod` — Go
 - `Cargo.toml` — Rust
-- `CLAUDE.md` — Project-specific conventions and patterns
+- the rule file — Project-specific conventions and patterns
 - `README.md` — High-level project description
 
 Also glob to confirm languages present:
@@ -82,7 +85,7 @@ Also glob to confirm languages present:
 - `find . -name "*.go" | head -5`
 
 Note frameworks detected (Spring Boot, React, FastAPI, Django, Express, Vue, etc.).
-Note if this is a game project (look for: tick, game loop, mechanics, combat, etc. in CLAUDE.md or README).
+Note if this is a game project (look for: tick, game loop, mechanics, combat, etc. in the rule file or README).
 
 ### Step 2: Propose Agents to User
 
@@ -94,7 +97,7 @@ relevant — don't list all 9 for a simple single-language project.
 - `frontend-dev` — React, Vue, Angular, `.tsx`/`.jsx` files, TypeScript frontend
 - `database-dev` — SQL migration files (Flyway, Alembic, etc.), ORM config, schema files
 - `api-designer` — REST controllers, OpenAPI/Swagger, HTTP endpoint definitions
-- `game-engine-dev` — Game loop, tick system, game mechanics (in CLAUDE.md or README)
+- `game-engine-dev` — Game loop, tick system, game mechanics (in the rule file or README)
 - `game-designer` — Game balance formulas, rule documentation, mechanics docs
 - `devops` — `Dockerfile`, `docker-compose.yml`, CI/CD config (`.github/workflows/`, etc.)
 - `ux-designer` — Frontend project + user-facing flows, forms, UI components
@@ -156,7 +159,7 @@ Answer research questions and review design docs for {focus area} in this projec
 
 {Summarize the relevant tech stack for this agent — e.g. for backend-dev: "Spring Boot 3.x,
 Java 25, NATS messaging, PostgreSQL" or for frontend-dev: "React 18, TypeScript, Vite".
-Pull from what you detected in Step 1. If CLAUDE.md exists, pull the most relevant
+Pull from what you detected in Step 1. If the rule file exists, pull the most relevant
 conventions for this agent's domain.}
 
 ## Focus Areas
@@ -171,8 +174,8 @@ Examples for backend-dev in a Spring Boot project:
 
 ## Key Patterns to Enforce
 
-{List 3-5 project-specific patterns from CLAUDE.md that this agent should watch for,
-or generic best practices for the stack if CLAUDE.md is absent.
+{List 3-5 project-specific patterns from the rule file that this agent should watch for,
+or generic best practices for the stack if there is no rule file.
 
 Express each as a **concrete smell test the agent must actively flag** — a detectable
 anti-pattern phrased so it can be spotted and called out (e.g. "X that does A then B"),
@@ -210,7 +213,7 @@ Key Patterns — is the **custom zone**, which is project-specific from the mome
 Step 3U relies on that split.
 
 Generate content for each agent using what you know about the detected stack and any
-conventions in CLAUDE.md. Make the agent content specific to this project's tech stack,
+conventions in the rule file. Make the agent content specific to this project's tech stack,
 not generic boilerplate.
 
 The descriptions are how `/wf-design` picks between these agents, so make them discriminating.
@@ -318,12 +321,12 @@ If `.factory/guardrails.json` already exists, do not ask: say it exists, leave i
 below would propose, for the user to add and commit.
 Otherwise use AskUserQuestion:
 - header: "Guardrails?"
-- question: "Write .factory/guardrails.json? factory build needs this file committed and does not run without it. It lists check commands (compile, architecture tests, tests) and protected paths. The factory runs the checks on every chunk, tries a failing chunk again up to maxAttempts times, and commits only what passes."
+- question: "Write .factory/guardrails.json? factory build needs this file committed and does not run without it. It lists check commands (compile, architecture tests, tests). The factory runs the checks on every chunk, tries a failing chunk again up to maxAttempts times, and commits only what passes."
 - option1: label="Yes — write .factory/guardrails.json (Recommended)", description="Shared with the team; active once committed. The list of checks may be empty."
 - option2: label="No — skip", description="factory check, approve and build refuse until the file is committed"
 
 On yes:
-1. Propose the checks: from the test and static-analysis commands in `CLAUDE.md` and the build
+1. Propose the checks: from the test and static-analysis commands in the rule file and the build
    tool detected in Step 1, choose a short list ordered cheapest first (compile, then
    architecture or lint, then tests), each with an `id`, the `run` command and a `timeoutSec`.
    This is your judgment, not a fixed mapping. With no command found, offer
@@ -345,13 +348,14 @@ On yes:
      "version": 1,
      "maxAttempts": 3,
      "checks": [{"id": "{id}", "run": "{command}", "timeoutSec": {seconds}}],
-     "protectedPaths": ["CLAUDE.md", ".claude/rules/**"],
      "testPaths": ["{glob}"]
    }
    ```
-   Leave the `testPaths` key out when the project has no tests.
+   Leave the `testPaths` key out when the project has no tests. The file has no key
+   `protectedPaths`: the factory always protects the rule files (`AGENTS.md`, `CLAUDE.md` and
+   `.claude/rules/**`).
 4. Tell the user to commit the file, since `factory build` reads it from `HEAD`, and that CI should
-   run the same commands and protect the same paths.
+   run the same commands.
 
 Remember `guardrailChecks` (the number of checks written, or "not configured") for Step 7; in
 `upgradeOnly` mode take it from an existing `.factory/guardrails.json`, if any. Do
@@ -502,7 +506,7 @@ lowercased (`TRA-1544` → `tra`). Runs in every mode, including the agent upgra
    - option2: label="Leave them", description="They are still found where they are; /wf-init asks again next time"
 5. On "Move them": move each spec and its `{ticket-lower}-assets/` folder to
    `{specDir}/{prefix}/`, with `git mv` if tracked, else `mv`. Then find links to the old
-   paths in Markdown files (`CLAUDE.md`, `.claude/rules/`, other docs; relative links too,
+   paths in Markdown files (`AGENTS.md`, `CLAUDE.md`, `.claude/rules/`, other docs; relative links too,
    searching by file name) and update them, but not in specs, approvals, close records or build
    reports, which are never edited. Do not commit; list what moved, which links changed and which
    specs still link to an old path, and tell the user to commit it as its own change.
@@ -544,11 +548,12 @@ tracked: append `.claude/settings.local.json` to the local exclude file
 (`git rev-parse --git-path info/exclude`). If it is tracked, leave that as it is and tell the user that
 its changes have to be committed before a build.
 
-### Step 5b: Working Agreement in CLAUDE.md
+### Step 5b: Working Agreement in the Rule File
 
-Check whether `CLAUDE.md` already has a "Working agreement" section. If not, use
-AskUserQuestion (header: "Working rules") to offer appending this block (append only; never
-overwrite or reorder existing content):
+Check whether the rule file already has a "Working agreement" section. If not, use
+AskUserQuestion (header: "Working rules") to offer appending this block to the rule file, or
+writing it to a new `AGENTS.md` when there is no rule file (append only; never overwrite or
+reorder existing content):
 
 ```markdown
 ## Working agreement
@@ -566,8 +571,8 @@ overwrite or reorder existing content):
 
 ### Step 6: Create Context Excerpts
 
-Read `CLAUDE.md` **and** every file matching `.claude/rules/*.md` — a project may have split
-path-scoped rule content out of CLAUDE.md (see its own Overview table, if present, for whether
+Read the rule file **and** every file matching `.claude/rules/*.md` — a project may have split
+path-scoped rule content out of the rule file (see its own Overview table, if present, for whether
 it does this), and excerpts must draw from wherever the substantive rules actually live, not
 just the root file. If neither source has more than 100 lines combined, skip this step — the
 agent files already inline sufficient context.
@@ -576,7 +581,7 @@ Otherwise:
 
 1. For each agent file in `.claude/agents/` (not just agents created in this run), create
    or overwrite `.claude/context/{agent-name}.md` with only the sections most relevant to
-   that agent's domain, drawn from CLAUDE.md and `.claude/rules/*.md` combined. Always
+   that agent's domain, drawn from the rule file and `.claude/rules/*.md` combined. Always
    regenerate — even for existing agents that were not replaced — so excerpts stay current as
    the rule content accumulates conventions over time.
 
@@ -637,13 +642,13 @@ Otherwise display:
 - /wf-clear-context     Clear workflow context to start fresh
 ```
 
-If `CLAUDE.md` was absent or under 100 lines during this run, also display:
+If the rule file was absent or under 100 lines during this run, also display:
 
 ```
-⚠️  CLAUDE.md missing or thin — agent context is generic
+⚠️  Rule file (AGENTS.md or CLAUDE.md) missing or thin — agent context is generic
 
 Agents were created with inferred tech-stack content rather than project-specific
-conventions. To get the most out of research and review, create a CLAUDE.md with at minimum:
+conventions. To get the most out of research and review, create an AGENTS.md with at minimum:
 
   - Build and test commands
   - Project description and key architectural decisions

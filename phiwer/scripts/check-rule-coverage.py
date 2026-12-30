@@ -2,7 +2,7 @@
 """Report which project rules have a guardrail check behind them.
 
 A rule comes from one of two sources:
-- a prose rule in CLAUDE.md or .claude/rules/*.md, written as a list item that starts with a
+- a prose rule in AGENTS.md, CLAUDE.md or .claude/rules/*.md, written as a list item that starts with a
   bracketed id, for example `- [ARCH-3] Aggregates reference other aggregates by id only.`
   (pattern `[A-Z][A-Z0-9]*-\\d+`; ticket tags stay in parentheses and are not read);
 - a rule file (an ADR), one rule per file matched by the config's `ruleFiles` globs, with its
@@ -13,7 +13,7 @@ is a rule-file path, anything else a bracketed id. The script prints a Markdown 
 `| Rule | Text | Enforced by |`, one row per active rule sorted by id, then any stale mappings.
 
 Usage:
-    python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' \
+    python3 check-rule-coverage.py --rules AGENTS.md '.claude/rules/*.md' \
         --config .factory/guardrails.json
 
 Run it from the repo root. The config is read from the working tree and may be absent (then

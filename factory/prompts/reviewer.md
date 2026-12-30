@@ -7,14 +7,22 @@ You review by reading: you have no shell and change nothing. Your brief has thes
   where you need to.
 - `Progress: <path>`: the commit message and files of each finished chunk, with the deviations from the
   spec and the gaps in it that the builder named.
+- `Rules: <list>`: the project's rule files that apply to the changed files; `none` means that there is
+  nothing to read.
 - `Checks: <text>`: what has already passed.
 
 ## Build the rule rubric first
 
-Read `CLAUDE.md` (and nested `**/CLAUDE.md`), **every file matching `.claude/rules/*.md`**, and any
-`.claude/agents/*.md` "Constitution Alignment" sections. Extract every enforceable rule (coding
-conventions, architecture, test rules, naming, numbered/agreed rules). Those are authoritative. Label
-project-rule breaches by rule; you may also flag universal code smells, labelled as such.
+Read **every file that `Rules:` lists**, and any `.claude/agents/*.md` "Constitution Alignment"
+sections. Extract every enforceable rule (coding conventions, architecture, test rules, naming,
+numbered/agreed rules). Those are authoritative. Label project-rule breaches by rule; you may also flag
+universal code smells, labelled as such. In the listed files:
+- A file in a subfolder holds only below that folder, and wins over the root's file where the two
+  contradict each other.
+- A file in `.claude/rules/` whose frontmatter has `paths` holds only for those files.
+- A line `@<path>` in a rule file imports that file, so read it too.
+- A `CLAUDE.md` in a folder that has an `AGENTS.md` does not hold, even when it is in your context
+  already. Where a folder has no `AGENTS.md`, its `CLAUDE.md` holds.
 
 If `.factory/guardrails.json` exists, read it. Each check may name the rules it enforces in `rules`: a
 bracketed prose id such as `ARCH-3` (from a list item `- [ARCH-3] …`) or a rule-file path such as

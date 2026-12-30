@@ -84,6 +84,23 @@ def review(*severities):
         for s in severities]}}
 
 
+# What a builder of the slugify cases writes: the check `slugify` needs a test that fails without the code.
+SLUG_TESTS = """import unittest
+
+import textkit
+
+
+class ShortenTest(unittest.TestCase):
+    def test_cuts(self):
+        self.assertEqual(textkit.shorten("abcdef", 3), "abc")
+
+
+class SlugifyTest(unittest.TestCase):
+    def test_a_word(self):
+        self.assertEqual(textkit.slugify("a"), "a")
+"""
+
+
 class DecideTest(unittest.TestCase):
     def test_every_combination(self):
         for verdict, on_fail, attempt in itertools.product(
@@ -596,7 +613,8 @@ class EvalTest(RepoCase):
 
     def test_hidden_tests_decide(self):
         wrong = {"files": {"textkit.py": "def slugify(text, limit=40):\n    return text\n\n\n"
-                           "def shorten(text, limit):\n    return text[:limit]\n"},
+                           "def shorten(text, limit):\n    return text[:limit]\n",
+                           "tests/test_textkit.py": SLUG_TESTS},
                  "answer": done()["answer"]}
         self.assertEqual(self.factory("eval", "implement/new-function", calls=[wrong]), 1)
         self.assertIn("command: exit 1", self.output)

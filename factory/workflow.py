@@ -5,7 +5,7 @@ from .common import HERE, FactoryError, read_json, validate
 
 KINDS = ("uses", "run", "prompt", "forEach")
 PLACEHOLDERS = ("ticket", "doc", "chunk", "attempt", "base", "head", "range", "diff", "progress",
-                "feedback")
+                "rules", "feedback")
 IN_GROUP = ("guardrails", "commit")
 
 

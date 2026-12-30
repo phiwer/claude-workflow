@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "WF-48",
+    "version": 1,
+    "file": "wf-48-agents-md.v1.md",
+    "sha256": "1c84a938515fc2029f0a134ab63e941cc0a735a84bbbf84aaa0ff9fed4499935"
+  },
+  "approvedBy": "Philip Werner",
+  "approvedAt": "2026-12-29T16:59:43+00:00",
+  "confirmedBy": "prompt",
+  "commit": "485490f3efa64f45f5f97f82f0aff0749d7f3181",
+  "baseline": {
+    "branch-names": "pass",
+    "script-tests": "pass",
+    "factory-tests": "pass",
+    "rule-protection": "fail",
+    "rule-brief": "fail",
+    "rule-close": "fail",
+    "citations-default": "fail",
+    "rule-evals": "fail",
+    "names-both": "fail",
+    "versions": "fail",
+    "own-rules": "fail"
+  }
+}

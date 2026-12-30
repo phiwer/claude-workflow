@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Adversarial but calibrated review of a range of commits against the ticket's approved spec AND the project's own rules (CLAUDE.md, .claude/rules). Pass it the spec path and the range (base..head), optionally with the list of commits to look at. Returns findings by severity and a CLEAN/VIOLATIONS verdict. Dispatched by the close session that `factory close` starts, for a build whose review did not run and for commits made after the build.
+description: Adversarial but calibrated review of a range of commits against the ticket's approved spec AND the project's own rules (AGENTS.md, or CLAUDE.md where that folder has no AGENTS.md, and .claude/rules). Pass it the spec path and the range (base..head), optionally with the list of commits to look at. Returns findings by severity and a CLEAN/VIOLATIONS verdict. Dispatched by the close session that `factory close` starts, for a build whose review did not run and for commits made after the build.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: medium
@@ -26,7 +26,8 @@ records; do not review them.
 
 ## Build the rule rubric first
 
-Read `CLAUDE.md` (and nested `**/CLAUDE.md`), **every file matching `.claude/rules/*.md`**, and
+Read the rule file of each folder, the root's and the nested ones: `AGENTS.md`, or `CLAUDE.md` where that
+folder has no `AGENTS.md`. Read also **every file matching `.claude/rules/*.md`**, and
 any `.claude/agents/*.md` "Constitution Alignment" sections. Extract every enforceable rule
 (coding conventions, architecture, test rules, naming, numbered/agreed rules). Those are
 authoritative. Label project-rule breaches by rule; you may also flag universal code smells,

@@ -58,9 +58,9 @@ Run once per project to detect the tech stack, create project-specific domain ag
 /phiwer:wf-init
 ```
 
-This creates `.claude/agents/` (e.g. `qa-engineer.md`, `backend-dev.md`) and `.claude/context/` (CLAUDE.md
-excerpts per agent). The close session of `factory close` refreshes the excerpts when it updates the
-project's rules. It also offers to write `.factory/guardrails.json`, see
+This creates `.claude/agents/` (e.g. `qa-engineer.md`, `backend-dev.md`) and `.claude/context/` (excerpts
+per agent of the rule files: `AGENTS.md`, or `CLAUDE.md` where there is no `AGENTS.md`, and `.claude/rules/`).
+The close session of `factory close` refreshes the excerpts when it updates the project's rules. It also offers to write `.factory/guardrails.json`, see
 [the guardrails reference](../phiwer/references/guardrails.md).
 
 ### Upgrading after a plugin update
@@ -125,8 +125,8 @@ A lens critic checks a design for one kind of risk, from a checklist. The plugin
 A project can add lenses of its own: name a file in `lensFile` (see [Project config](#project-config)), with
 one `## <name>` heading per lens, a "Use when:" line and a checklist, like the bundled
 [critic-lenses.md](../phiwer/skills/wf-design/references/critic-lenses.md). These do not count against the
-limit of two. Commit the file, so that a ticket's worktree has it too. Project conventions belong in `CLAUDE.md`
-and `.claude/rules/`, which every phase already follows.
+limit of two. Commit the file, so that a ticket's worktree has it too. Project conventions belong in `AGENTS.md`,
+or `CLAUDE.md` where that folder has no `AGENTS.md`, and in `.claude/rules/`, which every phase already follows.
 
 ## Project config
 
