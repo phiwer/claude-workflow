@@ -16,16 +16,17 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 5. WF-31: prove that the new tests test the change, done
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it), done
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
-8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28). SF-202 is built and
-   merged (2026-12-30); what the trial showed is still to be written up
+8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28), done
 9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster)
 10. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
 11. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
 12. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
     2026-12-30, because SF-203 and SF-202 passed every chunk on the first attempt and left only small findings)
 13. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
-14. WF-7: the structural contract
-15. WF-33: `factory stats`, with WF-27 before it
+14. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-7, which can check what
+    they show)
+15. WF-7: the structural contract
+16. WF-33: `factory stats`, with WF-27 before it
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
@@ -80,8 +81,9 @@ and 10.
 **To settle:**
 - The format of the declared block, and how a project supplies its current public surface (proposed in the
   discovery: a configured command).
-- What WF-32 shows: which structure a builder adds undeclared in a real Java project, and how much of it the
-  ArchUnit rules of utopia-game catch (added 2026-12-29 by SF-203).
+- Whether dependencies between packages matter more than new types. In WF-32 the builder added no type that the spec did not
+  name. But the spec led to 16 new package dependencies that it did not list, and package pairs that depend on each other
+  in both directions went from 11 to 19. No review, check or person noticed.
 - Whether the constraints file, the contract critic lens and the change-request format belong here or in a
   ticket of their own.
 
@@ -695,6 +697,10 @@ still passes there. The reviewer stays the only guard for that.
 
 ## WF-32 One real utopia-game ticket through the factory
 
+**Status:** done 2026-12-30. SF-202 passed all 5 chunks on the first attempt, in 107 minutes and for 12.62 USD. What it
+showed, with SF-203 beside it: [docs/experiments/2026-12-30-first-java-ticket.md](docs/experiments/2026-12-30-first-java-ticket.md).
+The findings are in WF-7, WF-43 and WF-54.
+
 **Goal:** one real ticket of utopia-game goes from design to close with the factory, and what goes wrong
 becomes tickets here. The ticket is SF-202, Age Reset Removes Provinces (decided 2026-12-28, in place of a
 delta-report ticket).
@@ -1084,7 +1090,8 @@ WF-31 on that test, limit the rounds, and leave minor findings and nits to the p
 - Who decides that a finding gets fixed, and who fixes it. These are two questions.
 - What a build with an open serious finding is called, if not `Built`.
 - What a fix may change, when it needs a file that the approved spec does not list.
-- What WF-32 should try out by hand first, so that the choice rests on more than this repo.
+- What happens to a finding that nobody fixes. WF-32 and SF-203 left six small points, one of which matters, and none
+  became a ticket by itself.
 
 **Depends on:** WF-31 (done). Touches WF-22 (`gate`). Suggested tier: medium.
 
@@ -1472,6 +1479,10 @@ prose file only when a check fails.
   rule, or that the rule has to change. `factory check` fails when a rule is missing there, and `factory approve` shows the
   rules that have to change.
 
+**From WF-32 (2026-12-30):** the design of SF-202 found the ArchUnit rules without being told, because its ticket named the
+one that added them. It also broke a rule in prose on purpose, through an interface that the ArchUnit test cannot see
+through, and wrote the exception and its reason in the spec. That was the session's own choice.
+
 **To settle:**
 - Where the short text lives, so that it does not drift from the test that enforces it. The ArchUnit rules already have
   their own in `because`. The user prefers rules outside `CLAUDE.md` and `AGENTS.md` (WF-36).
@@ -1581,3 +1592,40 @@ In this repo the builder takes about two thirds of the time, so the gain here is
 
 **Depends on:** nothing. Related: WF-31, WF-33, WF-53, whose stopgap is a check that runs after every chunk. The slow suites of
 utopia-game itself are tickets there. Suggested tier: medium.
+
+## WF-58 Diagrams of what a ticket changes in the architecture
+
+**Goal:** before approving a spec, a person sees in a diagram which parts and dependencies the ticket adds, changes or
+removes. After the build, a second diagram from the code shows whether that is what was built.
+
+**Why:** the user sees this as a core need from an architectural point of view (2026-12-29). In WF-32 a ticket added 16
+dependencies between packages, and eight packages came to depend back on the one that wires everything together. The spec, two
+goldfish rounds, the critic, the reviewer and the approval let it pass. A diagram showed it at a glance.
+
+**Decided (2026-12-30):** the diagram is visible on GitHub, where the spec is read after a push. So it is a `mermaid` block in the
+spec itself, which GitHub draws, and not a link to an image or a file that has to be rendered first.
+
+**Proposed, not decided:**
+- **Planned:** the design session writes the diagram into the spec, so it is part of the text that is approved and hashed.
+- **Actual:** the build compares the compiled code before and after, and puts its diagram in the build report. The approved
+  spec is not edited (WF-14). For Java, `jdeps` gives the dependencies; the trial read them from classes that were already
+  compiled.
+- **The two are compared,** and a dependency that is only in the actual diagram is named in the build report.
+- **Level:** packages or components (C3 of the C4 model) by default. Systems and containers (C1, C2) only when the ticket
+  changes them. Classes (C4) never.
+- **Colours:** new, changed, unchanged and removed, and a dependency that makes two parts depend on each other stands out.
+
+**Known:** `factory check` already accepts a `mermaid` block in the section Plan (tried 2026-12-30).
+
+**To settle:**
+- Where the diagram stands in the spec: in Plan, or in a section of its own that `factory check` requires.
+- Which tickets need one: all, or only those that add a type, a package or a dependency.
+- How the planned dependencies are written so that software can compare them: read from the diagram, or from a list that the
+  diagram is made from. WF-7 needs the same declaration.
+- How a project names its command for the actual dependencies, since `jdeps` is only for Java.
+- How a large diagram stays readable: which unchanged parts are left out, and which packages are drawn as one.
+- How calls that are not in the code's dependencies are shown, such as messages between processes.
+- Whether the pull request shows the diagrams too, and whether colours work in GitHub's light and dark themes.
+- Who sees that a diagram is wrong: `factory check` can tell that a block is there, not that GitHub can draw it.
+
+**Depends on:** WF-32 (done). Related: WF-7, WF-41, whose `factory view` shows the spec, and WF-54. Suggested tier: medium.
