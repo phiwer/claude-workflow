@@ -34,7 +34,7 @@ WF-44, `factory init`, was added 2026-12-28; its place is not decided.
 WF-45, designing a ticket that touches several repos, was added 2026-12-28. The user wants it before the design of OPS-19 in
 `server-provisioning`; its place in the list above is not decided. WF-46 and WF-47 were split from it the same day, and come after it.
 
-WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28; its place is not decided.
+WF-48, from `CLAUDE.md` to `AGENTS.md`, was added 2026-12-28, and is done.
 
 WF-49, routing files and contracts between repos, and WF-50, a discovery that names the repos, were added 2026-12-28 during
 the design of WF-45. Both come after it; their places are not decided.
@@ -1250,6 +1250,10 @@ For this, a map entry also needs the owning team, and what data and rules the se
 **Depends on:** WF-45, for the map. Suggested tier: medium.
 
 ## WF-48 From `CLAUDE.md` to `AGENTS.md`
+
+**Status:** done, built and closed 2026-12-30:
+[docs/specs/wf/wf-48-agents-md.v1.md](docs/specs/wf/wf-48-agents-md.v1.md), with its
+[close record](docs/specs/wf/wf-48-agents-md.v1.close.md).
 
 **Goal:** a project's rules are in `AGENTS.md`, which other coding agents read too, and the factory's builder, reviewers
 and checks follow and protect them there.
