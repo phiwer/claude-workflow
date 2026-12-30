@@ -1472,16 +1472,31 @@ the factory.
 worktree and about a second after that. But it is a step dressed up as a check: it runs again after every chunk, shows up as a
 guardrail, and does nothing for a design session that wants to run a test before the first check.
 
-**Proposed, not decided:** a project names its setup command in `.factory/config.json`, and `factory start` runs it when it
-has created a worktree.
+**Direction, agreed 2026-12-30:** the project says what to run, the factory decides when. Setup is not a guardrail: a guardrail
+judges a change, setup prepares the folder. So the factory knows no package manager or language.
+- The project has a setup script, such as `script/setup`, that is safe to run again. In utopia-game it holds
+  `pnpm install --frozen-lockfile`.
+- `AGENTS.md` names the script in one line, so that people and other agents use the same one. Prose alone is not enough: the
+  factory runs the checks in code, and no LLM reads `AGENTS.md` before the first check.
+- `.factory/config.json` points to it with a new key, `"setup": "script/setup"`.
+- `factory start` runs it when it has created a worktree. When it fails, the factory shows its output and stops. Without the
+  key, nothing runs.
+- `/wf-init` already detects the tech stack, so it proposes the script from a template once, for the developer to edit.
+- `frontend-install` goes away in utopia-game.
+
+**What others do,** read 2026-12-30: Cursor (`setup-worktree` in `.cursor/worktrees.json`), Copilot (`copilot-setup-steps.yml`)
+and Codex cloud (a setup script in the environment's settings) all let the project define the commands and run them
+themselves, before the agent starts. GitHub's "Scripts to Rule Them All" gives the names `script/bootstrap` and `script/setup`.
+`AGENTS.md` has no required section for setup.
 
 **To settle:**
-- When it runs: only for a new worktree, or also when the lock file has changed, for example after a rebase or in a chunk that
-  adds a package.
-- What happens when it fails: whether the worktree stays, and how the developer runs the command again.
+- When it runs again: only for a new worktree, or also when the lock file has changed, for example after a rebase or in a
+  chunk that adds a package.
+- After a failure: whether the worktree stays, and how the developer runs the script again.
 - Whether `factory build` runs it too, for a home that was made before the setting existed.
-- Files that git ignores and a check needs, such as `.env`: here, or in WF-24, which lists copying them.
-- That a setup command from the repo runs on `factory start`, before the developer has looked at the branch.
+- Files that git ignores and a check needs, such as `.env`: copied by the project's script, or in WF-24, which lists copying
+  them. The script would have to know the main checkout's path.
+- That a script from the repo runs on `factory start`, before the developer has looked at the branch.
 
 **Depends on:** WF-51 (done). Related: WF-24, WF-44, which could ask for the command. Suggested tier: small to medium.
 
