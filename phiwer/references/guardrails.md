@@ -39,7 +39,9 @@ The path is fixed (the script has no `--config` argument).
     {"id": "compile", "run": "./gradlew -q compileJava compileTestJava", "timeoutSec": 300},
     {"id": "architecture", "run": "./gradlew -q :architecture-tests:test", "timeoutSec": 600,
      "rules": ["docs/adr/0012-aggregate-references.md", "ARCH-3"]},
-    {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200}
+    {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200},
+    {"id": "frontend-tests", "run": "npm --prefix frontend test", "timeoutSec": 600,
+     "paths": ["frontend/**"]}
   ],
   "ruleFiles": ["docs/adr/*.md"],
   "protectedPaths": ["docs/adr/**", "architecture-tests/**"],
@@ -56,6 +58,7 @@ The path is fixed (the script has no `--config` argument).
 | `checks[].run` | yes | non-empty string | |
 | `checks[].timeoutSec` | no | number > 0 | `600` |
 | `checks[].rules` | no | list of strings: rule ids or rule-file paths this check enforces | `[]` |
+| `checks[].paths` | no | non-empty list of non-empty strings: globs for the files this check depends on; read by the script, used by the factory (see below) | none |
 | `maxAttempts` | no | integer ≥ 1; attempts per chunk, the first one included | `3` |
 | `protectedPaths` | no | list of globs the builder may not change; the rule files are added to it (see Fixed rules) | the rule files only |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
@@ -92,6 +95,9 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   may gain lines. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
 - **Scope.** Every changed file, test files included, must be listed for the chunk in the spec, under
   `create`, `change` or `delete`, or the chunk fails with a `scope` failure. Shrink-only files are exempt.
+- **Check paths.** The script reads and validates a check's `paths` (a non-empty list of non-empty
+  strings, else exit 2), but judges nothing with it and runs the check whatever files changed. The factory
+  reads it.
 - **Test paths.** The script reads and validates `testPaths` (a list of strings, else exit 2), but
   judges nothing with it. The factory uses it: in the `guardrails` step it proves each new check of a spec
   by running it with the chunk's other files set back to the state before the chunk; a check that still
@@ -133,9 +139,9 @@ python3 run-guardrails.py --all [--scope <file>] --report <path>
   8. After the checks, the tree must be unchanged apart from shrink-only files (which are judged
      again as in step 5). A check that wrote into the tree is a script error
      (`check-changed-tree`); the maintainer fixes the check or its gitignore.
-- **`--all` mode**: steps 7 and 8 only, at the end of the build. With `--scope` it runs all project
-  checks, then the file's `extraChecks`, and does not stop at the first failure. It ignores the
-  rest of the file.
+- **`--all` mode**: steps 7 and 8 only, at the end of the build. With `--scope` it runs the project
+  checks that the file's `skipChecks` does not name, then the file's `extraChecks`, and does not stop at
+  the first failure. It ignores the rest of the file.
 
 **The scope file** says what a chunk may change. The factory writes it just before each run, from the
 approved spec; it is not read from a commit. The config still is.
@@ -148,7 +154,7 @@ approved spec; it is not read from a commit. The config still is.
  "extraChecks": [{"id": "slug-tests", "run": "python3 -m unittest tests.test_slugify", "timeoutSec": 600}]}
 ```
 
-Every key is required (with `--all` only `version` and `extraChecks`). `doc` and all paths are
+Every key is required (with `--all` only `version` and `extraChecks`; `skipChecks` is optional there). `doc` and all paths are
 relative to the repo root.
 
 - `doc`: the spec. Changing it is `doc-edited`. The file itself is not read.
@@ -161,7 +167,7 @@ relative to the repo root.
   other path failures, it keeps the checks from running.
 - `locked`: paths or globs. A changed file that matches is a `protected` failure that nothing can
   authorize, shrink-only files included.
-- `skipChecks`: ids of project checks that do not run for this chunk.
+- `skipChecks`: ids of project checks that do not run for this chunk, or in `--all` mode for this run.
 - `extraChecks`: run after the project checks. One that cannot start (exit 126 or 127) is an
   ordinary `check` failure; for a project check that stays exit 2.
 
@@ -186,7 +192,7 @@ runs on the same tree.
 | Option | Used in | Meaning |
 |--------|---------|---------|
 | `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
-| `--scope <file>` | both modes | Written by the factory from the approved spec. Without `--all`: judge the uncommitted change against what the file says the chunk may do, then run the checks. With `--all`: also run the spec's own checks. |
+| `--scope <file>` | both modes | Written by the factory from the approved spec. Without `--all`: judge the uncommitted change against what the file says the chunk may do, then run the checks. With `--all`: leave out the project checks under `skipChecks` and also run the spec's own checks. |
 | `--base <sha>` | chunk mode | `HEAD` as recorded before the builder started. The config is read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
 | `--attempt <k>` | chunk mode | Integer ≥ 1, copied into the report. |
 | `--report <path>` | both modes | Where the JSON report is written. Always required. |
