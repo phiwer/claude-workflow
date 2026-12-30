@@ -61,6 +61,8 @@ decided.
 WF-56, where the rules for some files live, was added 2026-12-29, during the design of WF-48. It is open for discussion: no
 solution is chosen. It comes after WF-54, or is settled together with it.
 
+WF-58, checks that run at the same time, was split from WF-57 on 2026-12-30; its place is not decided.
+
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
 
@@ -1581,3 +1583,22 @@ In this repo the builder takes about two thirds of the time, so the gain here is
 
 **Depends on:** nothing. Related: WF-31, WF-33, WF-53, whose stopgap is a check that runs after every chunk. The slow suites of
 utopia-game itself are tickets there. Suggested tier: medium.
+
+## WF-58 Checks run at the same time
+
+**Goal:** a build waits less for its checks, because checks that do not depend on each other run at the same time.
+
+**Why:** split from WF-57 on 2026-12-30 (its D8). A build runs the project's checks one after another, on a machine with 20
+cores in utopia-game. Running some at the same time gains up to a minute per full round, after WF-57 has left out the checks
+that do not need to run again.
+
+**To settle:**
+- How a project says which checks may overlap. Two Maven runs in one checkout write to the same `target/`, so the factory
+  cannot decide this alone; it needs a setting in `.factory/guardrails.json`.
+- What the script does when one of the checks that run together fails: today the first failing check ends the run in chunk
+  mode.
+- How the output of checks that run at the same time is kept apart in the report and its `outputTail`.
+- Whether the proof of new checks runs its checks at the same time too.
+
+**Depends on:** WF-57, for which checks still run. Related: WF-34, which runs the factory's own tests in parallel. Suggested
+tier: medium.

@@ -339,7 +339,13 @@ On yes:
    that does not match is set back for that. A test file that no glob matches is set back with the
    code, and a glob that also matches code keeps that code in place, so both make a proof wrong. A
    project without tests gets no key; then there is no proof.
-2. Show the proposed `checks` and `testPaths` to the user and let them confirm or edit them
+   For a check that covers only one part of the repo, such as the frontend's tests in `frontend/`, also
+   propose `paths`: globs for every file it depends on, its build files and config included (for example
+   `["frontend/**"]`). A build then leaves the check out after a chunk that changed none of those files, and
+   runs it at the end. Say the warning of `guardrails.md` with it: a check gets `paths` only if it neither
+   needs files that another check makes nor makes files that another check needs, such as a `compile` whose
+   output the tests read. Propose no `paths` for such checks, nor for a check of the whole repo.
+2. Show the proposed `checks`, their `paths` and `testPaths` to the user and let them confirm or edit them
    (AskUserQuestion, header "Guardrail checks": "Use these checks and test paths?" with options "Use
    them" and "Edit them"; on edit, take the user's lists).
 3. Write `.factory/guardrails.json` (never overwrite an existing file):
@@ -351,7 +357,8 @@ On yes:
      "testPaths": ["{glob}"]
    }
    ```
-   Leave the `testPaths` key out when the project has no tests. The file has no key
+   A check with `paths` gets the key `"paths": ["{glob}"]`; the others have none. Leave the `testPaths`
+   key out when the project has no tests. The file has no key
    `protectedPaths`: the factory always protects the rule files (`AGENTS.md`, `CLAUDE.md` and
    `.claude/rules/**`).
 4. Tell the user to commit the file, since `factory build` reads it from `HEAD`, and that CI should

@@ -25,7 +25,9 @@ Then the plugin, in Claude Code:
 /reload-plugins
 ```
 
-The skills of 4.5.0 need factory 0.14.0 or later. Coming from 4.4 or earlier, read
+The skills of 4.6.0 need factory 0.14.0 or later. A check with `paths` in `.factory/guardrails.json`, which
+4.6.0 describes, needs factory 0.15.0 or later: an older factory refuses no such config, but runs the check
+after every chunk. Coming from 4.4 or earlier, read
 [Upgrading to 4.5.0](#upgrading-to-450); coming from 3.x, also
 [Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also

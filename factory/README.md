@@ -33,7 +33,7 @@ factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
 factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
 factory build --repo five-forks DEMO-1  # in a workspace: the command in that repo of its list
-factory --version                       # e.g. factory 0.14.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.15.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -254,8 +254,11 @@ exits with 0.
    `--yes` skips both questions, for scripts. The answer goes into `<spec>.approval.json`, with the SHA-256 of
    the text (after CRLF becomes LF), and it is committed with the spec and the rest of the ticket's
    uncommitted design output as `DEMO-1 Approve version 1: <title>`. It first checks that git can commit
-   (`user.name` and `user.email`). Run on a text that is approved already, it asks nothing and commits
-   what is left uncommitted, such as an approval whose commit was interrupted.
+   (`user.name` and `user.email`). Once you agree, it also writes the results of the checks to
+   `.factory/runs/checks.json`, which git ignores, for the build to start from, see
+   [Checks that are not run again](#checks-that-are-not-run-again). When you say no, it writes nothing. Run
+   on a text that is approved already, it asks nothing, runs no checks, leaves `checks.json` as it is, and
+   commits what is left uncommitted, such as an approval whose commit was interrupted.
 3. **Build.** In the home, on the ticket's branch, with no branch option. Right after its `Building ...`
    line it says `Until it ends, do not edit files in <home> or switch its branch.`: the builder cannot
    tell your edits from its own, so an edit may be reverted or committed. Edits are not detected; a
@@ -264,7 +267,9 @@ exits with 0.
    branches, and says to switch back and run `factory build DEMO-1` again. The spec is never edited again,
    by anyone. If its text differs from the approved one, or the repo has moved on so that it no longer
    fits, the build refuses before any LLM call. If the spec's design output is all that is uncommitted,
-   it commits it for you.
+   it commits it for you. Its first step takes the approval's check results when nothing they check has
+   changed, and after each chunk and at the end it leaves out the checks that passed on the same files,
+   see [Checks that are not run again](#checks-that-are-not-run-again).
 4. **Close.** On the build's branch, before the merge, `factory close DEMO-1` in a terminal, anywhere in
    the repo. It refuses a ticket without a home, writes the skeleton of
    [the close record](#5-the-close-record), and starts the close session in the home, sharing the
@@ -428,6 +433,59 @@ and the next `factory build` of any ticket in that checkout puts them back first
 deleted. When one of those files was edited since, or `HEAD` moved, it restores nothing and exits with 2:
 copy what you need from `.factory/runs/set-aside/aside/`, then delete `.factory/runs/set-aside`.
 
+### Checks that are not run again
+
+A check that passed is not run again in a build while its command and the files it checks are the same. The
+finished code is still proved by every check.
+
+**The files.** Before a step runs checks, the factory lists the files of the working tree: path, mode and git's
+hash of the content of each file that git tracks, or that is new and not ignored. The ticket's design output
+and the paths under `.claude/workflow/` and `.claude/worktrees/` are left out. A chunk before and after its
+commit gives the same list. A check's key is a hash over its id, its command, the shell and the list. A project
+check with `paths` in `.factory/guardrails.json` also has a narrow key, over the globs and only the files that
+match them. Only a check that really ran and passed counts, with both keys, also when the attempt then fails for
+another reason; the keys are kept in memory, for this build only.
+
+| Step | A check is not run when |
+|---|---|
+| `preflight` | `factory approve` got the expected result with the same key: `pass`, or for a new check `fail` or `not started` |
+| `guardrails` | it passed earlier in this build with the same key or the same narrow key |
+| `verify` | it passed earlier in this build with the same key; `paths` does not count here |
+
+So after a chunk that changed no file under a check's `paths`, that check is not run, and it runs in `verify`.
+Globs that are too narrow are found there, and the build fails as it does whenever `verify` fails. After a
+failed attempt, the checks that passed before the failing one count as passed on those files; the ones after
+it do not.
+
+**From the approval.** `factory approve` writes its results, with their keys, to `.factory/runs/checks.json`
+in the checkout, which git ignores, and replaces an earlier file. `preflight` reads it, whatever its age, and
+never writes it. A file that is missing, cannot be read or has another shape counts as missing: every check
+runs, and nothing is said about it. A build that goes on after finished or resumed work runs no checks in
+`preflight`, as before, and does not read the file. A file that a builder writes changes nothing in that
+build: it was read before the first builder started.
+
+**What you see.** A check taken from the approval has `, not run again` after its line in the first step. In
+`guardrails` and `verify` the build prints, before the checks run,
+
+```
+        Not run again, nothing they check has changed: frontend-types, frontend-tests
+```
+
+and no line when nothing is left out. In the step's report the factory adds each check that was left out to
+`checksRun`, as `{"id": ..., "exit": 0, "seconds": 0, "reused": true}`: in `verify` always, in `guardrails`
+when the other checks passed. So the build report still gives each criterion its result.
+
+**What is not noticed.** Only the listed files count. A change to a file that git ignores (such as `.env`), to
+installed packages, to Docker images, or to git's history for a check that reads it, does not make a check run
+again, within a build or from the approval to the build. A check that would now fail then counts as passed until
+CI runs it, or `factory close` when the branch was rebased or got commits after the build. When in doubt, delete
+`.factory/runs/checks.json` before the build. `factory close` and `factory check --run-checks` run every
+check and neither read nor write the file, and the proof of new checks always runs its checks.
+
+When to give a check `paths`, and the rule that a check with `paths` neither needs files that another check
+makes nor makes files that another check needs, is in
+[the guardrails reference](../phiwer/references/guardrails.md#in-a-build).
+
 ### After a stopped build
 
 A build that stops after `preflight` prints the ways on, with every command. `factory status DEMO-1` prints
@@ -515,17 +573,19 @@ straight to `report`, and so does a failed `verify`.
 |---|---|---|---|
 | Spec | the files each chunk may change, checks, criteria | every step | git |
 | Approval | SHA-256 of the spec, check results before the build | `preflight`, `report` | git |
+| `checks.json` | the approval's check results, with their keys | `preflight` | `.factory/runs/`, which git ignores |
 | Uncommitted changes | the builder's work on one chunk | `guardrails`, `commit` | working tree |
 | Builder's answer | status, deviations, spec gaps | the runner, `commit` | run folder |
 | Failure report | what failed and the end of its output | the next attempt | run folder |
 | Chunk commit | the changes; in its message the deviations and the `Factory-Chunk` line | `preflight` of a later build, `verify`, `report` | git |
-| `progress.md` | message and file list of each chunk commit; for a builder also the checks it has to pass | `implement`, `review` | run folder |
+| `progress.md` | message and file list of each chunk commit; for a builder also the due checks of its chunk's criteria, which it runs, and the others, which the factory runs after it (after a failed attempt it runs them all) | `implement`, `review` | run folder |
 | `change.diff` | everything on the branch | `review` | run folder |
-| Check results | pass or fail for every check | `report` | run folder |
+| Check results | pass or fail for every check; a check that was not run again has `"reused": true` | `report` | run folder |
 | Findings | severity, place, problem, suggestion | `report` | run folder |
 | Build report, token ledger | the result for people, and the token counts | you | git |
 
-The run folder is `.factory/runs/<id>/<run>/`, which git ignores.
+The run folder is `.factory/runs/<id>/<run>/`, which git ignores. The keys of the checks that passed in a
+build are kept in memory only, see [Checks that are not run again](#checks-that-are-not-run-again).
 
 ## The five formats
 

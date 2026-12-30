@@ -69,9 +69,9 @@ Dave Rensin's [Elephant-Goldfish model](https://drensin.medium.com/elephants-gol
    }
    ```
 
-   The factory runs the checks when you approve a spec, after each chunk of a build, and at its end. With
-   `testPaths` it can also prove that a new test fails without the new code. A project without a test command starts with
-   `{"version": 1, "checks": []}`.
+   The factory runs the checks when you approve a spec, after each chunk of a build, and at its end; one that passed
+   runs again only once a file it checks has changed. With `testPaths` it can also prove that a new test fails without
+   the new code. A project without a test command starts with `{"version": 1, "checks": []}`.
 
 3. **Have git ignore** `.claude/workflow/`, where the skills keep their notes, and what your commands
    write, such as `__pycache__/`. A check that leaves a file that git does not ignore is refused, because
