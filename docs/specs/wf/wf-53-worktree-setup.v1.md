@@ -8,8 +8,8 @@ version: 1
 # Run the project's setup when a ticket's worktree is started
 
 ## Design gates
-- [ ] 1. Problem stated and agreed
-- [ ] 2. Assumptions challenged
+- [x] 1. Problem stated and agreed
+- [x] 2. Assumptions challenged
 - [x] 3. First design proposed by Claude, argued to a choice
 - [x] 4. Alternatives recorded
 - [x] 5. File-level plan and acceptance criteria
@@ -236,6 +236,7 @@ It would let someone without a network reopen a design. It lost because the fail
 - 2026-12-30, Claude: a start during a build skips the setup (D7), which follows from running it at every start.
 - 2026-12-30, Claude: the goldfish found the spec ready, with 8 small guesses and 3 inconsistencies. All are settled in the text: the texts
   of the offer in `/wf-init`, what a workspace does, what Impact says about an invalid config, and when AC13 is done.
+- 2026-12-30, user: approved the design in the session, with the problem statement and the accepted risks A3 and A4.
 
 ## Open questions
 None
