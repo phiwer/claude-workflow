@@ -30,8 +30,9 @@ removed in 2.0.0. It is still available at the git tag `v1-final`.
 ### Coming from 3.x or 4.x
 
 5.0.0 goes back to the workflow of 2.13.0, where every phase is a skill: `/wf-design`, `/wf-build` and
-`/wf-close`. The software factory that 3.x and 4.x needed is now a project of its own. Its last state
-in this repo has the git tag `factory-final`.
+`/wf-close`. The software factory that 3.x and 4.x needed is now a project of its own,
+[software-factory](https://github.com/phiwer/software-factory), and needs no plugin. Its last state in this repo has the
+git tag `factory-final`.
 
 - **Finish or close open tickets first.** `/wf-build` does not read the specs that 3.x and 4.x wrote.
 - **Guardrails** are read from `.claude/guardrails.json` again, not from `.factory/guardrails.json`. The
