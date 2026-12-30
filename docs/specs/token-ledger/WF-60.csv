@@ -7,3 +7,5 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2026-12-30T20:00:26+00:00,WF-60,wf-build,Philip Werner,,0,5475851,5,5475851,phase,,,,,,,,
 2026-12-30T20:00:26+00:00,WF-60,wf-build,Philip Werner,claude-opus-5-5,,,,,subagent,factory:implement,medium,4,pass:4,162,65654,4642365,264812
 2026-12-30T20:00:26+00:00,WF-60,wf-build,Philip Werner,claude-opus-5-5,,,,,subagent,factory:review,medium,1,pass:1,12,19717,380715,102414
+2026-12-30T20:11:02+00:00,WF-60,wf-close,Philip Werner,claude-sonnet-5-6,1443421,0,0,1443421,phase,,,,,,,,
+2026-12-30T20:11:02+00:00,WF-60,wf-close,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,36,6025,1364867,72493
