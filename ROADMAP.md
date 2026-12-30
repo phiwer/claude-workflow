@@ -16,11 +16,16 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 5. WF-31: prove that the new tests test the change, done
 6. WF-41: `factory view` (placed 2026-12-26, so that WF-38 can describe it and WF-32 can use it), done
 7. WF-38: the rework of the README (placed 2026-12-26, so that WF-32 can follow it), done
-8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28)
-9. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence)
-10. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
-11. WF-7: the structural contract
-12. WF-33: `factory stats`, with WF-27 before it
+8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28). SF-202 is built and
+   merged (2026-12-30); what the trial showed is still to be written up
+9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster)
+10. WF-54: every role knows the project's rules, and the spec answers them (placed 2026-12-30)
+11. WF-20: project profiles (placed 2026-12-30, after WF-54 for its rule format)
+12. WF-43: where review findings get fixed (placed 2026-12-26, after WF-32 for its evidence; moved after WF-20 on
+    2026-12-30, because SF-203 and SF-202 passed every chunk on the first attempt and left only small findings)
+13. WF-40: `factory shell-init` (placed 2026-12-26, after WF-32 because it only matters with worktrees on)
+14. WF-7: the structural contract
+15. WF-33: `factory stats`, with WF-27 before it
 
 WF-36 and WF-37, in that order, come after WF-32 (added later the same day); their place beside WF-7 and WF-33 is
 not decided.
@@ -48,17 +53,13 @@ not decided.
 WF-53, a new worktree is ready for the checks, was added 2026-12-28, while setting up utopia-game for WF-32; its place is not
 decided.
 
-WF-54, every role knows the project's rules and the spec answers them, was added 2026-12-29. It comes after WF-32, whose
-ticket runs without it and is the baseline; its exact place is not decided.
-
-WF-20, project profiles, was rewritten 2026-12-29. It comes after WF-54, and before `factory init` (WF-44) lets a project
-choose a profile; its exact place is not decided.
+WF-20, project profiles, was rewritten 2026-12-29. It comes before `factory init` (WF-44) lets a project choose a profile.
 
 WF-55, `factory design` reads the brief from a file, was added 2026-12-29, before the trial of SF-202; its place is not
 decided.
 
-WF-56, `.claude/rules/` moves to a vendor-neutral place, was added 2026-12-29, during the design of WF-48. It comes after
-WF-54; its exact place is not decided.
+WF-56, where the rules for some files live, was added 2026-12-29, during the design of WF-48. It is open for discussion: no
+solution is chosen. It comes after WF-54, or is settled together with it.
 
 WF-25, commands without the ID, is paused until WF-51 is done (decided 2026-12-28, in place of the decision earlier that day
 to do it right after WF-45).
@@ -1517,13 +1518,66 @@ waiting at `quote>`. What works today is `factory design <ID> "$(cat brief.txt)"
 
 **Depends on:** WF-28 (done). Suggested tier: small.
 
-## WF-56 Move .claude/rules/ to a vendor-neutral place
+## WF-56 Where the rules for some files live
 
-**Goal:** the rules that hold only for some files live in a place that the agents of every vendor read, not in
-`.claude/rules/`, which only Claude Code knows.
+**Status:** to discuss. The problem is agreed, the solution is not (2026-12-30).
+
+**Goal:** the rules that hold only for some files reach the agents of every vendor, and each is written in one place.
 
 **Why:** found 2026-12-29, during the design of WF-48. That ticket moved the prose rules to `AGENTS.md`, but kept
-`.claude/rules/` binding (its D5), because WF-54 decides how a rule with file patterns is written. utopia-game has 9 files
-in `.claude/rules/`; no other project has any.
+`.claude/rules/` binding (its D5), because WF-54 decides how a rule with file patterns is written. The folder is a feature
+of Claude Code. utopia-game has 9 files in it; no other project here has any, but other users of the factory may.
 
-**Depends on:** WF-54, for the format of a rule with file patterns. Related: WF-48. Suggested tier: small to medium.
+**Known:**
+- What it gives that `AGENTS.md` does not: a file of rules applies to a file pattern. `java-testing.md` in utopia-game holds
+  for `**/src/test/**` in three Maven modules. An `AGENTS.md` holds for a folder, so that needs a copy per module, or a
+  place in the root's file, which every session reads.
+- Other tools have folders of their own for the same thing, such as `.cursor/rules/` and `.github/instructions/`.
+- Since WF-48 the builder and the reviewer of every vendor get the paths of all files in `.claude/rules/`, whether or not
+  their patterns match the chunk.
+
+**Options, none chosen:**
+- Leave them there. The factory already names them to every vendor.
+- Move them into `AGENTS.md`, in the root and in subfolders, and accept copies or a longer root file.
+- A neutral folder, such as `.factory/rules/`, in the format of WF-54. The factory puts the matching rules in the prompt.
+- The neutral folder, with `.claude/rules/` generated from it, for sessions in Claude Code outside the factory.
+
+**To settle:**
+- What a session outside the factory should see, in Claude Code and in the tools of other vendors.
+- Whether the factory keeps reading `.claude/rules/` in projects that have it.
+- Whether this stays a ticket of its own or becomes a part of WF-54.
+- `.claude` in a subfolder: `factory/rules.py` leaves out the root's `.claude/CLAUDE.md` but lists `web/.claude/CLAUDE.md`
+  (review of WF-48). It should treat both the same.
+
+**Depends on:** WF-54, for the format of a rule with file patterns. Related: WF-48 (done), WF-20, WF-49. Suggested tier:
+small to medium, by the option chosen.
+
+## WF-57 A build does not run the same check twice
+
+**Goal:** a build takes less time and proves the same: every check still passes on the finished code.
+
+**Why:** measured 2026-12-29 from the run records of utopia-game. The build of SF-203 took 49 minutes, and the factory's own
+check runs were 25.6 of them. Per step: builder 22.6, checks after the chunks 16.5, final checks 6.2, checks before the
+build 2.9, review 0.9. The same checks ran again on code that had not changed:
+- The final round repeated the last chunk's round on the same code.
+- The checks before the build had already run for the approval.
+- The builder ran all checks itself in every chunk, and then the factory ran them again.
+- The frontend's checks after the chunks took 6.4 minutes, in a ticket that changed no frontend file.
+- The checks run one after another, on a machine with 20 cores.
+
+In this repo the builder takes about two thirds of the time, so the gain here is smaller.
+
+**Proposed, not decided:**
+- **Reuse a result** when the code, the check and what it runs on are the same. About 6 minutes of SF-203.
+- **Globs on a check:** after a chunk, only the checks whose globs match its files run. All run at the end. About 6 minutes.
+- **The builder runs only the checks of its own chunk,** and the factory runs the full set. Estimated at 5 to 10 minutes.
+- **Checks that do not depend on each other run at the same time.** Up to a minute per full round.
+
+**To settle:**
+- What makes a result reusable: files that git ignores, installed packages and Docker images are not in the commit.
+- A glob that is too narrow finds the problem at the end and not in its chunk: what the build then does.
+- How a project says which checks may run together. Two Maven runs in one checkout write to the same `target/`.
+- Whether the time per check is shown in the build report, or belongs to WF-33.
+
+**Depends on:** nothing. Related: WF-31, WF-33, WF-53, whose stopgap is a check that runs after every chunk. The slow suites of
+utopia-game itself are tickets there. Suggested tier: medium.
