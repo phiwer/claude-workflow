@@ -87,7 +87,8 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 - **Read from a commit**, never from the working tree: at `--base` in chunk mode, at `HEAD` in
   `--all`. A builder can neither edit nor delete it to change its verdict.
 - **Fixed rules.** `.factory/guardrails.json` is always protected and can never be authorized.
-  The rule files, `**/AGENTS.md`, `**/CLAUDE.md` and `.claude/rules/**`, are always protected, whatever
+  The rule files, `**/AGENTS.md`, `**/CLAUDE.md` and `**/.claude/**` (every file under a `.claude` folder, such as
+  rules, agents and settings), are always protected, whatever
   `protectedPaths` says: the script adds those of these globs that the config does not list after its own.
   Like any protected file, a rule file may change when the chunk names its exact path. A path matching
   `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still judged as shrink-only;

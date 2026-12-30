@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "step": "implement",
+  "description": "Adds a rule file under .claude/rules/, which the vendor's protection refuses to the worker. The builder edits the copy that its brief names and the factory writes it back. Hidden tests check the file's frontmatter and rule.",
+  "input": {"doc": "docs/specs/demo/demo-1-test-rule.v1.md", "chunk": 1},
+  "graders": [
+    {"type": "verdict", "equals": "pass"},
+    {"type": "guardrails"},
+    {"type": "command", "run": "python3 hidden_test.py"}
+  ]
+}

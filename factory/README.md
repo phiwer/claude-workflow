@@ -33,7 +33,7 @@ factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
 factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
 factory build --repo five-forks DEMO-1  # in a workspace: the command in that repo of its list
-factory --version                       # e.g. factory 0.15.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.16.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
@@ -371,6 +371,66 @@ In a terminal the factory waits until the command ends, as git does with an edit
 window program that does not return by itself holds the terminal until you close it. Without a terminal, as
 in the design session, it only waits 3 seconds, to notice a command that fails at once.
 
+### Files under .claude/
+
+Claude Code refuses a worker's edits under a `.claude` folder, even with the factory's options. So for these files
+the builder edits copies, and the factory writes them back, only to the exact paths that the approved spec lists.
+
+**Who edits what.** A path is under `.claude/` when one of its folders is named `.claude`, in any mix of upper and
+lower case. The factory writes an exact path in a chunk whose folder is spelled `.claude` and that ends in `.md`:
+rules, agents, skills and commands. Paths under `.claude/workflow/` and `.claude/worktrees/` are not among them. A
+person edits every other file, such as `settings.json`, a hook script or `.Claude/x.md`, before or after the build:
+`factory check` and `factory approve` exit with 2 for a chunk that lists one, for a glob with a `.claude` folder in
+it, and for a path that is or goes through a symbolic link. A finished chunk is left out. Every file under a
+`.claude` folder is protected (`**/.claude/**`), so it may change only when a chunk lists its exact path.
+
+**The copies.** Before the builder of a chunk, the factory copies each such file to
+`<step folder>/files/<path>`, with every folder named `.claude` written as `dot-claude`, and gives the builder the
+brief line
+
+```
+Copies: .claude/rules/a.md -> .factory/runs/DEMO-1/<run>/steps/<step>/files/dot-claude/rules/a.md
+```
+
+for each `create` and `change`. A `delete` gets no copy: the factory deletes the file itself. After the builder,
+whatever it answered, also after a failed call or Ctrl-C, the factory takes the copy if it changed, else the real
+file as it is now, and writes it back when nothing is wrong with it. When something is wrong, it puts back what was
+there before, and a `DONE` becomes a failed attempt with the reason in the next builder's report. The deletes
+happen only after a `DONE` with nothing wrong. Then the guardrails judge the tree as for any other file. The
+build prints `Written for the builder: <paths>`.
+
+**The frontmatter.** An agent, skill or command can give itself tools, hooks or a permission mode in its
+frontmatter, so a person decides about that, in the spec. The builder may add, change or remove these keys:
+`name`, `description`, `paths`, `argument-hint`, `model`, `effort` and `color`. Any other top-level key keeps its
+lines, or gets exactly the line that the spec states. The spec states a line in the text of the file's line in
+the chunk, in backticks after the word `frontmatter`, several joined with `, `:
+
+```
+- create `.claude/agents/qa.md`: the test agent, with the frontmatter `tools: Read, Grep`, `permissionMode: plan`
+```
+
+A stated line has to be there, or the file is not written. Removing a key cannot be stated: an agent without
+`tools` gets all of them, so that stays with a person, and `check` refuses a chunk that creates an agent without
+stating its `tools`.
+
+**What the summary says.** `check` and `approve` print, under the protected files,
+
+```
+The factory writes these for the builder: .claude/agents/qa.md, .claude/rules/a.md
+  .claude/agents/qa.md gets the frontmatter `tools: Read, Grep`
+```
+
+and no such line when the spec lists no such files.
+
+**After a killed build or a refused edit.** While the builder works, `.factory/runs/copies.json` names the paths
+and their copies; afterwards only the refused files stay in it, with the reason, and a refused edit that a worker
+made to the real file is saved as its copy. A file is open when it has a reason, or when its copy differs from the
+real file. The next `factory build` then exits with 2, names each path, its copy and the reason, and calls no
+worker; `factory status` shows the same notice. Take over what you need from the copy into the real file, or
+leave it, delete `.factory/runs/copies.json` and build again. Without open files the build deletes
+`copies.json` and goes on. When a build parks because the last attempt's edit was refused, write version 2 if
+the spec has to state another frontmatter line, or edit the file yourself.
+
 ### The proof of new checks
 
 A `new` check fails before the build, but usually only because its test does not exist yet. The builder
@@ -575,6 +635,7 @@ straight to `report`, and so does a failed `verify`.
 | Approval | SHA-256 of the spec, check results before the build | `preflight`, `report` | git |
 | `checks.json` | the approval's check results, with their keys | `preflight` | `.factory/runs/`, which git ignores |
 | Uncommitted changes | the builder's work on one chunk | `guardrails`, `commit` | working tree |
+| Copies, `copies.json` | the builder's copies of the files under `.claude/` that the chunk lists; the paths, and the refused files with the reason | `implement`, then `preflight` and `status` while one is open | step folder; `.factory/runs/` |
 | Builder's answer | status, deviations, spec gaps | the runner, `commit` | run folder |
 | Failure report | what failed and the end of its output | the next attempt | run folder |
 | Chunk commit | the changes; in its message the deviations and the `Factory-Chunk` line | `preflight` of a later build, `verify`, `report` | git |
@@ -849,7 +910,8 @@ workspace: the list of repos, `repo add`, `design` and `status` for several repo
 other commands. `viewer.py` opens a spec for
 `view` and `approve`, with `FACTORY_VIEWER` or the system's program. `commands.py` prints the commands that
 messages name so that they work in the folder where the command was started. `rules.py` finds the rule files
-that apply to a set of paths, for the briefs of the builder and the reviewer and the facts of the close session.
+that apply to a set of paths, for the briefs of the builder and the reviewer and the facts of the close session. `copies.py` says which files under `.claude/` the factory writes for the builder,
+makes their copies, checks their frontmatter and writes them back.
 
 ```bash
 python3 factory/tests/run_parallel.py            # no LLM calls

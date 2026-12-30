@@ -10,6 +10,8 @@ Your brief has these lines:
   yourself, and those that the factory runs after you.
 - `Rules: <list>`: the project's rule files that apply to your chunk's files; `none` means that there
   is nothing to read.
+- `Copies: <path> -> <copy>, ...`: only when your chunk creates or changes Markdown files under a
+  `.claude` folder. Then also read "Files under .claude/" below before you change anything.
 - `Guardrails: <report path>`: only after a failed attempt. Then also read "When a guardrail report
   is given" below before you change anything.
 
@@ -31,7 +33,8 @@ Your brief has these lines:
 ## While implementing
 
 - The file lines of your chunk are a permission: `create`, `change` and `delete` say what may happen
-  to each file. Any other change fails the chunk. Every listed `create` and `delete` has to happen.
+  to each file. Any other change fails the chunk. Every listed `create` and `delete` has to happen;
+  a `delete` of a file under a `.claude` folder is the factory's, see "Files under .claude/".
 - Follow the conventions of the surrounding code (naming, error handling, test style).
 - Write the tests that your chunk's criteria need, in this chunk. A criterion marked `new` names a
   check that failed before the build. It has to pass because the behaviour is there, so its test must
@@ -45,6 +48,22 @@ Your brief has these lines:
   after you answer, and the next attempt hears of a failure.
 - Never edit the spec or an approval file (`*.approval.json`).
 - Do not commit or push. The runner commits after its guardrails have passed.
+
+## Files under .claude/
+
+Your tools may not write under a `.claude` folder, so the factory writes the Markdown files there for
+you, only those that your chunk lists:
+- Edit the copy that `Copies:` names for each such file, never the real file. The factory writes the
+  copy back after you answer. For a file that does not exist yet the copy does not exist either:
+  create it at that path.
+- Leave a `delete` of such a file to the factory; it deletes the file after you answer `DONE`. That
+  also holds when your chunk only deletes such files and your brief has no line `Copies:`.
+- Until you have answered, other files still see the old content of these files. A check of your own
+  that reads the real file may fail for that reason: name it in `tests` and answer `DONE`.
+- In a frontmatter you may add, change or remove only `name`, `description`, `paths`,
+  `argument-hint`, `model`, `effort` and `color`. Write a frontmatter line that the spec states
+  (in backticks after the word `frontmatter`) exactly as it is there. If the chunk needs any other
+  change to another key, such as `tools`, `hooks` or `permissionMode`, answer `STOPPED`.
 
 ## Deviations
 

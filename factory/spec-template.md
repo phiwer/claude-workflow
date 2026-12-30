@@ -126,7 +126,14 @@ version: 1
      start at the repo root and may be globs. Every new and manual criterion is covered by a chunk;
      write "covers: None" for a chunk that only prepares something. Number the chunks 1, 2, 3. ID and
      title together are the commit subject: at most 72 characters.
-     Write `src/a.py`, not `./src/a.py`. An approved spec or an approval file cannot be listed. -->
+     Write `src/a.py`, not `./src/a.py`. An approved spec or an approval file cannot be listed.
+     A file under a `.claude` folder needs its exact path, not a glob, and only Markdown (`.md`) can be
+     listed there: the factory writes it for the builder. A person makes the other edits there, such as
+     `settings.json` or a hook, before or after the build. An agent, skill or command keeps the other
+     lines of its frontmatter, except `name`, `description`, `paths`, `argument-hint`, `model`, `effort`
+     and `color`. To give it one, state the line in backticks after the word frontmatter, several joined
+     with ", ": - create `.claude/agents/qa.md`: the test agent, with the frontmatter `tools: Read, Grep`
+     A new agent has to state its `tools`. -->
 
 ### Chunk 1: <imperative title, short enough for a commit subject>
 - covers: AC1, AC3

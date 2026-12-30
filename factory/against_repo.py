@@ -8,7 +8,7 @@ import posixpath
 import re
 import shutil
 
-from . import contract
+from . import contract, copies
 from .common import FactoryError, git, guardrails
 
 CONFIG = guardrails.CONFIG_PATH
@@ -20,7 +20,7 @@ def compare(root, spec, config, finished, rev=None):
     """Everything that can be compared without running a command."""
     return ([] if finished else sources(root, spec, rev)) + check_names(root, spec) + \
         files(root, spec, finished, rev) + locked_files(root, spec, config, finished, rev) + \
-        impact(root, spec, config, finished, rev)
+        copies.problems(root, spec, finished) + impact(root, spec, config, finished, rev)
 
 
 # --- files ---------------------------------------------------------------------------------

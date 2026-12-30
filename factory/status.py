@@ -7,7 +7,7 @@ import re
 import shlex
 import textwrap
 
-from . import approval, close, commands, contract, progress, proof, ticket
+from . import approval, close, commands, contract, copies, progress, proof, ticket
 from .common import FactoryError, changed_files, git, guardrails, lock_path, read_json, read_text
 
 RUNS = ".factory/runs"
@@ -27,6 +27,7 @@ def describe(root, config, target):
         aside = proof.notice(root)
     except FactoryError as exc:     # a manifest that cannot be read
         aside = str(exc)
+    aside = "\n\n".join(text for text in (aside, copies.left_behind(root)) if text)
     newer = _newer_elsewhere(root, config, spec_id, branch) if spec_id else ""
     if newer:
         return f"{aside}\n\n{newer}" if aside else newer
