@@ -251,8 +251,8 @@ Add the cheap checks first, because the first one that fails ends the run. Softw
 
 ### 2. Protected and shrink-only files
 
-**Problem:** a builder could change the rules or the tests that judge it. The rule files (`AGENTS.md`, `CLAUDE.md`,
-`.claude/rules/**`) are always protected; `protectedPaths` adds files that no build may change unless the spec names
+**Problem:** a builder could change the rules or the tests that judge it. The rule files (`AGENTS.md`, `CLAUDE.md`)
+and all under `.claude` folders (`**/.claude/**`) are always protected; `protectedPaths` adds files that no build may change unless the spec names
 them, and you see that when you approve. `shrinkOnlyPaths` lists
 files from which lines may be removed but none added, such as a list of known violations. Software enforces
 both.

@@ -42,8 +42,9 @@ NOT_STARTED_TAIL = 20
 FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "scope", "missing",
                  "check"]
 OPS = ("create", "change", "delete")
-# Where a project keeps its rules: always protected, and never shrink-only.
-RULE_PATHS = ("**/AGENTS.md", "**/CLAUDE.md", ".claude/rules/**")
+# Where a project keeps its rules, and every file under a .claude folder (agents, skills, settings,
+# hooks): always protected, and never shrink-only.
+RULE_PATHS = ("**/AGENTS.md", "**/CLAUDE.md", "**/.claude/**")
 
 
 class GuardrailError(Exception):

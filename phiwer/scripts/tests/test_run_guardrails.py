@@ -849,9 +849,18 @@ class RuleFilesTest(RepoCase):
         self.set_config(config(protectedPaths=["docs/**", "**/CLAUDE.md"]))
         loaded = rg.load_config(self.repo, "HEAD")
         self.assertEqual(loaded["protectedPaths"],
-                         ["docs/**", "**/CLAUDE.md", "**/AGENTS.md", ".claude/rules/**"])
+                         ["docs/**", "**/CLAUDE.md", "**/AGENTS.md", "**/.claude/**"])
         self.set_config(config())
         self.assertEqual(rg.load_config(self.repo, "HEAD")["protectedPaths"], list(rg.RULE_PATHS))
+
+
+class DotClaudeTests(RuleFilesTest):
+    """Every file under a .claude folder is protected, at any depth, and never shrink-only."""
+
+    RULE_FILES = (".claude/agents/x.md", ".claude/settings.json", "web/.claude/rules/x.md")
+
+    def test_configured_paths_come_first_without_duplicates(self):
+        """Covered by RuleFilesTest; not run twice."""
 
 
 class RunCheckTests(unittest.TestCase):

@@ -359,8 +359,8 @@ On yes:
    ```
    A check with `paths` gets the key `"paths": ["{glob}"]`; the others have none. Leave the `testPaths`
    key out when the project has no tests. The file has no key
-   `protectedPaths`: the factory always protects the rule files (`AGENTS.md`, `CLAUDE.md` and
-   `.claude/rules/**`).
+   `protectedPaths`: the factory always protects the rule files (`AGENTS.md`, `CLAUDE.md`) and
+   every file under a `.claude` folder (`**/.claude/**`).
 4. Tell the user to commit the file, since `factory build` reads it from `HEAD`, and that CI should
    run the same commands.
 
