@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""Deterministic guardrails for one chunk of a build.
+"""Deterministic guardrails for one /wf-build chunk.
 
-Reads `.factory/guardrails.json` from a commit (never from the working tree), judges the
-uncommitted change in the working tree (spec untouched, protected paths, shrink-only paths,
-scope) and runs the configured check commands. The scope file, JSON written by the caller, says
-what the chunk may change. The same tree, config, scope file and check output always give the
-same verdict.
+Reads `.claude/guardrails.json` and the design doc's Implementation table from a commit (never
+from the working tree), judges the uncommitted change in the working tree (doc untouched,
+protected paths, shrink-only paths, scope) and runs the configured check commands. The same
+tree, config and check output always give the same verdict.
 
 Usage:
-    python3 run-guardrails.py --scope <file> --base <sha> --attempt <k> --report <path>
-    python3 run-guardrails.py --all [--scope <file>] --report <path>
+    python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> \
+        --attempt <k> --report <path>
+    python3 run-guardrails.py --all --report <path>
+    python3 run-guardrails.py --preflight --doc <doc> --report <path>
 
-Exit codes: 0 pass, 1 at least one guardrail failed, 2 no verdict (bad config or scope file, git
-error, a check that could not start or that changed the tree, interrupted).
+Exit codes: 0 pass, 1 at least one guardrail failed, 2 no verdict (bad config, bad table,
+git error, a check that could not start or that changed the tree, interrupted).
 
-It never edits, reverts, stages or commits anything. Stdlib only. The config and the modes are
-described in `phiwer/references/guardrails.md`.
+It never edits, reverts, stages or commits anything. Stdlib only. The shared rules for the
+skills that run it are in `phiwer/references/guardrails.md`.
 """
 import argparse
 import hashlib
@@ -29,7 +30,7 @@ import sys
 import tempfile
 import time
 
-CONFIG_PATH = ".factory/guardrails.json"
+CONFIG_PATH = ".claude/guardrails.json"
 DROPPED_PREFIXES = (".claude/workflow/", ".claude/worktrees/")
 GIT_TIMEOUT = 60
 DEFAULT_TIMEOUT_SEC = 600
@@ -39,12 +40,7 @@ TAIL_CHARS = 12000
 SUMMARY_MAX_LINES = 30
 SUMMARY_MAX_PATH_LINES = 15
 NOT_STARTED_TAIL = 20
-FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "scope", "missing",
-                 "check"]
-OPS = ("create", "change", "delete")
-# Where a project keeps its rules, and every file under a .claude folder (agents, skills, settings,
-# hooks): always protected, and never shrink-only.
-RULE_PATHS = ("**/AGENTS.md", "**/CLAUDE.md", "**/.claude/**")
+FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "scope", "check"]
 
 
 class GuardrailError(Exception):
@@ -166,17 +162,11 @@ def file_digest(root, path):
     return None
 
 
-def is_shrink_only(path, shrink_only):
-    """Whether shrinkOnlyPaths covers the path. A rule file never counts as shrink-only."""
-    if any(glob_match(g, path) for g in RULE_PATHS):
-        return False
-    return any(glob_match(g, path) for g in shrink_only)
-
-
 def tree_snapshot(root, shrink_only):
-    """{path: digest} for every changed file that is not shrink-only."""
+    """{path: digest} for every changed file not matching shrinkOnlyPaths."""
     files = changed_files(root)
-    return {p: file_digest(root, p) for p in sorted(files) if not is_shrink_only(p, shrink_only)}
+    return {p: file_digest(root, p) for p in sorted(files)
+            if not any(glob_match(g, p) for g in shrink_only)}
 
 
 # --- config --------------------------------------------------------------------------------
@@ -225,33 +215,31 @@ def load_config(root, rev):
         rules = check.get("rules", [])
         if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
             raise GuardrailError(f"invalid config: check {cid}: rules must be a list of strings")
-        paths = check.get("paths")
-        if "paths" in check and (not isinstance(paths, list) or not paths
-                                 or not all(isinstance(p, str) and p for p in paths)):
-            raise GuardrailError(
-                f"invalid config: check {cid}: paths must be a non-empty list of strings")
-        # Read here, used by the factory: the files that the check depends on.
-        parsed.append({"id": cid, "run": run, "timeoutSec": timeout, "rules": rules,
-                       "paths": paths})
+        parsed.append({"id": cid, "run": run, "timeoutSec": timeout, "rules": rules})
     max_attempts = config.get("maxAttempts", DEFAULT_MAX_ATTEMPTS)
     if not _is_int(max_attempts) or max_attempts < 1:
         raise GuardrailError("invalid config: maxAttempts must be an integer >= 1")
-    protected = _string_list(config, "protectedPaths")
     return {
         "checks": parsed,
         "maxAttempts": max_attempts,
-        "protectedPaths": protected + [g for g in RULE_PATHS if g not in protected],
+        "protectedPaths": _string_list(config, "protectedPaths"),
         "shrinkOnlyPaths": _string_list(config, "shrinkOnlyPaths"),
         "ruleFiles": _string_list(config, "ruleFiles"),
-        # Read here, used by the factory: the files that its proof of new checks never sets back.
-        "testPaths": _string_list(config, "testPaths"),
     }
 
 
-# --- paths ---------------------------------------------------------------------------------
+# --- Implementation table ------------------------------------------------------------------
+
+def _cells(line):
+    body = line.strip()
+    if body.startswith("|"):
+        body = body[1:]
+    if body.endswith("|"):
+        body = body[:-1]
+    return [c.strip() for c in body.split("|")]
+
 
 def _invalid_token(token):
-    """Why a spec may not name this path or glob, or None. Called by the factory only."""
     if not token:
         return "empty token"
     if token.startswith("/"):
@@ -267,77 +255,57 @@ def _invalid_token(token):
     return None
 
 
+def parse_implementation_table(text):
+    """Rows of the Implementation table as [(chunk, [token, ...]), ...]. Raises GuardrailError
+    on a missing table, a bad Chunk cell, a File cell without a token or an invalid token."""
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == "## Implementation":
+            start = index + 1
+            break
+    if start is None:
+        raise GuardrailError("doc has no '## Implementation' section")
+    index = start
+    table = None
+    while index < len(lines):
+        if lines[index].lstrip().startswith("|"):
+            block = []
+            while index < len(lines) and lines[index].lstrip().startswith("|"):
+                block.append(lines[index])
+                index += 1
+            header = _cells(block[0])
+            if len(header) >= 2 and header[0].lower() == "chunk" and header[1].lower() == "file":
+                table = block
+                break
+        else:
+            index += 1
+    if table is None:
+        raise GuardrailError("no Implementation table with 'Chunk' and 'File' columns found")
+    rows = []
+    for line in table[1:]:
+        cells = _cells(line)
+        if all(re.fullmatch(r":?-+:?", c) for c in cells if c) and any(cells):
+            continue  # separator row
+        if len(cells) < 2:
+            raise GuardrailError(f"Implementation table row has fewer than two cells: {line.strip()}")
+        if not re.fullmatch(r"\d+", cells[0]):
+            raise GuardrailError(f"Implementation table: Chunk cell is not one integer: '{cells[0]}'")
+        tokens = re.findall(r"`([^`]*)`", cells[1])
+        if not tokens:
+            raise GuardrailError(f"Implementation table: chunk {int(cells[0])} has a File cell "
+                                 f"without a backticked path: '{cells[1]}'")
+        for token in tokens:
+            reason = _invalid_token(token)
+            if reason:
+                raise GuardrailError(f"Implementation table: chunk {int(cells[0])}: invalid "
+                                     f"token '{token}' ({reason})")
+        rows.append((int(cells[0]), tokens))
+    return rows
+
+
 def _is_literal(token):
     return "*" not in token and "?" not in token
-
-
-# --- scope file ----------------------------------------------------------------------------
-
-def load_scope(path, checks_only=False):
-    """The scope file, validated. Its extra checks get `extra: True`: one that cannot start is a
-    failure of the chunk, not a script error. `checks_only` (--all) reads nothing but those and
-    `skipChecks`, which may be missing there."""
-    try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError) as exc:
-        raise GuardrailError(f"scope file {path} cannot be read: {exc}")
-
-    def require(ok, message):
-        if not ok:
-            raise GuardrailError(f"invalid scope file {path}: {message}")
-
-    def strings(key):
-        value = data.get(key)
-        require(isinstance(value, list) and all(isinstance(v, str) for v in value),
-                f"{key} must be a list of strings")
-        return value
-
-    require(isinstance(data, dict), "the top level must be an object")
-    require(_is_int(data.get("version")) and data["version"] == 1, "version must be the integer 1")
-    extra = data.get("extraChecks")
-    require(isinstance(extra, list), "extraChecks must be a list")
-    for index, check in enumerate(extra):
-        where = f"extraChecks[{index}]"
-        require(isinstance(check, dict), f"{where} must be an object")
-        for key in ("id", "run"):
-            require(isinstance(check.get(key), str) and check[key],
-                    f"{where}.{key} must be a non-empty string")
-        timeout = check.get("timeoutSec")
-        require(isinstance(timeout, (int, float)) and not isinstance(timeout, bool) and timeout > 0,
-                f"{where}.timeoutSec must be a number > 0")
-    scope = {"extraChecks": [{"id": c["id"], "run": c["run"], "timeoutSec": c["timeoutSec"],
-                              "extra": True} for c in extra]}
-    if checks_only:
-        scope["skipChecks"] = strings("skipChecks") if "skipChecks" in data else []
-        return scope
-    require(isinstance(data.get("doc"), str) and data["doc"], "doc must be a non-empty string")
-    require(_is_int(data.get("chunk")), "chunk must be an integer")
-    files = data.get("files")
-    require(isinstance(files, list), "files must be a list")
-    for index, entry in enumerate(files):
-        require(isinstance(entry, dict) and entry.get("op") in OPS
-                and isinstance(entry.get("path"), str) and entry["path"],
-                f"files[{index}] must have an op ({', '.join(OPS)}) and a path")
-    scope.update({"doc": data["doc"], "chunk": data["chunk"],
-                  "files": [(f["op"], f["path"]) for f in files],
-                  "locked": strings("locked"), "skipChecks": strings("skipChecks")})
-    return scope
-
-
-def what_happened(root, base, files):
-    """{path: op} for the changed files. A file that is neither in the base nor on disk (staged,
-    then deleted) has no op."""
-    out = git(["ls-tree", "-r", "-z", "--name-only", "--full-tree", base], root).stdout
-    in_base = set(out.decode("utf-8", "surrogateescape").split("\0"))
-    happened = {}
-    for path, status in files.items():
-        exists = status != "D" and os.path.lexists(os.path.join(root, path))
-        if path in in_base:
-            happened[path] = "change" if exists else "delete"
-        elif exists:
-            happened[path] = "create"
-    return happened
 
 
 # --- checks --------------------------------------------------------------------------------
@@ -349,24 +317,8 @@ def select_shell():
     configured = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")
     if configured:
         return configured
-    return (_git_bash() if os.name == "nt" else shutil.which("bash")) or "platform"
-
-
-def _git_bash():
-    """The bash that Git for Windows brings along. It is normally not on PATH, and the bash that is may
-    be WSL's: another system, without this one's tools and paths."""
-    try:
-        folder = os.path.normpath(git_text(["--exec-path"], None))
-    except GuardrailError:
-        return None
-    while True:
-        bash = os.path.join(folder, "bin", "bash.exe")
-        if os.path.isfile(bash):
-            return bash
-        parent = os.path.dirname(folder)
-        if parent == folder:
-            return None
-        folder = parent
+    found = shutil.which("bash")
+    return found if found else "platform"
 
 
 def _kill_group(proc):
@@ -391,8 +343,7 @@ def _tail(data):
 
 def run_check(check, root, shell):
     """Run one check; returns (run_entry, failure_or_None). Raises GuardrailError when the
-    command could not be started, unless the check is an `extra` one. Any exception that ends the
-    wait (Ctrl-C included) kills the command's process group."""
+    command could not be started."""
     global _current_proc
     kwargs = {"cwd": root, "stdin": subprocess.DEVNULL, "stderr": subprocess.STDOUT}
     if os.name == "nt":
@@ -411,17 +362,13 @@ def run_check(check, root, shell):
                     proc = subprocess.Popen([shell, "-c", check["run"]], stdout=out, **kwargs)
             except OSError as exc:
                 raise GuardrailError(f"check {check['id']} could not be started: {exc}")
+            _current_proc = proc
             try:
-                _current_proc = proc
                 proc.wait(timeout=check["timeoutSec"])
             except subprocess.TimeoutExpired:
                 timed_out = True
                 _kill_group(proc)
                 proc.wait()
-            except BaseException:
-                _kill_group(proc)
-                proc.wait()
-                raise
             _current_proc = None
         seconds = round(time.monotonic() - started, 1)
         with open(out_path, "rb") as handle:
@@ -440,7 +387,7 @@ def run_check(check, root, shell):
     code = proc.returncode
     if code == 0:
         return {"id": check["id"], "exit": 0, "seconds": seconds}, None
-    if shell != "platform" and code in (126, 127) and not check.get("extra"):
+    if shell != "platform" and code in (126, 127):
         last = "\n".join(tail.splitlines()[-NOT_STARTED_TAIL:])
         raise GuardrailError(f"check {check['id']} could not be started (exit {code}):\n{last}")
     return ({"id": check["id"], "exit": code, "seconds": seconds},
@@ -448,9 +395,9 @@ def run_check(check, root, shell):
              "outputTail": tail})
 
 
-def run_checks(config, root, shell, keep_going=False):
-    """Steps 7 and 8: run the checks in order, stop at the first failure (unless keep_going), then
-    verify that the checks did not change the tree. Returns (checks_run, failures)."""
+def run_checks(config, root, shell):
+    """Steps 7 and 8: run the checks in order, stop at the first failure, then verify that the
+    checks did not change the tree. Returns (checks_run, failures)."""
     shrink_only = config["shrinkOnlyPaths"]
     before = tree_snapshot(root, shrink_only)
     checks_run = []
@@ -460,8 +407,7 @@ def run_checks(config, root, shell, keep_going=False):
         checks_run.append(entry)
         if failure:
             failures.append(failure)
-            if not keep_going:
-                break
+            break
     after = tree_snapshot(root, shrink_only)
     differing = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p)
                        or (p in before) != (p in after))
@@ -486,7 +432,7 @@ def shrink_only_failures(root, files, shrink_only):
     failures = []
     for path in sorted(files):
         status = files[path]
-        if not is_shrink_only(path, shrink_only):
+        if not any(glob_match(g, path) for g in shrink_only):
             continue
         if status == "D":
             continue
@@ -510,20 +456,21 @@ def shrink_only_failures(root, files, shrink_only):
     return failures
 
 
-def judge_paths(root, files, doc, entries, config, locked, happened):
-    """Steps 3-6. `entries` is what the chunk may change: (op, token) pairs. `happened` is
-    what_happened(). Returns (failures, authorized_protected)."""
+def judge_paths(root, files, doc, rows, chunk, config):
+    """Steps 3-6. Returns (failures, authorized_protected)."""
     failures = []
     authorized = []
     if doc in files:
         failures.append({"kind": "doc-edited", "path": doc})
     judged = {p: s for p, s in files.items() if p != doc}
-    literals = {token for _, token in entries if _is_literal(token)}
+    scope_rows = [tokens for number, tokens in rows if chunk == "all" or number == chunk]
+    tokens = [t for row in scope_rows for t in row]
+    literals = {t for t in tokens if _is_literal(t)}
     protected = config["protectedPaths"]
     shrink_only = config["shrinkOnlyPaths"]
     for path in sorted(judged):
-        is_shrink = is_shrink_only(path, shrink_only)
-        if path == CONFIG_PATH or any(glob_match(g, path) for g in locked):
+        is_shrink = any(glob_match(g, path) for g in shrink_only)
+        if path == CONFIG_PATH:
             failures.append({"kind": "protected", "path": path})
         elif not is_shrink and any(glob_match(g, path) for g in protected):
             if path in literals:
@@ -532,16 +479,10 @@ def judge_paths(root, files, doc, entries, config, locked, happened):
                 failures.append({"kind": "protected", "path": path})
     failures.extend(shrink_only_failures(root, judged, shrink_only))
     for path in sorted(judged):
-        if is_shrink_only(path, shrink_only):
+        if any(glob_match(g, path) for g in shrink_only):
             continue
-        if not any(op == happened.get(path) and glob_match(token, path) for op, token in entries):
-            failure = {"kind": "scope", "path": path}
-            if path in happened:
-                failure["op"] = happened[path]
-            failures.append(failure)
-    for op, token in entries:
-        if op in ("create", "delete") and _is_literal(token) and happened.get(token) != op:
-            failures.append({"kind": "missing", "path": token, "op": op})
+        if not any(glob_match(t, path) for t in tokens):
+            failures.append({"kind": "scope", "path": path})
     return failures, authorized
 
 
@@ -565,7 +506,9 @@ def write_report(path, report):
 
 
 def _label(mode, chunk, attempt):
-    return "(all)" if mode == "all" else f"(chunk {chunk}, attempt {attempt})"
+    if mode == "chunk":
+        return f"(chunk {chunk}, attempt {attempt})"
+    return "(all)" if mode == "all" else "(preflight)"
 
 
 def _seconds_text(value):
@@ -585,35 +528,44 @@ def summary_lines(report, report_path, label, timeouts):
         if len(changed) > room:
             changed = changed[:room - 1] + [f"… and {len(changed) - (room - 1)} more"]
         lines.extend(changed)
+    elif report["mode"] == "preflight":
+        groups = ([f"authorized protected: chunk {e['chunk']}: {e['path']}"
+                   for e in report["authorizedProtected"]]
+                  + [f"warning: chunk {e['chunk']}: {e['path']} names no file in the repo root"
+                     for e in report["warnings"]]
+                  + [f"dirty: {p}" for p in report["dirtyFiles"]])
+        if len(groups) > budget:
+            lines.extend(groups[:budget - 1])
+            lines.append(f"… and {len(groups) - (budget - 1)} more")
+        else:
+            lines.extend(groups)
     else:
         path_lines = []
-        check_failures = []
+        check_failure = None
         for failure in report.get("failures", []):
             kind = failure["kind"]
             if kind == "unexpected-commit":
                 lines.append(f"unexpected-commit: HEAD is {failure['head']}, not the base")
             elif kind == "check":
-                check_failures.append(failure)
+                check_failure = failure
             elif kind == "shrink-only":
                 added = failure["addedLines"]
                 extra = "binary or undecodable" if added is None else f"+{added} lines"
                 path_lines.append(f"shrink-only: {failure['path']} ({extra})")
             else:
-                op = f" ({failure['op']})" if "op" in failure else ""
-                path_lines.append(f"{kind}: {failure['path']}{op}")
+                path_lines.append(f"{kind}: {failure['path']}")
         if len(path_lines) > SUMMARY_MAX_PATH_LINES:
             more = len(path_lines) - SUMMARY_MAX_PATH_LINES
             path_lines = path_lines[:SUMMARY_MAX_PATH_LINES] + [f"… and {more} more"]
         lines.extend(path_lines)
-        for index, failure in enumerate(check_failures):
-            if failure["timedOut"]:
-                lines.append(f"check {failure['id']}: timed out after "
-                             f"{_seconds_text(timeouts[failure['id']])}")
+        if check_failure:
+            if check_failure["timedOut"]:
+                lines.append(f"check {check_failure['id']}: timed out after "
+                             f"{_seconds_text(timeouts[check_failure['id']])}")
             else:
-                lines.append(f"check {failure['id']}: exit {failure['exit']}")
-            later = len(check_failures) - index - 1  # each keeps room for its own line
-            room = (SUMMARY_MAX_LINES - 1 - len(lines) - later) // (later + 1)
-            tail = failure["outputTail"].splitlines()
+                lines.append(f"check {check_failure['id']}: exit {check_failure['exit']}")
+            room = SUMMARY_MAX_LINES - 1 - len(lines)
+            tail = check_failure["outputTail"].splitlines()
             if room > 0 and tail:
                 lines.extend("  " + t for t in tail[-room:])
         if result == "pass":
@@ -625,17 +577,18 @@ def summary_lines(report, report_path, label, timeouts):
 
 # --- modes ---------------------------------------------------------------------------------
 
-def run_chunk_mode(args, root, report, scope):
+def run_chunk_mode(args, root, doc, report):
     resolved = git(["rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}"], root,
                    check=False)
     if resolved.returncode != 0:
         raise GuardrailError(f"--base {args.base} is not a commit")
     base_full = resolved.stdout.decode("ascii", "replace").strip()
     config = load_config(root, base_full)
-    config["checks"] = [c for c in config["checks"] if c["id"] not in scope["skipChecks"]]
-    config["checks"] += scope["extraChecks"]
+    rows = parse_implementation_table(show_from_commit(root, base_full, doc, "doc"))
+    if args.chunk != "all" and not any(number == args.chunk for number, _ in rows):
+        raise GuardrailError(f"Implementation table has no rows for chunk {args.chunk}")
     shell = select_shell()
-    report.update({"doc": scope["doc"], "chunk": str(scope["chunk"]), "attempt": args.attempt,
+    report.update({"doc": doc, "chunk": str(args.chunk), "attempt": args.attempt,
                    "base": base_full, "shell": shell, "result": "pass", "changedFiles": [],
                    "authorizedProtected": [], "failures": [], "checksRun": []})
     head = git_text(["rev-parse", "HEAD"], root)
@@ -645,8 +598,7 @@ def run_chunk_mode(args, root, report, scope):
         return config
     files = changed_files(root)
     report["changedFiles"] = sorted(files)
-    failures, authorized = judge_paths(root, files, scope["doc"], scope["files"], config,
-                                       scope["locked"], what_happened(root, base_full, files))
+    failures, authorized = judge_paths(root, files, doc, rows, args.chunk, config)
     report["authorizedProtected"] = sorted(authorized)
     if not failures:
         checks_run, failures = run_checks(config, root, shell)
@@ -656,23 +608,47 @@ def run_chunk_mode(args, root, report, scope):
     return config
 
 
-def run_all_mode(root, report, scope=None):
-    """With a scope file: its extra checks too, but not the project checks under skipChecks, and
-    every check gets a result."""
+def run_all_mode(root, report):
     config = load_config(root, "HEAD")
-    if scope:
-        config["checks"] = [c for c in config["checks"] if c["id"] not in scope["skipChecks"]]
-        config["checks"] += scope["extraChecks"]
     shell = select_shell()
     report.update({"shell": shell, "result": "pass", "failures": [], "checksRun": []})
-    checks_run, failures = run_checks(config, root, shell, keep_going=scope is not None)
+    checks_run, failures = run_checks(config, root, shell)
     report["checksRun"] = checks_run
     report["failures"] = sort_failures(failures)
     report["result"] = "fail" if failures else "pass"
     return config
 
 
+def run_preflight_mode(root, doc, report):
+    config = load_config(root, "HEAD")
+    rows = parse_implementation_table(show_from_commit(root, "HEAD", doc, "doc"))
+    authorized = set()
+    warnings = set()
+    for number, tokens in rows:
+        for token in tokens:
+            if _is_literal(token) and any(glob_match(g, token) for g in config["protectedPaths"]):
+                authorized.add((number, token))
+            if "/" not in token and _is_literal(token) and \
+                    not os.path.isfile(os.path.join(root, token)):
+                warnings.add((number, token))
+    report.update({
+        "doc": doc, "result": "pass",
+        "authorizedProtected": [{"chunk": c, "path": p} for c, p in sorted(authorized)],
+        "warnings": [{"chunk": c, "path": p} for c, p in sorted(warnings)],
+        "dirtyFiles": sorted(changed_files(root)),
+    })
+    return config
+
+
 # --- main ----------------------------------------------------------------------------------
+
+def _chunk_arg(value):
+    if value == "all":
+        return value
+    if re.fullmatch(r"\d+", value):
+        return int(value)
+    raise argparse.ArgumentTypeError("must be a chunk number or 'all'")
+
 
 def _positive_int(value):
     if re.fullmatch(r"\d+", value) and int(value) >= 1:
@@ -682,23 +658,30 @@ def _positive_int(value):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="Run the deterministic guardrails for a chunk.")
-    parser.add_argument("--all", action="store_true", help="run only the checks")
-    parser.add_argument("--scope", help="JSON file that says what the chunk may change; with --all, "
-                        "only its extra checks are used")
-    parser.add_argument("--base", help="commit the chunk is built on, which HEAD must still be")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--chunk", type=_chunk_arg, help="chunk number, or 'all' for every chunk's rows")
+    mode.add_argument("--all", action="store_true", help="run only the checks")
+    mode.add_argument("--preflight", action="store_true",
+                      help="validate config and table, list authorized protected paths and dirty files")
+    parser.add_argument("--doc", help="design doc path")
+    parser.add_argument("--base", help="commit recorded before the implementer dispatch")
     parser.add_argument("--attempt", type=_positive_int, help="attempt number, copied into the report")
     parser.add_argument("--report", required=True, help="JSON report path")
     args = parser.parse_args(argv)
-    if args.all:
-        extra = [name for name in ("base", "attempt") if getattr(args, name) is not None]
+    if args.chunk is not None:
+        missing = [name for name in ("doc", "base", "attempt") if getattr(args, name) is None]
+        if missing:
+            parser.error("--chunk requires " + ", ".join("--" + m for m in missing))
+    elif args.all:
+        extra = [name for name in ("doc", "base", "attempt") if getattr(args, name) is not None]
         if extra:
             parser.error("--all takes no " + ", ".join("--" + e for e in extra))
-    elif args.scope is None:
-        parser.error("one of --scope or --all is required")
     else:
-        missing = [name for name in ("base", "attempt") if getattr(args, name) is None]
-        if missing:
-            parser.error("--scope requires " + ", ".join("--" + m for m in missing))
+        if args.doc is None:
+            parser.error("--preflight requires --doc")
+        extra = [name for name in ("base", "attempt") if getattr(args, name) is not None]
+        if extra:
+            parser.error("--preflight takes no " + ", ".join("--" + e for e in extra))
     return args
 
 
@@ -708,9 +691,8 @@ def _on_signal(signum, frame):
 
 
 def main(argv=None):
-    sys.stdout.reconfigure(encoding="utf-8")     # on Windows a pipe gets the ANSI code page
     args = parse_args(argv)
-    mode = "all" if args.all else "chunk"
+    mode = "chunk" if args.chunk is not None else "all" if args.all else "preflight"
     start_dir = os.getcwd()
     report_path = os.path.join(start_dir, args.report)
     try:
@@ -721,7 +703,7 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
     report = {"version": 1, "mode": mode}
-    label = _label(mode, "?", args.attempt)
+    label = _label(mode, args.chunk, args.attempt)
     timeouts = {}
     try:
         try:
@@ -729,14 +711,19 @@ def main(argv=None):
         except GuardrailError:
             raise GuardrailError("not a git repository")
         root = os.path.realpath(root)
-        scope = None
-        if args.scope is not None:
-            scope = load_scope(os.path.join(start_dir, args.scope), checks_only=args.all)
+        doc = None
+        if args.doc is not None:
+            doc_abs = os.path.realpath(os.path.join(start_dir, args.doc))
+            rel = os.path.relpath(doc_abs, root)
+            if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+                raise GuardrailError(f"--doc {args.doc} is outside the repository")
+            doc = rel.replace(os.sep, "/")
         if mode == "chunk":
-            label = _label(mode, scope["chunk"], args.attempt)
-            config = run_chunk_mode(args, root, report, scope)
+            config = run_chunk_mode(args, root, doc, report)
+        elif mode == "all":
+            config = run_all_mode(root, report)
         else:
-            config = run_all_mode(root, report, scope)
+            config = run_preflight_mode(root, doc, report)
         timeouts = {c["id"]: c["timeoutSec"] for c in config["checks"]}
         code = 0 if report["result"] == "pass" else 1
     except Interrupted:

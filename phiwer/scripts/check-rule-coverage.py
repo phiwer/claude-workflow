@@ -2,19 +2,19 @@
 """Report which project rules have a guardrail check behind them.
 
 A rule comes from one of two sources:
-- a prose rule in AGENTS.md, CLAUDE.md or .claude/rules/*.md, written as a list item that starts with a
+- a prose rule in CLAUDE.md or .claude/rules/*.md, written as a list item that starts with a
   bracketed id, for example `- [ARCH-3] Aggregates reference other aggregates by id only.`
   (pattern `[A-Z][A-Z0-9]*-\\d+`; ticket tags stay in parentheses and are not read);
 - a rule file (an ADR), one rule per file matched by the config's `ruleFiles` globs, with its
   repo-relative path as id. ADRs whose status is superseded, deprecated or rejected are left out.
 
-A check in `.factory/guardrails.json` names the rules it enforces in `rules`: an entry with a `/`
+A check in `.claude/guardrails.json` names the rules it enforces in `rules`: an entry with a `/`
 is a rule-file path, anything else a bracketed id. The script prints a Markdown table
 `| Rule | Text | Enforced by |`, one row per active rule sorted by id, then any stale mappings.
 
 Usage:
-    python3 check-rule-coverage.py --rules AGENTS.md '.claude/rules/*.md' \
-        --config .factory/guardrails.json
+    python3 check-rule-coverage.py --rules CLAUDE.md '.claude/rules/*.md' \
+        --config .claude/guardrails.json
 
 Run it from the repo root. The config is read from the working tree and may be absent (then
 every prose rule is `prose only`). Exit codes: 0 no stale mapping, 1 a check names an unknown
@@ -258,7 +258,7 @@ def main(argv=None):
     parser.add_argument("--rules", nargs="+", default=[],
                         help="prose rule files or globs (expanded by the script)")
     parser.add_argument("--config", required=True,
-                        help="path to .factory/guardrails.json (may be absent)")
+                        help="path to .claude/guardrails.json (may be absent)")
     args = parser.parse_args(argv)
     try:
         config = load_config(args.config)
