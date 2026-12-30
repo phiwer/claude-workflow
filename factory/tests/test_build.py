@@ -302,6 +302,9 @@ class FixtureBuildTest(BuildCase):
         git(self.root, "commit", "-q", "-m", "late test")
 
         def commit(root, paths, message):
+            if "chunk 2 " in message:     # a changed file, so that verify runs the checks again
+                self.write("late.txt", "")
+                paths = paths + ["late.txt"]
             sha = commit_paths(root, paths, message)
             if "chunk 2 " in message:
                 self.write(".git/late", "")

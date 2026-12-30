@@ -7,7 +7,7 @@ import glob
 import os
 import time
 
-from . import against_repo, approval, close, commands, contract, progress, proof, rules, status
+from . import against_repo, approval, close, commands, contract, progress, proof, reuse, rules, status
 from .common import (FactoryError, changed_files, commit_paths, git, guardrails, head,
                      one_line, read_json, run_guardrails, run_process, shell_argv, tree_state,
                      utc_now, validate, write_json, write_text)
@@ -177,9 +177,12 @@ def _preflight(run, chunk, attempt, base, folder):
     if not problems and (run.finished or run.resume):
         run.log(indent + "the checks are not run, because the build of this version has begun")
     elif not problems:
+        listed = reuse.files(root, spec["id"], config)     # before the checks, which may change files
         results, problems = against_repo.baseline(root, spec, log=lambda line: run.log(indent[2:] + line))
         lost = bool(problems)
         if not problems:
+            _record_passes(run, [c for c in against_repo.all_checks(root, spec) if results.get(c["id"]) == "pass"],
+                           listed)
             for line in against_repo.verdict(spec, results):
                 run.log(indent + line)
     if problems:
@@ -235,11 +238,12 @@ def _settle_tree(run):
     return None
 
 
-def write_scope(run, path, chunk=None):
+def write_scope(run, path, chunk=None, reused=()):
     """The file that tells run-guardrails.py what the chunk may change and which checks are due;
-    without a chunk: every check. Returns the path, relative to the repo root."""
+    without a chunk: every check. The checks in `reused` are left out. Returns the path, relative to
+    the repo root."""
     spec = run.spec
-    later = against_repo.not_due(spec, chunk) if chunk else set()
+    later = (against_repo.not_due(spec, chunk) if chunk else set()) | set(reused)
     own = [{"id": c["name"], "run": c["run"], "timeoutSec": c["timeoutSec"]} for c in spec["checks"]
            if c["name"] not in later]
     write_json(os.path.join(run.root, path), {
@@ -267,9 +271,44 @@ def _add_leftovers(run, report, found, chunk=None):
         write_json(os.path.join(run.root, report), found)
 
 
+def _record_passes(run, checks, listed):
+    """The checks ran and passed on these files: both their keys count as passed in this build."""
+    for check in checks:
+        run.passed |= reuse.keys(check, listed)
+
+
+def _reusable(run, checks, listed, narrow):
+    """The checks, in the order given, that passed earlier in this build on the same files: by the full
+    key, or with `narrow` by either key."""
+    return [c for c in checks
+            if (reuse.keys(c, listed) if narrow else {reuse.key(c, listed)}) & run.passed]
+
+
+def _log_reused(run, reused):
+    if reused:
+        run.log(" " * 8 + "Not run again, nothing they check has changed: " + ", ".join(c["id"] for c in reused))
+
+
+def _settle_passes(run, report, found, checks, listed, reused):
+    """Records the checks that ran and passed, and adds the ones that were left out to checksRun, in the
+    order of `checks`. Only after a report with a verdict; the caller says when to complete it."""
+    ran = {entry["id"] for entry in found.get("checksRun", []) if entry["exit"] == 0}
+    _record_passes(run, [c for c in checks if c["id"] in ran], listed)
+    if reused:
+        order = {c["id"]: index for index, c in enumerate(checks)}
+        entries = found["checksRun"] + [{"id": c["id"], "exit": 0, "seconds": 0, "reused": True} for c in reused]
+        found["checksRun"] = sorted(entries, key=lambda entry: order.get(entry["id"], len(order)))
+        write_json(os.path.join(run.root, report), found)
+
+
 def _guardrails(run, chunk, attempt, base, folder):
     doc, path = run.spec["doc"], run.rel(os.path.join(folder, "report.json"))
-    scope = write_scope(run, run.rel(os.path.join(folder, "scope.json")), chunk)
+    later = against_repo.not_due(run.spec, chunk)
+    checks = [c for c in against_repo.all_checks(run.root, run.spec) if c["id"] not in later]
+    listed = reuse.files(run.root, run.spec["id"], run.config)
+    reused = _reusable(run, checks, listed, narrow=True)
+    _log_reused(run, reused)
+    scope = write_scope(run, run.rel(os.path.join(folder, "scope.json")), chunk, [c["id"] for c in reused])
     args = ("--scope", scope, "--base", base, "--attempt", str(attempt))
     found = run_guardrails(run.root, path, *args)
     if any(f["kind"] == "doc-edited" for f in found.get("failures", [])):
@@ -278,6 +317,7 @@ def _guardrails(run, chunk, attempt, base, folder):
         found = run_guardrails(run.root, path, *args)
     if found["result"] == "error":
         return Outcome("error", found["error"], found)
+    _settle_passes(run, path, found, checks, listed, reused if found["result"] == "pass" else [])
     if any(f["kind"] == "unexpected-commit" for f in found["failures"]):
         return Outcome("stopped", "something was committed during the chunk", found)
     if found["result"] == "pass":
@@ -304,10 +344,15 @@ def _proofs(run, chunk):
 
 def _checks(run, chunk, attempt, base, folder):
     path = run.rel(os.path.join(folder, "report.json"))
-    scope = write_scope(run, run.rel(os.path.join(folder, "scope.json")))
+    checks = against_repo.all_checks(run.root, run.spec)
+    listed = reuse.files(run.root, run.spec["id"], run.config)
+    reused = _reusable(run, checks, listed, narrow=False)     # globs that are too narrow are found here
+    _log_reused(run, reused)
+    scope = write_scope(run, run.rel(os.path.join(folder, "scope.json")), reused=[c["id"] for c in reused])
     found = run_guardrails(run.root, path, "--all", "--scope", scope)
     if found["result"] == "error":
         return Outcome("error", found["error"], found)
+    _settle_passes(run, path, found, checks, listed, reused)
     _add_leftovers(run, path, found)
     return Outcome(found["result"], _reasons(found), found)
 
