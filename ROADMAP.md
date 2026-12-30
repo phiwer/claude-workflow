@@ -285,6 +285,16 @@ optional project lens file named in the config.
   that lists new, changed and removed rules comes when it is missed.
 - **Two profiles first:** data-oriented, from utopia-game (the rules of SF-203 and its `game-engine.md`), and DDD with ports
   and adapters. They are so different that they show whether the format holds.
+- **Who owns what (agreed with the user 2026-12-30).** Today the reusable rules are split: some in the factory, some written by
+  hand in each project. The factory owns the reusable part: a rule, its test, its message and its review question. The project
+  owns its choices: which profile covers which folder, its package names, the rules it turned off, and the rules that make sense
+  only there. The project still holds a copy of the profile, as above.
+- **A choice that projects make differently is a named setting,** not a fixed rule and not a sentence to interpret. The first is
+  which frameworks the domain may use, for example Spring, JPA and jMolecules. A project where the domain classes are the JPA
+  entities then shares the rule "the domain depends on no outer layer" with one that keeps its domain free of frameworks. The
+  text that the designer, the builder and the reviewer read is made from the setting, so that it cannot say something else.
+- **The DDD profile starts in a real project.** TB-2 in trackerbench writes the layer tests, with the package names and the
+  settings in a file of their own. This ticket then moves the tests here, already tried on a real project.
 
 **To settle:**
 - Where the profiles live: in this repo, or in one of their own. This repo is public, so a rule that comes from a private
