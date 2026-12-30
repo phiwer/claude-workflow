@@ -21,7 +21,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 10. WF-60: a build may change the `.claude/` files its chunk lists (placed 2026-12-30, the warning first, because it parked a
     build), done
 11. WF-53: a new worktree is ready for the checks (placed 2026-12-30, because its stopgap `frontend-install` keeps the frontend
-    checks of utopia-game from using the `paths` of WF-57 one by one)
+    checks of utopia-game from using the `paths` of WF-57 one by one), done
 12. WF-59: numbers for coupling and cohesion (placed 2026-12-30, before WF-58, which needs the same dependencies from the
     code, and before utopia-game changes its architecture)
 13. WF-58: diagrams of what a ticket changes in the architecture (placed 2026-12-30, before WF-54, because WF-32 showed a

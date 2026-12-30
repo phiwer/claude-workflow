@@ -33,7 +33,7 @@ factory eval all                        # test the single steps (calls the LLM)
 factory template                        # print the spec template
 factory repo add <git URL> --for <text> # in a workspace: list the repo, clone it beside it, commit the list
 factory build --repo five-forks DEMO-1  # in a workspace: the command in that repo of its list
-factory --version                       # e.g. factory 0.16.0 (a1b2c3d4e5), spec format 1, close format 1
+factory --version                       # e.g. factory 0.17.0 (a1b2c3d4e5), spec format 1, close format 1
 ```
 
 `--version` shows the version, the commit that is installed, and the formats of the spec and the close
