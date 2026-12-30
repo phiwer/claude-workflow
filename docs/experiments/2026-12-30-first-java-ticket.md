@@ -35,6 +35,11 @@ The design session of SF-202 was open for 3.9 hours. In 3.4 of them it waited fo
 top-level type was in the spec. The one nested type was too, without its place. What nobody listed were the dependencies
 between packages: 16 new ones, found by comparing the compiled classes with `jdeps`. Package pairs that depend on each
 other in both directions went from 11 to 19.
+
+The pairs understate it. Measured later the same day over whole cycles: before the ticket, the largest group of packages in
+the game server that all depend on each other, directly or through others, had 14 of its 43 packages. After it, 41 of 44.
+On the dependency graph, moving the one shared class to a package of its own brings that to 15.
+
 The builder did not cause that: the spec placed a small shared class in the package that wires everything together, and
 eight packages now depend back on it. Goldfish, critic, reviewer, ArchUnit and the person who approved all let it pass,
 because no rule covers it and nothing shows it. So a declared list of new types would have caught nothing here. A list of

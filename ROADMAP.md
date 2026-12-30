@@ -1600,7 +1600,8 @@ removes. After the build, a second diagram from the code shows whether that is w
 
 **Why:** the user sees this as a core need from an architectural point of view (2026-12-29). In WF-32 a ticket added 16
 dependencies between packages, and eight packages came to depend back on the one that wires everything together. The spec, two
-goldfish rounds, the critic, the reviewer and the approval let it pass. A diagram showed it at a glance.
+goldfish rounds, the critic, the reviewer and the approval let it pass. A diagram showed it at a glance. The largest cycle
+of packages in that module grew from 14 to 41 of 44, because of where one small class was placed.
 
 **Decided (2026-12-30):** the diagram is visible on GitHub, where the spec is read after a push. So it is a `mermaid` block in the
 spec itself, which GitHub draws, and not a link to an image or a file that has to be rendered first.
@@ -1611,6 +1612,9 @@ spec itself, which GitHub draws, and not a link to an image or a file that has t
   spec is not edited (WF-14). For Java, `jdeps` gives the dependencies; the trial read them from classes that were already
   compiled.
 - **The two are compared,** and a dependency that is only in the actual diagram is named in the build report.
+- **One number beside the diagram:** the size of the largest dependency cycle, before and after. Before the approval it comes
+  from today's code with the planned dependencies added, and after the build from the code. A ticket that makes it larger
+  says so where the person approves.
 - **Level:** packages or components (C3 of the C4 model) by default. Systems and containers (C1, C2) only when the ticket
   changes them. Classes (C4) never.
 - **Colours:** new, changed, unchanged and removed, and a dependency that makes two parts depend on each other stands out.
@@ -1623,6 +1627,8 @@ spec itself, which GitHub draws, and not a link to an image or a file that has t
 - How the planned dependencies are written so that software can compare them: read from the diagram, or from a list that the
   diagram is made from. WF-7 needs the same declaration.
 - How a project names its command for the actual dependencies, since `jdeps` is only for Java.
+- Whether a larger cycle only warns, or stops the approval or the build. A project can also have a test for it, as
+  utopia-game plans in SF-214.
 - How a large diagram stays readable: which unchanged parts are left out, and which packages are drawn as one.
 - How calls that are not in the code's dependencies are shown, such as messages between processes.
 - Whether the pull request shows the diagrams too, and whether colours work in GitHub's light and dark themes.
