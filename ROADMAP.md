@@ -19,7 +19,7 @@ Decided 2026-12-25, after a review of the factory against a general guide to sof
 8. WF-32: one real utopia-game ticket, SF-202, through the factory (delta-report until 2026-12-28), done
 9. WF-57: a build does not run the same check twice (placed 2026-12-30, because it makes every later build faster), done
 10. WF-60: a build may change the `.claude/` files its chunk lists (placed 2026-12-30, the warning first, because it parked a
-    build)
+    build), done
 11. WF-53: a new worktree is ready for the checks (placed 2026-12-30, because its stopgap `frontend-install` keeps the frontend
     checks of utopia-game from using the `paths` of WF-57 one by one)
 12. WF-59: numbers for coupling and cohesion (placed 2026-12-30, before WF-58, which needs the same dependencies from the

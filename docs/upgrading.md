@@ -3,6 +3,7 @@
 How to update the factory and the plugin, and what to do when you come from an older version.
 
 - [Updating](#updating)
+- [Upgrading to 4.7.0](#upgrading-to-470)
 - [Upgrading to 4.5.0](#upgrading-to-450)
 - [Upgrading to 4.0.0](#upgrading-to-400)
 - [Upgrading to 3.5.0](#upgrading-to-350)
@@ -27,8 +28,10 @@ Then the plugin, in Claude Code:
 
 The skills of 4.6.0 need factory 0.14.0 or later. A check with `paths` in `.factory/guardrails.json`, which
 4.6.0 describes, needs factory 0.15.0 or later: an older factory refuses no such config, but runs the check
-after every chunk. Coming from 4.4 or earlier, read
-[Upgrading to 4.5.0](#upgrading-to-450); coming from 3.x, also
+after every chunk. The skills of 4.7.0 need factory 0.14.0 or later too, and a chunk that lists files under
+`.claude/` needs factory 0.16.0 or later: an older factory gives the builder no copies, so the vendor refuses the
+edits and the build parks. Coming from 4.6 or earlier, read [Upgrading to 4.7.0](#upgrading-to-470); coming from
+4.4 or earlier, also [Upgrading to 4.5.0](#upgrading-to-450); coming from 3.x, also
 [Upgrading to 4.0.0](#upgrading-to-400); coming from 3.4 or earlier, also
 [Upgrading to 3.5.0](#upgrading-to-350); coming from 3.2 or earlier, also
 [Upgrading to 3.3.0](#upgrading-to-330); coming from 2.x, read [Upgrading to 3.0.0](#upgrading-to-300)
@@ -39,6 +42,24 @@ When a plugin release changes the generated part of the project agents, see
 
 The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
 removed in 2.0.0. It is still available at the git tag `v1-final`.
+
+## Upgrading to 4.7.0
+
+A chunk may now list Markdown files under `.claude/`, such as a rule, an agent, a skill or a command: the builder
+edits copies of them, and the factory writes the copies back to the paths that the chunk lists (see
+[Files under .claude/](../factory/README.md#files-under-claude)). Every file under a `.claude` folder is now
+protected, whatever `protectedPaths` says. What to do:
+
+1. **Upgrade the factory** to 0.16.0 or later: `uv tool upgrade phiwer-factory`.
+2. **A workflow file of your own** (`.factory/build.json`) adds `"Copies": "{copies}"` to the `brief` of the
+   implement step, after `Rules`, as [`factory/defaults/build.json`](../factory/defaults/build.json) does.
+   Without it the builder is not told where the copies are, and its edits of those files are refused.
+3. **A chunk may no longer list** `settings.json`, a hook script or any other file under `.claude/` that is not
+   Markdown, nor a glob with a `.claude` folder in it, nor a path through a symbolic link: `factory check` and
+   `factory approve` stop with exit 2. Take such a file out of the chunk and edit it yourself, before or after the
+   build. A chunk that creates an agent states its `tools` in its file line, for example
+   ``- create `.claude/agents/qa.md`: the test agent, with the frontmatter `tools: Read, Grep` ``.
+4. **A glob such as `**/*.md`** no longer allows a change under `.claude/`; list each such file by its exact path.
 
 ## Upgrading to 4.5.0
 
