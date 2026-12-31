@@ -158,7 +158,7 @@ code or an earlier decision settles it, and asks the user otherwise; the user se
 a chunk, an assumption or the architecture decision. A clearer wording of what the doc or the code already said does not count. New agents in the same roles as in the first round
 read the doc; a lens comes back only if one of its own findings led to a change. Their brief says where to look, not what changed or why. They read the whole doc, but
 report only on the changed parts and what those break elsewhere. When the goldfish answered `UNCLEAR`, or explained the goal or the
-system wrongly, there is always a second round, and all its readers get and report on the whole doc, as in a first one.
+system wrongly, there is always a second round: every reader of the first round comes back, lenses included, and all get and report on the whole doc, as in a first one.
 
 **After the second round** there is no third. For each point that is still open the session proposes a fix or a reason to leave it, and the user
 decides: accept it, change the spec, or split the ticket. Nobody reads fixes made here; the user accepts that with the approval.
@@ -230,9 +230,9 @@ Small ones, not listed: 4
 | 1 | `phiwer/skills/wf-design/SKILL.md` | Step 5: the review as under Plan and Interfaces, in place of the loop. Step 6: also the guesses. Step 1 (Reopen) and Step 7 (comments on the pull request) point to it | AC1, AC2, AC6, AC8, AC9, AC10, AC11 |
 | 1 | `phiwer/skills/wf-design/references/tiers.md` | Who reads, per tier; "Round caps" goes, its advice to split moves to Step 5 | AC5, AC6 |
 | 1 | `phiwer/skills/wf-design/references/gates.md` | Gate 6: passes when no round is due, the goldfish explained the goal and the system correctly, and each guess, contradiction, Blocker and Major is fixed or rejected with a reason. The user can accept whatever is still open after the last round, a wrong explanation too; it is recorded as an accepted assumption, as today | AC6 |
-| 1 | `phiwer/skills/wf-design/references/critic-lenses.md` | The `Changed:` line in a second round | AC2 |
+| 1 | `phiwer/skills/wf-design/references/critic-lenses.md` | The `Changed:` line, whenever Step 5 gives one (a second round, or the first one of a reopened design) | AC2 |
 | 1 | `phiwer/agents/goldfish.md`, `phiwer/agents/critic.md` | The `Changed:` line, the goldfish's list of guesses, the descriptions | AC3, AC4 |
-| 1 | `phiwer/references/agy.md` | `--brief` for the second round | AC7 |
+| 1 | `phiwer/references/agy.md` | `--brief` for the `Changed:` line, whenever Step 5 gives one | AC7 |
 | 1 | `phiwer/scripts/tests/test_plugin.py`, `phiwer/scripts/tests/test_run_agy.py` | `ReviewRoundTest`; the brief of a second round | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC9, AC10, AC11 |
 | 1 | `README.md` | The row of `/wf-design`, the tiers table and the sentence on caps below it | AC6 |
 
