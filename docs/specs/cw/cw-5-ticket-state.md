@@ -244,6 +244,7 @@ Chunk notes: one chunk. No new version of the plugin.
 
 ### Chunk progress
 - [x] Chunk 1: Print where a ticket stands
+- Build review: CLEAN after 1 pass(es) on 3526926..ad56078; `python3 -m unittest` on each file of phiwer/scripts/tests (171 tests) and `claude plugin validate phiwer` green; main: up to date
 
 ## Open questions
 None
