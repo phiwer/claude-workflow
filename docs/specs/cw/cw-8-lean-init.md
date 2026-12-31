@@ -237,6 +237,7 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 
 ### Chunk progress
 - [x] Chunk 1: A short setup
+- Build review: CLEAN after 1 pass(es) on c42f40c..f4ea9ce; `python3 -m unittest discover -s phiwer/scripts/tests` (230 tests), `check-spec.py` and `check-docs.py` green; main: not checked: `git fetch` failed on the SSH key, the last known `origin/main` has nothing new; confirmed findings: both 1, only claude 2, only agy 1, all Minor
 
 ## Gates
 - [x] 1. Problem stated and agreed
