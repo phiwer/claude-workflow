@@ -26,7 +26,7 @@ These commits of the workflow hold no code: the doc on approval and after a deci
 and the roadmap (`roadmapFile`). A decision on a STOPPED chunk is committed while the unfinished code is still in the tree, because
 the next run reads the doc from `HEAD`.
 
-Discovery: none. Earlier specs: `WF-3` (`docs/specs/wf/wf-3-build-guardrails.md`): changed: its stated limit, that the session can skip the script, goes.
+Discovery: none. Earlier specs: `WF-3` (`docs/specs/archive/wf/wf-3-build-guardrails.md`): changed: its stated limit, that the session can skip the script, goes.
 
 ### Assumptions
 - A1: A plugin ships hooks in `hooks/hooks.json`. Exit code 2 refuses the command and shows standard error to Claude. Verified in https://code.claude.com/docs/en/hooks.md.

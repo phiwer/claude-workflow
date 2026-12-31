@@ -98,10 +98,10 @@ slices are listed under Out of scope.
 Discovery this comes from: `docs/discovery/software-factory/2026-12-12-discovery.md`
 
 Earlier specs this builds on, with what each still says that matters here:
-- `WF-1` (`docs/specs/wf/wf-1-jira-integration.md`): the pattern for an optional feature.
+- `WF-1` (`docs/specs/archive/wf/wf-1-jira-integration.md`): the pattern for an optional feature.
   Absent config means every skill behaves exactly as before; shared rules live in one file
   under `phiwer/references/`. Still holds, and this design copies it.
-- `WF-2` (`docs/specs/wf/wf-2-discovery.md`): unrelated in behaviour. Its Implementation table
+- `WF-2` (`docs/specs/archive/wf/wf-2-discovery.md`): unrelated in behaviour. Its Implementation table
   (line 419) has a File cell with three backticked tokens: one full path
   (`phiwer/skills/wf-design/references/templates/default.md`) followed by the bare names
   `frontend.md` and `ddd-hexagonal.md`. The scope check below would read those as files in
@@ -113,7 +113,7 @@ Earlier specs this builds on, with what each still says that matters here:
   `phiwer/agents/implementer.md:31` (the agent is told not to commit; a prompt, not a
   guarantee, so the script detects an unexpected commit with `--base`, Plan part 2).
 - Existing specs do not always give one full path per file in the File cell: verified in
-  `docs/specs/wf/wf-2-discovery.md:419` (bare file names after a full path). A deterministic scope check therefore needs a stricter
+  `docs/specs/archive/wf/wf-2-discovery.md:419` (bare file names after a full path). A deterministic scope check therefore needs a stricter
   rule for that cell.
 - `project-config.json` is not shared between checkouts: verified in `README.md:64`. Guardrail
   config must therefore live elsewhere.

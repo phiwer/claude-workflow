@@ -23,7 +23,7 @@ updated: 2026-12-31
 `disabled`, `noIssue`, and `statuses` for a status name that the user picked. When `/wf-build` goes on into `/wf-close` in the same
 session, `/wf-close` skips its Step 0 and relies on the Jira state that the build has read.
 
-Discovery: none. Earlier specs: `WF-1` (`docs/specs/wf/wf-1-jira-integration.md`): changed: one comment per ticket, and no Jira
+Discovery: none. Earlier specs: `WF-1` (`docs/specs/archive/wf/wf-1-jira-integration.md`): changed: one comment per ticket, and no Jira
 state per ticket. Setup, tool mapping and finding a status by its name still hold.
 
 ### Assumptions
@@ -211,7 +211,7 @@ that write is refused (inside a worktree), the session uses the choice and shows
 
 ## Boundaries
 - **Impact:** the `jira` object of the context file, the milestone keys and the section names that go: every mention is in the files
-  of chunk 1, except in `docs/specs/wf/wf-1-jira-integration.md`, which stays as history.
+  of chunk 1, except in `docs/specs/archive/wf/wf-1-jira-integration.md`, which stays as history.
 - **Out of scope:** other issue trackers; how `/wf-init` finds the server.
 - **Stop if:** `/wf-build` turns out to need to know whether Jira is on.
 
