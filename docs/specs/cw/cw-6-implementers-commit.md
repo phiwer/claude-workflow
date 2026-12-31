@@ -190,10 +190,11 @@ Attempts: 3
 ```
 - `Guardrails` only when they are active. `Attempts` is their `maxAttempts`, else 3. The implementer adds `--base`, the `HEAD` at its start, and `--attempt`, from 1, also after an earlier implementer stopped.
 - For review fixes: `Chunk: all`, and a line `Findings: .claude/workflow/<ID>-findings.md`, a file that `/wf-build` writes with the Blocker and Major findings, or `/wf-close` with the gaps.
-- A run can last longer than a Bash call may. Then the implementer removes the old report, starts the run in the background, and waits in the foreground until the report is there or the run has ended, before it answers. No report means `STOPPED`.
+- A run can last longer than a Bash call may. Then the implementer removes the old report, starts the run in the background, and waits in the foreground until the report is there or the run has ended, before it answers. No report means `STOPPED`, at once, like exit code 2 and `unexpected-commit`, since a repair cannot change them.
 - Uncommitted files at its start are the unfinished work of the same chunk: it goes on from them. So before the first dispatch, `/wf-build` shows the user what
   `ticket.py` lists as `uncommitted`, also without guardrails, and settles what does not belong to the next chunk.
 - It never edits the doc, with or without guardrails, never pushes, and never uses `--change`.
+- It answers `STOPPED` when a finding is wrong, and without guardrails `BLOCKED` when tests fail that have nothing to do with its chunk, unless the doc accepts them.
 
 **Commit**, in a command of its own, with `-F .claude/workflow/<ID>-commit.txt`, a folder that the guardrails ignore. `/wf-close` deletes that file and the one with the findings:
 ```
@@ -245,6 +246,9 @@ Without any record the refusal of today comes. A chunk record from 5.9.0, withou
 
 `/wf-close` goes on with every `built` state; when `review` is not `clean`, it runs the review first, as today. `/wf-design` goes on with `none` and `draft`, and offers to reopen
 `approved`, `building`, `built` and `closed`. In all remaining cases both show the lines and `next`.
+
+The review line says `CLEAN` only when the tests and guardrails passed too, since `ticket.py` reads only that word. The implementer accepts only a doc with
+`status: approved`, so `/wf-close` dispatches the fixes of small gaps before it sets `built`.
 
 When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with its path); if that is refused, it asks the user to start the session there. `/wf-close` offers to remove it when it is not the main checkout. The argument is a ticket ID; a doc path is no longer accepted.
 
@@ -318,7 +322,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 
 ### Chunk progress
 - [x] Chunk 1: The gate knows which chunk a pass was for
-- [ ] Chunk 2: Implementers commit their chunk
+- [x] Chunk 2: Implementers commit their chunk
 - [ ] Chunk 3: The context file belongs to the token script
 
 ## Open questions
@@ -340,3 +344,7 @@ None
 - Chunk 1: `-F` with something that is not a regular file (`/dev/stdin`, a folder) counts as unreadable.
 - Chunk 1: not seen failing: `test_goes_on_after_the_pass_of_the_chunk` (AC1), `test_other_commits_are_judged_as_before` and `test_a_merge_with_a_line_goes_on` (AC5): these commits already
   went on before the change. Each failed against a copy of the gate with a deliberate mistake.
+- Chunk 2: an extra test checks that neither the templates nor `/wf-build` mention parallel chunks.
+- Chunk 2: `/wf-build` checks "exactly one commit" by requiring that the only parent of `HEAD` is the commit noted before the dispatch.
+- Chunk 2: the guardrails run `--all` at the end goes to the subagent that runs the project's tests, so that its output stays out of the session.
+- Chunk 2: when something stays open, `/wf-build` ends with `/wf-build {TICKET}` instead of `/wf-close`, to match the table of states.

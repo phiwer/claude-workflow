@@ -86,7 +86,7 @@ The path is fixed (the script has no `--config` argument).
 | `checks[].run` | yes | non-empty string | |
 | `checks[].timeoutSec` | no | number > 0 | `600` |
 | `checks[].rules` | no | list of strings: rule ids or rule-file paths this check enforces | `[]` |
-| `maxAttempts` | no | integer ≥ 1; attempts per chunk, the first dispatch included | `3` |
+| `maxAttempts` | no | integer ≥ 1; how many runs of one implementer may fail before it stops and asks. A new implementer counts from 1 again | `3` |
 | `protectedPaths` | no | list of globs the implementer may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
 | `growOnlyPaths` | no | list of globs (tests) where files and lines may be added, but no existing line changed or removed | `[]` |
@@ -191,7 +191,10 @@ runs on the same tree.
 
 ## In a build
 
-How `/wf-build` uses the script is in `guardrails-build.md`.
+The implementer runs the script in chunk mode for its chunk, or with `--chunk all` for review fixes. It repairs
+what fails, up to `maxAttempts` runs, and commits after the pass; how is in `phiwer/agents/implementer.md`. `/wf-build`
+runs the preflight before the first chunk and lets a subagent run `--all` at the end. What it has to know is in
+`guardrails-build.md`.
 
 ## Rule ids and coverage
 

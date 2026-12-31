@@ -94,7 +94,7 @@ Discovery: <path, or none>. Earlier specs: <`<TICKET>` (`<path>`): superseded by
 |-------|------|--------|-----|
 | 1 | `path/to/file` | <concrete change> | AC1, AC2 |
 
-Chunk notes: <dependencies, and which can run in parallel>
+Chunk notes: <which chunk needs which>
 
 ### Chunk progress
 - [ ] Chunk 1: <one-line name>

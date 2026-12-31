@@ -125,5 +125,65 @@ class JiraTest(unittest.TestCase):
         self.assertNotIn("context file", one_line(transition))
 
 
+class BuildTest(unittest.TestCase):
+    """An implementer checks and commits its own chunk, and /wf-build only directs."""
+
+    SKILL = "skills/wf-build/SKILL.md"
+    AGENT = "agents/implementer.md"
+
+    def section(self, path, heading):
+        """The text under the `##` heading that starts so, on one line."""
+        found = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", read(path), re.S | re.M)
+        self.assertIsNotNone(found, f"no section '{heading}' in {path}")
+        return one_line(found.group(1))
+
+    def test_the_implementer_knows_its_brief(self):
+        brief = self.section(self.AGENT, "Before you start")
+        for line in ("Doc:", "Chunk:", "Guardrails:", "Attempts:", "Findings:"):
+            with self.subTest(line):
+                self.assertIn(line, brief)
+
+    def test_the_implementer_commits_with_the_lines_that_the_build_reads(self):
+        commit = self.section(self.AGENT, "Commit")
+        for line in ("Workflow: TRA-1544 chunk 2", "Workflow: TRA-1544 fix", "Deviation:", "Not seen failing:",
+                     "Gap:", "Attempts:", "-F .claude/workflow/"):
+            with self.subTest(line):
+                self.assertIn(line, commit)
+
+    def test_nothing_says_that_the_implementer_must_not_commit(self):
+        for path in (self.AGENT, self.SKILL, "references/guardrails-build.md"):
+            with self.subTest(path):
+                self.assertNotRegex(one_line(read(path)), r"(?i)do not commit or push|session commits|the implementer committed")
+
+    def test_the_implementer_stops_after_the_last_attempt(self):
+        self.assertIn("After `Attempts` failed runs, answer `STOPPED` with the failed check, and commit nothing.",
+                      self.section(self.AGENT, "Check"))
+
+    def test_the_build_starts_from_the_state_of_the_ticket(self):
+        self.assertIn('!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`', read(self.SKILL).splitlines())
+
+    def test_the_build_asks_for_the_state_after_each_implementer(self):
+        loop = self.section(self.SKILL, "Step 1")
+        self.assertRegex(loop, r"phiwer:implementer.*scripts/ticket\.py")
+        self.assertNotIn("git diff", loop)
+
+    def test_the_build_goes_on_only_when_three_things_hold(self):
+        loop = self.section(self.SKILL, "Step 1")
+        for text in ("the chunk is `done`", "`uncommitted` is `none`", "exactly one commit was added",
+                     "Otherwise show the user what differs", "do not commit in the implementer's place"):
+            with self.subTest(text):
+                self.assertIn(text, loop)
+
+    def test_the_build_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 9000)
+
+    def test_no_template_asks_for_parallel_chunks(self):
+        paths = glob.glob(os.path.join(PLUGIN, "skills/wf-design/references/templates/*.md"))
+        self.assertTrue(paths)
+        for path in [*paths, os.path.join(PLUGIN, self.SKILL)]:
+            with self.subTest(path):
+                self.assertNotIn("parallel", read(path))
+
+
 if __name__ == "__main__":
     unittest.main()

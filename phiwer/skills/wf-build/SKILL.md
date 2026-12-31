@@ -1,165 +1,119 @@
 ---
 name: wf-build
-description: Implement an approved /wf-design doc chunk by chunk. Runs in a fresh session, resumes from the doc alone, dispatches one fresh implementer subagent per chunk, reviews and commits each chunk, ends with a capped rule-compliance review, and closes the ticket when the result is clean. Use after /wf-design approval, or to resume a build that was interrupted.
-argument-hint: [TICKET-ID or doc path]
+description: Implement an approved /wf-design doc chunk by chunk. Runs in a fresh session, resumes from the doc and the commits, dispatches one fresh implementer subagent per chunk, which checks and commits it, ends with a capped rule-compliance review, and closes the ticket when the result is clean. Use after /wf-design approval, or to resume a build that was interrupted.
+argument-hint: [TICKET-ID]
 allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, EnterWorktree, ToolSearch
 ---
 
 # Build an approved design
 
-This session is an orchestrator, not an author. The **implementer** subagent writes the code,
-one chunk per dispatch, from the doc alone; that makes implementation the final goldfish test,
-and keeps this context small. Your job: pick the next chunk, dispatch, review, commit, and keep
-the doc true.
+This session directs; it does not write code. A fresh **implementer** builds, checks and commits each chunk
+from the doc alone. Your job: decide what is built next, ask the user, and keep the doc true. Keep this
+context small: don't read the diffs of chunks or the output of their checks.
 
 ## Input
 
 $ARGUMENTS
 
-## Step 0: Config and doc
+Where the ticket stands:
 
-1. Read `.claude/workflow/project-config.json` (default `specDir` = `docs/specs`). `{prefix}` =
-   the ticket ID's part before the first `-`, lowercased (`TRA-1544` → `tra`). `{legacyDocDir}` =
-   the config's `designDir` if set, else `docs/design` (where versions before 2.5 kept specs).
-   `GIT_MAIN_ROOT` = `git worktree list 2>/dev/null | head -1 | awk '{print $1}'`.
-2. Find the doc: the argument (a path, or a ticket → the context's `docPath`, else
-   `{specDir}/{prefix}/{ticket-lower}-*.md`, else `{legacyDocDir}/{ticket-lower}-*.md`, else
-   `{specDir}/archive/{prefix}/{ticket-lower}-*.md`: closed, so say so and stop), else glob
-   `{GIT_MAIN_ROOT}/.claude/workflow/*-context.json` **and**
-   `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/*-context.json`, and ask which ticket
-   if more than one. A session that planned from inside a worktree could only write the
-   worktree copy, so the second glob is not optional. If both exist for one ticket, prefer the
-   worktree copy — it is the one a worktree-isolated session was able to keep current.
-3. If the context has `worktreePath` and you are not in it, `EnterWorktree` it before anything
-   else.
-4. Read the doc. **The doc is the source of truth; the context file is only a cache.** If
-   `status` is not `approved`, stop and tell the user to finish `/wf-design` first.
-5. Read the Implementation table, the chunk notes, the Chunk progress list and As-built. The
-   next chunk is the first unticked one whose dependencies are ticked. Cross-check against
-   `git log` for the ticket prefix: if a chunk's commit exists but it isn't ticked, tick it and
-   tell the user about the drift.
-   When guardrails are active (item 6), don't tick it: no guardrail run covers that commit, so show
-   it to the user and let them decide.
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`
 
-6. **Guardrails state.** Guardrails are active exactly when
-   `git cat-file -e HEAD:.claude/guardrails.json` succeeds, run from the repo root (the worktree's
-   when you are in one). If it fails, skip everything about guardrails in this skill. If they are
-   active, read `{SKILL_DIR}/../../references/guardrails-build.md` (`{SKILL_DIR}` = the "Base
-   directory for this skill" shown when this skill loaded) and do its "Before the first chunk".
+## Step 0: Start from the state
 
-Tell the user in two lines: which chunks are done, which one is next.
+1. **Worktree.** If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
+   refused, ask the user to start the session there, and stop.
+2. Read `specDir` in `.claude/workflow/project-config.json` (default `docs/specs`), and the doc.
+   `GIT_MAIN_ROOT` = `git worktree list | head -1 | awk '{print $1}'`.
+3. **A chunk that is `done` with a commit but not ticked in the doc:** an interruption. Do "Into the doc" (Step 1) for it.
+4. **Act on `state`:**
+
+   | State | Action |
+   |---|---|
+   | `approved`, `building` | build the next open chunk (Step 1) |
+   | `built`, `review: none` | review (Step 2) |
+   | `built`, `review: clean` | close (Step 3) |
+   | `built`, `review: violations` | show what is open and ask the user: fix it ("Fixes" in Step 2), with one more review pass over the fixes and a new review line, or stop |
+   | `none`, `draft`, `closed`, `unclear` | build nothing; show the lines and `next` |
+5. **Guardrails.** If `guardrails: active`, read `${CLAUDE_PLUGIN_ROOT}/references/guardrails-build.md` and do its
+   "Before the first chunk". Otherwise skip everything about guardrails.
+6. **Clean tree.** Before the first dispatch, show the user what `uncommitted` lists. Unfinished work of the
+   next chunk can stay: its implementer goes on from it. Anything else is committed, stashed or removed first, as
+   they choose. Never delete files yourself.
+
+Tell the user in two lines which chunks are done and which one is next.
 
 ## Step 1: The chunk loop
 
-Per chunk:
+One chunk at a time: the first open one whose dependencies in the chunk notes are done.
 
-1. **Dispatch** a fresh `phiwer:implementer` subagent with exactly:
+1. **Dispatch.** Note `git rev-parse HEAD` as `{base}`. Start a fresh `phiwer:implementer` with exactly this brief,
+   without the `Guardrails` line when they are not active:
    ```
    Doc: {doc path}
    Chunk: {n}
+   Guardrails: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --doc {doc path} --chunk {n} --report .claude/workflow/{TICKET}-guardrails.json
+   Attempts: {maxAttempts, else 3}
    ```
-   Pass nothing else. If it needs context the doc lacks, that is a doc gap to fix, not
-   something to smuggle in through the brief.
-   Set the dispatch's `model` and `effort` parameters from the doc's frontmatter on every
-   implementer dispatch: `model` = `implementer` (`opus` if the key is absent), `effort` =
-   `implementer_effort` (`medium` if absent). These are parameters of the Agent call, not
-   part of the brief. Use the same model and effort for every implementer dispatch on this
-   ticket, including redispatches and review fixes, so the ledger rows stay comparable.
-2. **Guardrails**, when active and the implementer reported DONE: do "Every chunk" in
-   `guardrails-build.md`. Go on only after a pass.
-3. **Review** its report, then read `git diff` against the chunk's rows. Check that only the
-   chunk's files changed, and that small deviations were logged in As-built (with guardrails, the
-   report lists them and you log them). Check "Failed first": every criterion of the chunk with a new
-   test is there. A failure for another reason than missing behaviour, such as a compile error, does not
-   count. List a test that nobody saw fail in As-built (`not seen failing: <test>`), for the reviewer.
-4. **Handle the outcome:**
-   - **DONE**: fold any reported doc gaps into the doc. Commit the chunk as one commit,
-     following the project's commit rules in CLAUDE.md (ticket prefix, subject/body style).
-     Tick the chunk in Chunk progress (same commit). Summarize for the user in a line or two.
-   - **STOPPED**: bring the escalation to the user with your recommendation. Once decided,
-     update the doc (Implementation, Alternatives or As-built), then dispatch a *new*
-     implementer for the same chunk. A decision that changes the design materially (a new
-     public interface, a different aggregate or transaction boundary) means the doc should go
-     back through `/wf-design`; say so and let the user choose.
-   - **BLOCKED**: resolve the environment problem with the user, then redispatch.
-5. Continue with the next chunk.
-
-Dispatch chunks in parallel only when the doc's chunk notes say they are independent and their
-files don't overlap, and never with guardrails; otherwise run them in order. When in doubt, sequential is cheaper than
-untangling a conflict.
-
-**Checkpoint long builds.** Every 3-4 chunks, record token usage (Step 3) and suggest the user
-continue in a fresh session with `/wf-build {TICKET}`: it resumes from the doc and git history,
-and a fresh context is cheaper than a long one. Guidance, not a hard stop.
-
-## Step 2: Rule-compliance review (capped)
-
-When all chunks are ticked:
-
-1. Determine the base: `git symbolic-ref --quiet refs/remotes/origin/HEAD | sed 's@^refs/remotes/@@'`,
-   falling back to `origin/main` → `main` → `master`. Range = `$(git merge-base HEAD "$BASE")..HEAD`.
-   **Bring in `main` first**, so that the review and the tests judge what will be merged. Not when you are on
-   the default branch or there is no remote. `git fetch origin`, then
-   `git rev-list --count HEAD..{BASE}`: 0 means up to date. Otherwise `git merge --no-edit {BASE}`, or a
-   rebase if the project's rules ask for one. On a conflict, run `git merge --abort` (or
-   `git rebase --abort`), show the files and what both sides changed, and let the user decide who solves
-   it; go on when the branch is up to date. If the fetch fails, say so and go on; item 7 records it. Then
-   take the range again: after a merge it starts at `main`'s last commit.
-2. Dispatch a fresh `phiwer:code-reviewer` (or the project's `.claude/agents/compliance-reviewer.md`
-   if it exists) with the doc path and that range. If `agy.roles` in `project-config.json` lists
-   `code-reviewer`, read `{SKILL_DIR}/../../references/agy.md` and follow it, in both passes.
-3. Fix every Blocker/Major. Small fixes you may make yourself; anything bigger, dispatch an
-   implementer with the doc path, the chunk it belongs to, and nothing else, after first adding
-   the finding to As-built so the doc carries it. Fold each fix into the commit of the chunk it
-   corrects where practical (fixup + autosquash), otherwise a follow-up commit; always a follow-up commit when
-   `main` was merged, since autosquash would undo the merge. Note
-   `git rev-parse HEAD` before fixing.
-   **Guardrails:** each fix goes through "Every chunk" before it is committed, with
-   `--chunk all`, since a fix may touch any file of the ticket.
-4. **Second pass, scoped:** only the fix commits (`{sha-before-fixes}..HEAD`), with a new
-   reviewer. Never re-review the whole range.
-5. **Cap at 2 passes.** If pass 2 isn't CLEAN, stop and report the residual items to the user
-   plainly; a human decides.
-6. Run the project's full test and static-analysis commands (see CLAUDE.md). Delegate the run
-   to a subagent that reports counts and failures only, not full logs. With
-   guardrails, first run all checks once yourself, then the CLAUDE.md commands that are not among them:
+   If it needs more than the doc has, that is a gap to fix in the doc. Set the `model` and `effort` of the Agent call from the doc's
+   `implementer` (default `opus`) and `implementer_effort` (default `medium`), the same for every dispatch of the ticket.
+2. **Verify,** whatever the answer says:
    ```bash
-   python3 "{GR}" --all --report ".claude/workflow/{TICKET}-guardrails.json"
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" {TICKET}; git log -1 --format='%H, parent %P%n%B'
    ```
-7. **Record the result in the doc.** `/wf-close` may run in another session that can't see this
-   conversation, so the doc must carry the evidence. Append one line under `### Chunk progress`
-   and commit it alone (ticket prefix, e.g. `{TICKET} Record build review result`):
+   Go on only when three things hold: the chunk is `done`, `uncommitted` is `none`, and exactly one commit was added since
+   the dispatch, the one that `ticket.py` names (it is `HEAD`, and its only parent is `{base}`). Otherwise show the user what differs and ask;
+   do not commit in the implementer's place, and never reset.
+3. **Into the doc,** from the message of the chunk's commit, not the diff: each `Deviation:` and `Not seen failing:` goes into
+   As-built, each `Gap:` where it belongs in the doc. Tick the chunk, with its `Attempts:` if there are any
+   (`- [x] Chunk 2: … (attempts: 2)`). Commit the doc alone:
+   `git add -- {doc path} && git commit -m "{TICKET} Record chunk {n}" -- {doc path}`.
+   Tell the user in a line or two, and go on with the next chunk.
+
+**STOPPED or BLOCKED:** bring the question to the user with your recommendation. Write the decision into the doc
+(Implementation, Alternatives or As-built), commit the doc alone, and dispatch a *new* implementer for the same
+chunk; it goes on from the uncommitted files. A decision that changes the design materially (a new public
+interface, another aggregate or transaction boundary) goes back through `/wf-design`: say so and let the user choose.
+
+**Long builds.** Every 3-4 chunks, record token usage (Step 3) and suggest a fresh session with
+`/wf-build {TICKET}`: it is cheaper than a long one.
+
+## Step 2: Review (at most 2 passes)
+
+1. **Bring in `main` first,** so that the review judges what will be merged; not on the default branch or without a remote.
+   `{BASE}` = `git symbolic-ref --quiet refs/remotes/origin/HEAD | sed 's@^refs/remotes/@@'`, else `origin/main`, `main` or `master`. `git fetch origin`, and if
+   `git rev-list --count HEAD..{BASE}` is not 0: `git merge --no-edit {BASE}`, or a rebase if the project's rules ask
+   for one. On a conflict, abort it, show the files and what both sides changed, and let the user decide who
+   solves it. If the fetch fails, say so and go on.
+2. **Pass 1:** a fresh `phiwer:code-reviewer` (or the project's `.claude/agents/compliance-reviewer.md`) with the doc
+   path and the range `$(git merge-base HEAD {BASE})..HEAD`. If `agy.roles` in `project-config.json` lists `code-reviewer`,
+   follow `${CLAUDE_PLUGIN_ROOT}/references/agy.md`, in both passes.
+3. **Fixes.** Write all Blocker and Major findings to `.claude/workflow/{TICKET}-findings.md`. Dispatch one fresh implementer as in Step 1,
+   with `Chunk: all`, `--chunk all`, and a last line `Findings: .claude/workflow/{TICKET}-findings.md`. A fix is a
+   follow-up commit, never folded into a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added, with
+   the line `Workflow: {TICKET} fix`. Its lines go into the doc like those of a chunk.
+4. **Pass 2,** only over the fixes (`{base}..HEAD`), with a new reviewer. If it isn't CLEAN, stop fixing: a human decides.
+5. **Tests.** A subagent runs the project's full test and static-analysis commands (CLAUDE.md) and, with guardrails, first
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --all --report .claude/workflow/{TICKET}-guardrails.json`.
+   It reports counts and failures only. A failure is a finding too: its fix goes through 3 and 4 and counts as a review
+   pass, so after pass 2 it stays open. Run the tests again after a fix.
+6. **Record the result,** whatever it is, under `### Chunk progress`, and commit the doc alone. CLEAN only when no Blocker or
+   Major is open and everything passed, since `ticket.py` reads only that word:
    ```
-   - Build review: {CLEAN | VIOLATIONS: <residual items>} after {n} pass(es) on {base-sha}..{head-sha}; {test/static-analysis commands} {green | <failures>}; main: {up to date | merged <sha> | not checked: <reason>}
+   - Build review: {CLEAN | VIOLATIONS: <what is open>} after {n} pass(es) on {base-sha}..{head-sha}; {commands} {green | <failures>}; main: {up to date | merged <sha> | not checked: <reason>}
    ```
-   `{head-sha}` is HEAD at the time of the last review and test run, before this commit. Run
-   this step whatever the outcome, including after stopping at the pass cap.
-   With guardrails, end the line with `; guardrails: PASS` or `; guardrails: FAIL <check id>`.
+   `{head-sha}` is `HEAD` before this commit. With guardrails, end with `; guardrails: PASS` or `; guardrails: FAIL <check id>`.
 
 ## Step 3: Record and close
 
-1. Record token usage with phase key `wf-build`, or `wf-build-s2`, `-s3`… if the context
-   already has a `wf-build*` entry (each session records its own row):
+1. **Token usage.** `{phase-key}` is `wf-build` when no row of `{specDir}/token-ledger/{TICKET}.csv` in this worktree has it in the `phase`
+   column, else the next number (`wf-build-s2`, `-s3`), also for a second recording in one session:
    ```bash
-   TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
-   if [ -f "$TU" ]; then
-     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
-   else
-     echo "token-usage: script not found, skipping (best-effort)"
-   fi
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    ```
-   The ledger's `subagent_total` column is the implementers' and reviewers' share; the
-   `scope=subagent` rows split it per agent type, model and effort, with dispatch counts and
-   outcomes (implementer DONE/STOPPED/BLOCKED, reviewer CLEAN/VIOLATIONS).
-2. Set `lastPhase: "wf-build"` in `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`
-   (absolute path; a relative one resolves inside the worktree). If you entered a worktree in
-   Step 0, this write is refused by worktree isolation — write the worktree's own
-   `.claude/workflow/{TICKET}-context.json` instead and say so in the Step 3 summary, so the
-   user knows the main-root copy is stale.
-3. Display: chunks built, commits, review verdict and passes, test result, anything handed to
-   the user.
-4. **Close.** If the review is CLEAN, the tests and guardrails passed and nothing is left for the user, go on
-   in this session: read `{SKILL_DIR}/../wf-close/SKILL.md` and follow it for this ticket, from its Step 0.
-   It still asks the user about manual criteria, rule changes and the pull request. Otherwise don't close; say what is
-   open, and:
-   > **Next**: when that is settled, run `/wf-close {TICKET}`.
+   If it fails, say so and go on. Commit the ledger alone, by name (`{TICKET} Record token usage`).
+2. Show: chunks built, commits, verdict and passes, test result, what is left to the user.
+3. **Close** when the review is CLEAN and nothing is left for the user: read
+   `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. It still asks about manual criteria, rule changes
+   and the pull request. Otherwise say what is open, and:
+   > **Next**: when that is settled, run `/wf-build {TICKET}`.
