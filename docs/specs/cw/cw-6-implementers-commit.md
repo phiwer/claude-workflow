@@ -36,7 +36,7 @@ from before 2.5 goes. `CW-5` (`docs/specs/archive/cw/cw-5-ticket-state.md`): sti
 - A3: Mistakes that pass the checks can wait for the review at the end. Accepted by the user, 2026-12-31; if wrong: later chunks build on them, and AC15 shows it.
 - A4: A line `` !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"` `` in a skill runs when the skill loads and puts the output in its place. `$0` is the
   first argument. Without one it becomes the shell's name, which `ticket.py` answers with `none given`; text after the ID, quotes included, does no harm.
-  Verified by a trial on 2026-12-31 with Claude Code 2.1.358. It does not run when a file is only read.
+  Verified by a trial on 2026-12-31 with Claude Code 2.1.358. It does not run when a file is only read. `awk '{print $1}'` in a skill's text stays as it is.
 - A5: A question of the hook in a subagent reaches the user and names the subagent. Verified in https://code.claude.com/docs/en/sub-agents.md.
 
 ## Architecture decision
@@ -156,13 +156,13 @@ flowchart TB
 ## Plan
 **Per chunk,** `/wf-build` dispatches a fresh implementer, one at a time. That one sees its new tests fail, writes the code, runs the guardrails in chunk mode,
 repairs what they find and commits with a `Workflow:` line. Without guardrails it runs the project's tests instead, with the same limit of 3 attempts. `/wf-build` then
-runs `ticket.py`: only a commit counts as done, whatever the answer says. From the commit message, not the diff, it writes deviations and unseen
+runs `ticket.py`, and goes on only when three things hold, whatever the answer says: the chunk is `done`, `uncommitted` is `none`, and exactly one commit was added since the dispatch, the one that `ticket.py` names. Otherwise it shows the user what differs. From the commit message, not the diff, it writes deviations and unseen
 tests into As-built and gaps where they belong in the doc, and it ticks the chunk with its attempts (`(attempts: 2)`), in a commit of the doc alone. A chunk that is committed but not ticked, after an interruption, gets the same.
 
 **The gate** keeps an implementer from passing with a weaker mode. A pass records its ticket and chunk, and a commit whose message names a chunk needs the pass of that chunk.
 A commit without the line goes on as today, but its chunk does not count as done, and the line cannot be added later without a new pass.
 
-**After the review,** all fixes of a pass go to one fresh implementer, which gets the findings as a file. Fixes are follow-up commits, never folded into the chunk's commit. `/wf-close` does the same for small gaps it
+**After the review,** all fixes of a pass go to one fresh implementer, which gets the findings as a file. Fixes are follow-up commits, never folded into the chunk's commit. `/wf-build` goes on only when `uncommitted` is `none` and exactly one commit was added, with the `fix` line. Its `Deviation:` and other lines go into the doc like those of a chunk. A test or check that fails at the end of the build is a finding too; its fix counts as a review pass, so the limit of two passes holds. `/wf-close` does the same for small gaps it
 finds; a larger one still becomes a new chunk. So no session edits code, except for a small ticket, and for a merge conflict with `main` when the user asks the session to solve it.
 
 **The skills start from `ticket.py`.** `/wf-build`, `/wf-design` and `/wf-close` run it when they load, and their pages on finding the doc and the worktree go. The context
@@ -217,9 +217,10 @@ give the failed check or the question, the options and its own choice.
 **The gate** looks for the lines `Workflow: <ID> chunk <n>` and `Workflow: <ID> fix`, read as `ticket.py` reads them: `chunk 02` and trailing spaces count.
 - **Where:** the values of `-m` and `--message` without their quotes, the lines of the command as typed (for `-m "$(cat <<'EOF' … )"`), and the file of `-F` or `--file`, taken from the commit's folder. In a command that cannot be split into words only the typed lines are looked at.
 - **When:** after the exceptions for a merge and for free paths after `--`, but before the one for a tree without changes that need a pass. In such a tree a line is refused, so `--amend` and `--allow-empty` cannot add one. A chunk that
-  changes only free files is committed by naming them. A missing line is repaired with `git reset --soft HEAD~1`, a new run and a new commit.
+  changes only free files is committed by naming them. The implementer looks at its commit before it answers, and repairs a missing line with `git reset --soft HEAD~1`, a new run and a new commit. The session never resets.
+- **Amend:** for `--amend` without a new message, when changed files need a pass, the lines of the message of `HEAD` count. So a chunk's commit cannot take in files after a weaker run.
 - **Fits:** a `chunk` line needs a record of that ticket and that chunk; a `fix` line one of that ticket with chunk `all`. Each line found must fit.
-- **Unreadable:** when the command has such text but not as a whole line in one of these places, as with `--trailer` or `$'…'`, it is refused with the request to use `-F <file>`. So is a file of `-F` that cannot be read, and `-F -`.
+- **Unreadable:** when the command has the text `Workflow: <ID> chunk <n>` or `Workflow: <ID> fix`, but not as a whole line in one of these places, as with `--trailer` or `$'…'`, it is refused with the request to use `-F <file>`. So is a file of `-F` that cannot be read, and `-F -`, also without a line, since the gate cannot know.
 
 Otherwise it refuses:
 ```
@@ -227,6 +228,7 @@ Commit refused: the message says "Workflow: TRA-1544 chunk 2", but the last pass
 Run chunk mode for what the message says, never --change.
 ```
 The other endings are `was for all chunks of TRA-1544`, `was for one without a ticket` and `was in change mode`; without changes that need a pass it says `but no changed file needs a pass`, and names the repair.
+Without any record the refusal of today comes. A chunk record from 5.9.0, without `ticket`, counts as one without a ticket.
 
 **`/wf-build`** acts on the state that `ticket.py` prints:
 
@@ -235,7 +237,7 @@ The other endings are `was for all chunks of TRA-1544`, `was for one without a t
 | `approved`, `building` | build the next open chunk |
 | `built`, `review: none` | review |
 | `built`, `review: clean` | close |
-| `built`, `review: violations` | show what is open and ask the user |
+| `built`, `review: violations` | show what is open and ask the user: fix it, with one more review pass over the fixes and a new review line, or stop |
 | `none`, `draft`, `closed`, `unclear` | build nothing; show the lines and `next` |
 
 `/wf-close` goes on with every `built` state; when `review` is not `clean`, it runs the review first, as today. `/wf-design` goes on with `none` and `draft`, and offers to reopen
@@ -244,9 +246,10 @@ The other endings are `was for all chunks of TRA-1544`, `was for one without a t
 When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with its path); if that is refused, it asks the user to start the session there. `/wf-close` offers to remove it when it is not the main checkout. The argument is a ticket ID; a doc path is no longer accepted.
 
 - `phiwer/skills/wf-build/SKILL.md` has at most 9,000 bytes (now 11,034).
-- In every skill the phase key of the token script (`wf-build`, `wf-build-s2`) follows from the `phase` column of the ticket's ledger, not from the context file. The path after `--context` stays as it is.
+- In every skill the phase key of the token script (`wf-build`, `wf-build-s2`) follows from the `phase` column of the ticket's ledger in the current worktree, not from the context file: the plain key when no row has it, else the next number, also for a second recording in one session. The path after `--context` stays as it is.
   `/wf-close` deletes that file, and the one in the ticket's worktree if there is one.
-- `/wf-design`, `/wf-build` and `/wf-close` commit the ledger by name after they have written it, also without guardrails. `/wf-discover` still commits nothing.
+- `/wf-design`, `/wf-build` and `/wf-close` commit the ledger by name after they have written it, also without guardrails. `/wf-discover` still commits nothing. It
+  resumes from the latest snapshot in its folder, and keeps its `--context` path.
 - `/wf-design` checks before it creates a doc whether git ignores it. If so it stops, says that specs have to be committed, and names the ignore rule (`git check-ignore -v`), which the user removes.
 - New work on a ticket gets new chunk numbers, never one that has a commit. Whoever adds a chunk after a review also changes the start of the old line to `- Earlier build review:`, so that `ticket.py` prints `review: none` and
   the build reviews again. That is `/wf-design` when it reopens a ticket, and `/wf-close` for a larger gap.
@@ -262,13 +265,14 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 - AC2: After a pass of change mode, of another chunk, of `all` or of another ticket, that commit shall be refused with the message under Interfaces, also when only one of two `Workflow:` lines does not fit. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC3: A `fix` line shall go on after a pass with `--chunk all` and be refused after a pass for one chunk. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC4: With `-F -`, a file that does not exist, `--trailer "Workflow: T-1 chunk 1"` or the line inside `$'…'`, the commit shall be refused, also after the right pass; with `chunk 01` it shall be judged as `chunk 1`. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC5: A commit without a `Workflow:` line, `--amend --no-edit`, a merge, and a commit that names only free paths shall be judged as before. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC17: After a pass of change mode, `--amend --no-edit` on a commit with a `chunk` line shall be refused, and on one without shall go on. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC5: A commit without a `Workflow:` line whose message the gate can read, a merge, and a commit that names only free paths shall be judged as before. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC16: In a tree without changes, `--amend` or `--allow-empty` with a `chunk` line shall be refused. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC6: The record shall have `ticket` and `chunk` as under Interfaces, also for a doc without `ticket:`. Test: `phiwer/scripts/tests/test_run_guardrails.py`
 - AC7: `implementer.md` shall name the lines `Workflow:`, `Deviation:`, `Not seen failing:`, `Gap:` and `Attempts:` and the brief's lines, and no longer say that it must not commit. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC8: `/wf-build` shall run `ticket.py` when it loads and after each implementer, not mention `git diff` in its chunk loop, and have at most 9,000 bytes. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC9: The implementer's instructions shall say: after `Attempts` failed runs, `STOPPED` with the failed check, and commit nothing. Test: `phiwer/scripts/tests/test_plugin.py`
-- AC10: `/wf-build` shall say: `DONE` while `ticket.py` says `open`: show it to the user and do not commit in its place. Test: `phiwer/scripts/tests/test_plugin.py`
+- AC10: `/wf-build` shall name the three conditions after each implementer, and say that it otherwise shows the user what differs and does not commit in the implementer's place. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC11: The skill `wf-clear-context` and the names `deleteSpecOnClose`, `designDir`, `legacyDocDir`, `archiveDir`, `worktreePath` and `docPath` shall be gone from the Markdown files of `phiwer/`, and
   `-context.json` shall be there only in calls of the token script and where `/wf-close` deletes the file. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC12: `/wf-design` and `/wf-close` shall run `ticket.py` when they load. Test: `phiwer/scripts/tests/test_plugin.py`
@@ -282,7 +286,7 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 
 ## Boundaries
 - **Impact:** `wf-clear-context`, `deleteSpecOnClose`, `designDir`, `legacyDocDir`, `archiveDir`, `worktreePath`, `docPath`, `lastPhase`: chunks 2 and 3. `lastPhase` stays in `record-token-usage.py`, which
-  ignores it in old files; `--design-dir` and `--archive-dir` stay options of `check-rule-citations.py`. The mode "local only" of `/wf-init` hides the
+  ignores it in old files. Chunks in parallel: also in the templates, chunk 2; `--design-dir` and `--archive-dir` stay options of `check-rule-citations.py`. The mode "local only" of `/wf-init` hides the
   workflow's own files, but no longer `specDir`, so the ledger is visible too. Archived specs and `docs/discovery/` keep the old names: they are history.
 - **Out of scope:** the option `worktreesEnabled`; a shorter `/wf-design` (CW-7) and `/wf-init` (CW-8); changes of `ticket.py`; tickets that were started before.
 - **Stop if:** the gate refuses a commit of an implementer after a pass for its chunk, or `ticket.py` has to change.
@@ -292,11 +296,13 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 | Chunk | File | Change | For |
 |-------|------|--------|-----|
 | 1 | `phiwer/scripts/run-guardrails.py`, `phiwer/scripts/tests/test_run_guardrails.py` | `ticket` and `chunk` in the record; may change existing tests: one compares the whole record | AC6 |
-| 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | Compare the message with the record | AC1, AC2, AC3, AC4, AC5, AC16 |
+| 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | Compare the message with the record | AC1, AC2, AC3, AC4, AC5, AC16, AC17 |
 | 1 | `phiwer/references/guardrails.md` | The gate and the record: which chunk a pass was for | AC2 |
 | 2 | `phiwer/agents/implementer.md` | Runs the guardrails, repairs, commits; brief, commit and answer as under Interfaces; review fixes from a findings file | AC7, AC9, AC14 |
-| 2 | `phiwer/skills/wf-build/SKILL.md` | Directs only; starts from `ticket.py`; the table of states; no parallel chunks; fixes as follow-up commits by an implementer | AC8, AC10, AC14, AC15 |
+| 2 | `phiwer/skills/wf-build/SKILL.md` | Directs only; starts from `ticket.py`; the table of states; no parallel chunks; fixes as follow-up commits by an implementer; no context file, no removed options, the phase key from the ledger | AC8, AC10, AC14, AC15 |
 | 2 | `phiwer/references/guardrails-build.md` | Who runs what. Kept: "Every commit", "The doc is committed" and the preflight. Gone: the step for docs outside `specDir`, "Clean tree" (now for every build, in the skill), and all that the implementer does now | AC7, AC14 |
+| 2 | `phiwer/references/guardrails.md` | `maxAttempts` counts the runs of one implementer; the implementer runs the script | AC9 |
+| 2 | `phiwer/skills/wf-design/references/templates/default.md`, `phiwer/skills/wf-design/references/templates/frontend.md`, `phiwer/skills/wf-design/references/templates/ddd-hexagonal.md` | Chunk notes no longer ask what can run in parallel | AC8 |
 | 2 | `phiwer/scripts/tests/test_plugin.py` | `BuildTest` | AC7, AC8, AC9, AC10 |
 | 3 | `phiwer/skills/wf-clear-context/SKILL.md` | Delete | AC11 |
 | 3 | `phiwer/skills/wf-design/SKILL.md`, `phiwer/skills/wf-close/SKILL.md` | Start from `ticket.py`; no context file, no removed options, no search in old folders. Design: new chunk numbers after a reopening; stop when git ignores the doc. Close: fixes by an implementer; when it is read by `/wf-build`, run `ticket.py` itself | AC11, AC12, AC13 |
@@ -305,7 +311,7 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 | 3 | `phiwer/scripts/tests/test_plugin.py` | `RemovedPartsTest`; may change existing tests: those that quote `/wf-close` Step 0 | AC11, AC12, AC13 |
 | 3 | `README.md`, `phiwer/.claude-plugin/plugin.json` | The flow, guardrails in a build, config, worktrees, an upgrade note; version 6.0.0 | AC15 |
 
-Chunk notes: 2 needs 1, and 3 needs 2.
+Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points at parts of `/wf-build` that are gone; the branch is not used for other tickets before 3 is built.
 
 ### Chunk progress
 - [ ] Chunk 1: The gate knows which chunk a pass was for
