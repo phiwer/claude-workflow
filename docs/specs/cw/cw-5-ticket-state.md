@@ -137,13 +137,12 @@ flowchart TB
 ```
 
 ## Plan
-**Find the doc.** A doc of the ticket is a Markdown file `<id in lower case>-*.md` in `<specDir>/<prefix>/`, or else in
-`<specDir>/archive/<prefix>/`, whose frontmatter has that `ticket:`. The script looks in every worktree of the repo that has a folder on
+**Find the doc.** A doc of the ticket is a Markdown file `<id in lower case>-*.md` in `<specDir>/<prefix>/` (`cw` for `CW-5`), or else in
+`<specDir>/archive/<prefix>/`, whose frontmatter has that `ticket:`, in upper or lower case; other files are ignored. The script looks in every worktree of the repo that has a folder on
 disk. Two docs in one folder of any worktree make the state `unclear`; other names in other worktrees are copies like any other.
 
 **Choose the copy.** Several worktrees can hold the doc, for example approved on `main` and half built in another. The ticket commits of
-a copy are the commits reachable from its `HEAD` that change a file `<id in lower case>-*.md` in either folder (merges not counted,
-`--full-history`), or have a line that starts with `Workflow: <ID> `. The copy
+a copy are the commits reachable from its `HEAD` that change a file `<id in lower case>-*.md` in either folder (`--full-history`), or have a line that starts with `Workflow: <ID> `. Merge commits never count. The copy
 whose ticket commits include those of every other copy is the newest and counts. If several have the same ones, the current worktree
 counts when it is among them, else the first in `git worktree list`. So the start folder matters only between copies with the same
 ticket commits, and changes their state only when one has uncommitted edits of the doc. If no copy includes all others, they have diverged: `unclear`.
@@ -187,16 +186,18 @@ next: /wf-build CW-6
 | `unclear` | anything else | `ask the user` |
 
 - A ticket ID matches `[A-Za-z][A-Za-z0-9]*-\d+` and is printed in upper case. A key without a value, such as a missing `tier`, is left out.
-- For `none` the output is `ticket`, `state` and `next`. For `unclear` it is `ticket`, `state`, `reason: <one sentence>`, one line
+- For `none` the output is `ticket`, `state` and `next`; without a valid ID it is as in AC10. For `unclear` it is `ticket`, `state`, `reason: <one sentence>`, one line
   `copy: <absolute path of the doc> (<branch>)` for each doc found, and `next`. The other states print all keys.
 - The chunks are the numbers in the Implementation table, in ascending order; their titles come from Chunk progress. A table that is
   missing, unreadable or without rows makes an `approved` doc `unclear`; for any other status the chunk lines are left out. A chunk is `done <commit> <title>`,
   with the first commit in the order of `git log`; `ticked, no commit line <title>`; or `open <title>`. A commit for a chunk that is not in the table gives
-  `chunk 7: done <commit> (not in the doc)` and does not count for the state. Commits are shown with 8 characters.
+  `chunk 7: done <commit> (not in the doc)`, in its place in the order, and does not count for the state. Without a title in Chunk
+  progress the line ends before it. Commits are shown with 8 characters.
 - `review` is `clean`, `violations` or `none`, from the last line under `### Chunk progress` that starts with `- Build review: CLEAN` or
   `- Build review: VIOLATIONS`. As-built can have lines that start in a similar way.
 - `guardrails` is `active` when `HEAD` of that worktree has `.claude/guardrails.json`, else `inactive`.
-- `uncommitted` lists the changed files of that worktree, sorted and separated by `, `, or `none`.
+- `uncommitted` lists the changed files of that worktree, as `changed_files` gives them, sorted and separated by `, `, or `none`; at most 20, then
+  `, and <n> more`. During a merge conflict it is `unmerged paths`, and the state is printed as usual.
 - Reuse from `phiwer/scripts/run-guardrails.py`, loaded as `phiwer/scripts/check-spec.py` does: `git`, `free_paths` for `specDir`,
   `parse_implementation_table`, `changed_files`.
 
@@ -222,6 +223,8 @@ Each test builds a temporary repo. All are in `phiwer/scripts/tests/test_ticket.
   the reason. Test: `phiwer/scripts/tests/test_ticket.py`
 - AC12: A line `- Build review: CLEAN` in As-built shall not count: `review: none`. Test: `phiwer/scripts/tests/test_ticket.py`
 - AC13: A worktree whose folder was deleted without `git worktree remove` shall be skipped. Test: `phiwer/scripts/tests/test_ticket.py`
+- AC14: With an unmerged file in the counting worktree, the script shall print the state as usual and `uncommitted: unmerged paths`.
+  Test: `phiwer/scripts/tests/test_ticket.py`
 - Default: exit 0 and `unclear` with the reason, because a skill needs the text and not an error.
 - Unchanged: nothing is written, committed or switched; the working trees and `git status` are the same before and after a run.
 
@@ -235,7 +238,7 @@ Each test builds a temporary repo. All are in `phiwer/scripts/tests/test_ticket.
 
 | Chunk | File | Change | For |
 |-------|------|--------|-----|
-| 1 | `phiwer/scripts/ticket.py`, `phiwer/scripts/tests/test_ticket.py` | The script and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC11, AC12, AC13 |
+| 1 | `phiwer/scripts/ticket.py`, `phiwer/scripts/tests/test_ticket.py` | The script and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC11, AC12, AC13, AC14 |
 
 Chunk notes: one chunk. No new version of the plugin.
 
@@ -250,7 +253,7 @@ None
 - [ ] 2. Assumptions challenged
 - [x] 3. First design proposed by Claude, argued to a choice
 - [x] 4. Alternatives recorded
-- [ ] 5. File-level plan and acceptance criteria, spec check passes
+- [x] 5. File-level plan and acceptance criteria, spec check passes
 - [ ] 6. Goldfish clean (large: critic clean too)
 - [x] 7. Architecture decision made by the user
 
