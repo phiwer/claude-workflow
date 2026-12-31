@@ -416,12 +416,17 @@ class InitTest(unittest.TestCase):
 
     def test_the_guardrails_are_written_after_the_last_answer(self):
         self.assertRegex(one_line(read(self.GUARDRAILS)),
-                         r"\"Use these\", or after \"Change them\"[^.]*first run[^.]*only after the last answer")
+                         r"\"Use these\", or after \"Change them\"[^.]*\. In a first run[^.]*only after the last answer")
 
-    def test_a_changed_spec_folder_names_the_outdated_guardrail(self):
-        self.assertRegex(one_line(read(self.SKILL)),
-                         r"## Later run .*`specDir` changes and `\.claude/guardrails\.json` has a check with `--spec-dir`"
-                         r".*last message.*by hand")
+    def test_every_run_names_a_guardrail_with_another_spec_folder(self):
+        text = one_line(read(self.SKILL))
+        self.assertEqual(1, text.count("--spec-dir"))
+        self.assertRegex(text, r"## Last message .*In every run, when an existing `\.claude/guardrails\.json` has a "
+                               r"`--spec-dir` that differs from the chosen `specDir`[^.]*by hand")
+
+    def test_the_docs_check_is_copied_only_when_it_is_chosen(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"## The file .*copy of the docs check only when that check is in the checks")
 
 
 if __name__ == "__main__":

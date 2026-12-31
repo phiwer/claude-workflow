@@ -35,7 +35,8 @@ the docs check only when it passes: with an old problem in it, every build would
   ```
 - **It fails:** leave it out. The last message shows what it found, and how to add it by hand when that is fixed: copy the
   script (give its full path) to `.claude/checks/check-docs.py`, unless a copy is there, and put the entry above
-  first in `checks`, with the same options as in the run. For finished specs outside the archive, also give the command that moves them:
+  first in `checks`, with the same options as in the run. For finished specs outside the archive, also give the command
+  that moves them:
   `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" --all --spec-dir "{specDir}"`.
 
 ## Paths
@@ -51,8 +52,9 @@ does not have, apart from the first four:
 
 ## The file
 
-After "Use these", or after "Change them" with the changes taken in, write this file and the copy of the docs check, in a
-first run only after the last answer of `/wf-init`:
+After "Use these", or after "Change them" with the changes taken in, write this file, and the copy of the docs check only
+when that check is in the checks that the user settled on. In a first run, write only after the last answer of
+`/wf-init`:
 
 ```json
 {

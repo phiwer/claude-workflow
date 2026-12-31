@@ -120,8 +120,6 @@ Do both in a first run, and name them in the last message:
    nothing changed, and stop.
 3. Otherwise ask what to change, unless the user has said it, and then only the questions above for what they name, with
    the present value first.
-   - The spec folder: when `specDir` changes and `.claude/guardrails.json` has a check with `--spec-dir`, that path is out
-     of date. Don't change the file; the last message names the line, for the user to edit by hand.
    - The roadmap: any file in the repo, also when none of the three is in the root.
    - `discoveryDir`: set by hand; show the line to add.
    - The guardrails, when `.claude/guardrails.json` exists: the user edits it by hand. The format is in
@@ -140,8 +138,9 @@ Keep it short:
   If git ignores one of the last two (`git check-ignore -v <path>`), show the rule: it can't take effect. The files in
   `.claude/workflow/` and `.claude/settings.local.json` are for this clone only.
 - **Guardrails:** they are active once `.claude/guardrails.json` is committed, and CI should run the same checks and
-  protect the same paths. After a change of `specDir`: the line with the old `--spec-dir`, to edit by hand. When the docs
-  check was left out: why, and how to add it by hand (in `guardrails-setup.md`).
+  protect the same paths. When the docs check was left out: why, and how to add it by hand (in `guardrails-setup.md`).
+  In every run, when an existing `.claude/guardrails.json` has a `--spec-dir` that differs from the chosen `specDir`,
+  name that line for the user to edit by hand.
 - **Gaps**, only those that exist. Name them, and don't offer to write anything:
   - No `AGENTS.md` or `CLAUDE.md` that names the build and test commands. Every subagent reads these files.
   - No architecture test, although the stack has a tool for it, such as ArchUnit for Java.
