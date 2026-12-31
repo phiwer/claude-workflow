@@ -287,7 +287,7 @@ Chunk notes: 2 needs 1.
 
 ### Chunk progress
 - [x] Chunk 1: The gate and the record
-- [ ] Chunk 2: The skills use it
+- [x] Chunk 2: The skills use it
 
 ## Gates
 - [x] 1. Problem stated and agreed
@@ -307,3 +307,6 @@ Chunk notes: 2 needs 1.
 - Chunk 1: `git diff --output` (also with `log` and `show`) is not harmless, because it writes a file.
 - Chunk 1: each git call of the gate stops after 25 seconds, so that a hanging one refuses before the hook's own timeout.
 - Chunk 1: not seen failing: `test_a_run_without_a_verdict_leaves_no_record`, in its final form. The gate tests failed first against a stub that always exits 1.
+- Chunk 2: `wf-close` Step 1 also says to run and commit a fix before Step 2 edits the doc, because chunk mode fails on a changed doc.
+- Chunk 2: before a doc outside `specDir` is moved, other changed files are settled or stashed, because the change-mode run judges those too.
+- Chunk 2: accepted gap: `/wf-design` can resume a draft in `docs/design`, which is not free. Its commit is refused until change mode passes; the refusal gives the command, the skill does not.

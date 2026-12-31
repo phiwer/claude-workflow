@@ -251,9 +251,9 @@ ignored.
 
 **The script** is `phiwer/scripts/run-guardrails.py` (stdlib Python). `/wf-build` runs it for
 you; you can also run it by hand from the repo root. It never edits, reverts, stages or commits
-anything, and it reads the config and the design doc from commits, never from the working tree,
-so an implementer cannot change its own verdict. The config path is fixed; there is no
-`--config` option.
+anything; it only records a pass for the commit gate. It reads the config and the design doc from
+commits, never from the working tree, so an implementer cannot change its own verdict. The config
+path is fixed; there is no `--config` option.
 
 ```
 python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k> --report <path>
@@ -265,12 +265,12 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
 | Option | Used in | Meaning |
 |--------|---------|---------|
 | `--chunk <n\|all>` | chunk mode | Judge the uncommitted change against chunk `n`'s rows, or every chunk's rows for `all` (review fixes), then run the checks. |
-| `--change` | change mode | For a small ticket without a design doc: judge protected files and existing tests in the uncommitted change, then run the checks. |
+| `--change` | change mode | For a change outside a chunk, such as a small ticket without a design doc: judge protected files and existing tests in the uncommitted change, then run the checks. |
 | `--allow <path>` | change | A protected file or existing test that you let this change touch. Can be repeated. |
 | `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
 | `--preflight` | preflight mode | Judge nothing and run no check: validate the config and the Implementation table, list the protected paths the doc authorizes, bare file names that look like abbreviated paths, and files already changed. |
 | `--doc <path>` | chunk, preflight | The design doc. Required in both; not allowed with `--all`. |
-| `--base <sha>` | chunk | `HEAD` as recorded before the implementer was dispatched. The config and doc are read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
+| `--base <sha>` | chunk, change | `HEAD` as recorded before the change was made. The config and doc are read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
 | `--attempt <k>` | chunk | Integer ≥ 1, copied into the report. |
 | `--report <path>` | all modes | Where the JSON report is written. Always required; an existing file there is deleted at start. |
 
@@ -291,6 +291,20 @@ the doc allows the build to change. After each implementer reports DONE the chec
 The implementer does not edit the design doc while guardrails are active; it reports deviations
 and the build session records them. At the end of the build the checks run once more, next to
 the test commands in `CLAUDE.md`.
+
+**The commit gate.** A hook of the plugin runs before each git command of Claude. In a repo with guardrails
+in `HEAD`, it refuses a `git commit` unless the files are exactly the ones that passed the last run, also in
+a subagent and after you resume a session. Your own commits outside Claude are not affected.
+
+- **No pass needed:** the files under `specDir` and the `roadmapFile`, when only those have changed or when the
+  commit names only those, unless the config protects them. Also the commit that ends a merge.
+- **You are asked** at the commit when it changes a protected file or an existing test, also when the design doc
+  or `--allow` permits that.
+- **Changing `.claude/guardrails.json`:** commit it yourself, outside Claude; no run passes with it. If the file in
+  `HEAD` is invalid, every commit of Claude is refused, except during a merge, until you repair it.
+- **`python3` or the script is missing**, for example after a plugin update in a running session: every git command
+  of Claude is refused, in every repo, and the message names the missing file. Restart the session, or
+  disable the plugin.
 
 **Rule coverage.** A check names the rules it enforces in `rules`: ADR paths matched by
 `ruleFiles`, or ids of prose rules in `CLAUDE.md` and `.claude/rules/*.md`, written as a
@@ -314,9 +328,11 @@ is superseded, deprecated or rejected, or an id is defined twice), `2` on an unr
 else `0`.
 
 **Limits.**
-- The verdict is deterministic; asking for it is not. The build session, a language model, is
-  instructed to run the script before every commit and could skip it, until a later headless
-  runner owns the commit.
+- The commit gate sees only `git commit` itself, not a commit that another command makes: `git merge`,
+  `git rebase`, a script, `bash -c "git commit"` or a git alias. It does not look at pushes, and
+  `claude --bare` runs no hooks.
+- A commit of only a part of the files that passed, or of an older staged version, goes on. The checks at the
+  end of the build and CI judge the result.
 - The script sees only what `git status` shows. A file hidden from it (`git update-index
   --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
 - Growing a shrink-only baseline is a human edit.
