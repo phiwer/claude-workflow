@@ -167,7 +167,8 @@ does it at once and moves the ticket to In Progress. The `jira` block is read fr
 `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json`, because a worktree may not contain that file.
 
 **Without an ID**, `/wf-design` makes the offer to create a ticket after the tier is confirmed, as today. If the user declines,
-`createIssue` is not mapped, or the call fails and the user goes on without it, it asks for an ID.
+`createIssue` is not mapped, or the call fails and the user goes on without it, it asks for an ID. That ID goes through the same
+check, so an existing Jira ticket is still used.
 
 **A status name that does not match:** the user picks one, and the choice goes into `jira.statuses` of that same file. Where
 that write is refused (inside a worktree), the session uses the choice and shows the line to change.
@@ -186,7 +187,8 @@ that write is refused (inside a worktree), the session uses the choice and shows
   `getIssue` that finds nothing no longer asks the user (AC7).
 - The context file has no `jira` object any more.
 - Failure policy: show the error and ask: retry, or go on without this update. The session's last message names each update left out.
-  If it is the check's `getIssue` that failed, the rest of the session goes on without Jira; a failed `listTransitions` leaves out the move.
+  If it is the check's `getIssue` that failed, the rest of the session goes on without Jira;
+  a failed `getIssue` or `listTransitions` during a move leaves out the move.
 - Closing comment, at most 60 words: what was delivered, whether every criterion holds, one notable deviation if any, the pull
   request's link. For a small ticket the result of its checks takes the place of the criteria. Written for someone who watches the
   ticket: no phase label, file lists, commit ids, counts, spec text or secrets.
@@ -228,7 +230,7 @@ that write is refused (inside a worktree), the session uses the choice and shows
 Chunk notes: one chunk.
 
 ### Chunk progress
-- [ ] Chunk 1: Status changes, one comment, optional offers
+- [x] Chunk 1: Status changes, one comment, optional offers
 
 ## Gates
 - [x] 1. Problem stated and agreed
@@ -240,3 +242,5 @@ Chunk notes: one chunk.
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Chunk 1: when neither optional operation is mapped yet, the question of `/wf-init` marks no answer as recommended.
+- not seen failing: `test_the_build_does_not_know_jira` for `guardrails-build.md`, which never mentioned Jira.

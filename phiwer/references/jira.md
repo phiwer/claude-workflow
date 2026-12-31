@@ -1,12 +1,10 @@
 # Jira integration reference
 
-Shared by `/wf-init`, `/wf-design`, `/wf-build` and `/wf-close`. Skills read this file only when
-`jira.enabled` is true in `.claude/workflow/project-config.json` and the ticket's context `jira`
-object has neither `noIssue` nor `disabled` set. Absent `jira` or `enabled: false` means the skill
-behaves exactly as it did without Jira. Every Jira branch in a skill starts with that check.
+Shared by `/wf-init`, `/wf-design` and `/wf-close`. A ticket moves to In Progress when its design starts and to In
+Review when it is done, and gets one comment that says what was delivered. `/wf-design` and `/wf-close` read this file
+only when `jira.enabled` is true. Without the `jira` block, or with `enabled: false`, they don't mention or call Jira.
 
-Only the orchestrating session (design, build, close) calls Jira, posting comments from the
-verdicts subagents report. Subagents (goldfish, critic, implementer, reviewer) never call Jira.
+Only the session itself calls Jira; subagents never do. Nothing about Jira is stored per ticket.
 
 ## Config schema
 
@@ -33,37 +31,23 @@ verdicts subagents report. Subagents (goldfish, critic, implementer, reviewer) n
 - `mcpServer` is taken from the discovered tool names, never from what the user typed (a server
   name with `.` or a space appears with `_` in tool names).
 - `cloudId` and `boardUrl` are optional.
+- `createIssue` and `updateIssue` are left out of `tools` when the user doesn't want the offers (see `Offers`).
+- `/wf-design` and `/wf-close` read the block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json`: a worktree
+  may not contain that file.
 
-## Ticket state
+## Is there a ticket
 
-Per-ticket Jira bookkeeping lives in the context file
-`{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` as one nested object. The design doc stays
-the source of truth for the design; this is only bookkeeping.
+Each session finds out for itself, once: the ID has the shape of a Jira key (`^[A-Z][A-Z0-9]+-\d+$`), and `getIssue`
+finds it.
 
-```json
-"jira": { "commented": ["started","design-chosen","chunk-1"], "skipped": ["<text of an update the user skipped>"],
-          "disabled": false, "noIssue": false, "statuses": {"inReview": "Code Review"} }
-```
+- It is no Jira key, or the ticket is not found: say so in one line and go on without Jira for the rest of the session.
+- `getIssue` fails in another way: see `Failure policy`.
 
-- `commented`: milestone keys already posted. Check it before posting so a resumed session does
-  not repost. See `Milestone keys`. Status transitions are idempotent by themselves (already in
-  the target status: do nothing).
-- `skipped`: updates the user chose to skip after a failure. `/wf-close` lists them; never cleared.
-- `disabled`: the user chose "stop using Jira for this ticket"; later phases skip Jira.
-- `noIssue`: the ticket has no Jira issue (user declined creation and gave a non-Jira ID); build
-  and close skip Jira.
-- `statuses`: per-ticket status-name overrides saved on a mismatch. Read before
-  `project-config.json`. Also written to the config's `jira.statuses` when the write is allowed
-  (outside a worktree).
-- Writes follow the existing context-file rule: the main-root file first; from inside a worktree
-  the worktree's own copy, and readers check both.
-- Until `/wf-design` Step 3 writes the context file, Jira state is held in memory. Small tier
-  writes no context file, so its Jira state is session-only.
-- Resume: trust `jira.commented`; do not compare against the issue's actual comments.
+Jira is **active** in a session that found its ticket.
 
 ## Operations
 
-Seven operations, each mapped to one MCP tool via `jira.tools`:
+Seven operations, each mapped to one MCP tool via `jira.tools`. An optional one may be missing there:
 
 | Operation | Inputs |
 |-----------|--------|
@@ -72,78 +56,61 @@ Seven operations, each mapped to one MCP tool via `jira.tools`:
 | `listTransitions` | `key` |
 | `transition` | `key`, `transitionId` |
 | `addComment` | `key`, `body` |
-| `createIssue` | `projectKey`, `issueType`, `summary`, `description` |
-| `updateIssue` | `key`, `summary?`, `description?` |
+| `createIssue` (optional) | `projectKey`, `issueType`, `summary`, `description` |
+| `updateIssue` (optional) | `key`, `summary?`, `description?` |
 
 - Pass `cloudId` / site on every call when configured.
-- A `getIssue` error whose text contains "not found" or "404" is a lookup miss (ask the user).
-  Every other error is a failure (see `Failure policy`).
-- A ticket key matches `^[A-Z][A-Z0-9]+-\d+$`.
+- A `getIssue` error whose text contains "not found" or "404" means that there is no such ticket (see
+  `Is there a ticket`). Every other error is a failure (see `Failure policy`).
 
 ## Tool loading
 
-Tools are deferred and must be loaded before use. At the start of a Jira branch, call
+Tools are deferred and must be loaded before use. Before the first call, use
 `ToolSearch` with query `select:<name1>,<name2>,...` listing the full names from `jira.tools` that
-the phase needs. Do not search by keyword at runtime; the names were verified at init.
+the skill needs and the config has. Do not search by keyword at runtime; the names were verified at init.
 
 ## Failure policy
 
-Stop and ask. On a failed call show the error and ask the user: retry / skip this update (append
-its text to `jira.skipped`) / stop using Jira for this ticket (set `jira.disabled`). A long
-`/wf-build` can pause on this; that is the chosen trade-off. Never silently continue.
+On a failed call, show the error and ask the user: retry, or go on without this update. Never continue silently.
+
+- The session's last message names each update left out, so that the user can make it by hand.
+- Was it the `getIssue` of `Is there a ticket`? Then the rest of the session goes on without Jira.
+- A failed `getIssue` or `listTransitions` during a move leaves out the move.
 
 ## Transition by name
 
-1. `listTransitions(key)`; match the configured status name (`jira.statuses`, per-ticket override
-   first) case-insensitively against the available transitions.
-2. Issue already in that status: do nothing.
-3. No match: list the available transitions, ask the user which one to use, and save the choice
-   in `jira.statuses` of the context file (per-ticket) and, where allowed, in the config.
-4. Otherwise `transition(key, transitionId)`.
+1. `getIssue(key)`, right before the move. The ticket has the configured status (`jira.statuses`) already: do nothing.
+2. `listTransitions(key)`; match the configured status name case-insensitively against the available transitions.
+3. No match: list the available transitions, ask the user which one to use, and save the choice in `jira.statuses` of
+   `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json`. Where that write is refused (inside a worktree), use the
+   choice in this session and show the user the line to change.
+4. `transition(key, transitionId)`.
 
-## Comments
+## Closing comment
 
-- The reader is someone watching the ticket, not the implementer. They need the progress and a
-  little of how and why the work went the way it did: the problem, what was done or decided,
-  and the outcome. Nothing else.
-- **Keep it short.** Format: `<Phase>: <headline>` (one line), then at most 2-3 short lines or
-  bullets, about 60 words in total. One sentence per point. No file lists, no function or
-  config names unless the point is unintelligible without one, no commit shas, no test counts,
-  no restating the design doc, no process narration (which subagents ran, how many rounds).
-  Phase label is `Design`, `Build` or `Close`.
-- Say what changed for the user or the system and why it matters; not what was typed.
-- Never paste the doc, never include secrets. The doc path appears once, in `approved`.
-- A milestone with nothing to say is not posted.
-- After posting, append the milestone key to `jira.commented`.
+The only comment on a ticket, posted when it is done. At most 60 words, for someone who watches the ticket and has not
+followed the work:
 
-## Milestone keys
+- what was delivered: what changed for the user or the system, not what was typed
+- whether every acceptance criterion holds; for a small ticket, the result of its checks instead
+- one notable deviation, if any
+- the pull request's link, if there is one
 
-| Key | Posted by | Content |
-|-----|-----------|---------|
-| `started` | design | the problem in one sentence and the tier |
-| `design-chosen` | design | the chosen approach in one or two sentences and the main alternative rejected, with why, once gates 3 and 4 are met |
-| `design-round-<n>` | design | one line: what the review found that changed the design; `n` is a global counter across goldfish and critic rounds; posted only when the round changed the design, not for wording fixes or clean rounds |
-| `approved` | design | one line on the approach, the chunk titles as a short list, doc path |
-| `description-updated-start` | design | one line: what changed in the title or description at ticket setup (`/wf-design` Step 2b) |
-| `description-updated-approved` | design | one line: what changed in the title or description just before `approved` |
-| `chunk-<n>` | build | one line: what the chunk delivered and the outcome (for example "wf-build now comments per chunk"); no files, shas or counts |
-| `escalation-<n>-<k>` | build | chunk `n`, k-th escalation of that chunk, counting STOPPED, BLOCKED, and guardrail stops alike: what stopped it and what is being decided, in one or two lines |
-| `build-done` | build | one line: review verdict and test result |
-| `closed` | close | what was delivered, whether verification passed, and any notable deviation, in two or three lines; plus the `jira.skipped` list, one line each |
+No phase label, file lists, commit ids, counts, spec text or secrets.
 
-`jira.skipped` entries are listed one line each in the `closed` comment and in the chat.
+## Offers
 
-## Refreshing an existing ticket
+`/wf-design` makes them. Each exists only when its tool is in `jira.tools`, and nothing is created or changed without a
+yes. Neither gets a comment on the ticket.
 
-Uses `updateIssue`. When the ticket already exists and the session knows more than the ticket
-says (scope clarified, design decided, wrong or vague title), the skill proposes a better title
-and/or description.
+**Create a ticket** (`createIssue`), when a design starts without an ID. Draft a one-line imperative title and a
+description (problem, intended outcome, tier) from what the user said, and show both. On a yes, create it in
+`jira.projectKey` with `jira.issueType`.
 
-- Show the current and proposed text side by side; update only after the user confirms.
-- Keep the original author's content: restructure or append, never silently drop a requirement.
-  If something is dropped, say what.
-- Structure the description as: problem, intended outcome, scope / out of scope, acceptance
-  notes, link to the doc path.
+**Improve the ticket** (`updateIssue`), when the user has approved a design. Only if the ticket needs it: the title is
+wrong, or the description is vague or doesn't match the approved scope. Never for a small ticket.
+
+- Show the present and the proposed text side by side.
+- Every requirement of the author stays, or the offer says which one goes and why.
+- The description goes in this order: problem, intended outcome, scope and out of scope, acceptance notes, the spec's path.
 - Change the title only when it is wrong or misleading, not for style.
-- After an update, post a `description-updated-start` or `description-updated-approved` comment (whichever offer it was) saying what changed.
-- Same failure policy as any call.

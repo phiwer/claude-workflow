@@ -38,21 +38,10 @@ $ARGUMENTS
    next chunk is the first unticked one whose dependencies are ticked. Cross-check against
    `git log` for the ticket prefix: if a chunk's commit exists but it isn't ticked, tick it and
    tell the user about the drift.
-   When guardrails are active (item 7), don't tick it: no guardrail run covers that commit, so show
+   When guardrails are active (item 6), don't tick it: no guardrail run covers that commit, so show
    it to the user and let them decide.
 
-6. **Jira state.** Read the `jira` block of `project-config.json` and the ticket's context `jira`
-   object (check both `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` and the worktree
-   copy; prefer the worktree copy). Jira is **active** only when `jira.enabled` is true and the
-   context `jira` object has neither `noIssue` nor `disabled`. When it is not active, every Jira
-   branch below is skipped and this skill behaves exactly as without Jira. When active, read
-   `{SKILL_DIR}/../../references/jira.md` once (sections `Tool loading`, `Failure policy`,
-   `Comments`, `Milestone keys`, `Ticket state`) and load the tools the phase needs
-   (`addComment`) with `ToolSearch`. Only this session calls Jira; the implementer and reviewer
-   never do. Writes to the context's `jira` object (`commented`, `skipped`, `disabled`) follow
-   `Ticket state`: main-root file first, the worktree copy when inside a worktree.
-
-7. **Guardrails state.** Guardrails are active exactly when
+6. **Guardrails state.** Guardrails are active exactly when
    `git cat-file -e HEAD:.claude/guardrails.json` succeeds, run from the repo root (the worktree's
    when you are in one). If it fails, skip everything about guardrails in this skill. If they are
    active, read `{SKILL_DIR}/../../references/guardrails-build.md` (`{SKILL_DIR}` = the "Base
@@ -87,21 +76,12 @@ Per chunk:
    - **DONE**: fold any reported doc gaps into the doc. Commit the chunk as one commit,
      following the project's commit rules in CLAUDE.md (ticket prefix, subject/body style).
      Tick the chunk in Chunk progress (same commit). Summarize for the user in a line or two.
-     **Jira:** if Jira is active (Step 0.6) and `chunk-{n}` is not in `jira.commented`, post a
-     concise `Build:` comment with that key (one line on what the chunk delivered; no files, shas or
-     counts; see `Comments`), then record the key in `jira.commented`.
-   - **STOPPED**: **Jira:** if Jira is active, first post a `Build:` comment with key
-     `escalation-{n}-{k}` (`k` = how many escalations this chunk has had, counting this one:
-     STOPPED, BLOCKED, and with guardrails every stop that needs the user; derive it as
-     the number of `escalation-{n}-*` keys in `jira.commented` plus one; skip if already in
-     `jira.commented`) saying what stopped and what is being decided. Then bring the escalation
-     to the user with your recommendation. Once decided,
+   - **STOPPED**: bring the escalation to the user with your recommendation. Once decided,
      update the doc (Implementation, Alternatives or As-built), then dispatch a *new*
      implementer for the same chunk. A decision that changes the design materially (a new
      public interface, a different aggregate or transaction boundary) means the doc should go
      back through `/wf-design`; say so and let the user choose.
-   - **BLOCKED**: **Jira:** if Jira is active, post an `escalation-{n}-{k}` comment as for
-     STOPPED. Resolve the environment problem with the user, then redispatch.
+   - **BLOCKED**: resolve the environment problem with the user, then redispatch.
 5. Continue with the next chunk.
 
 Dispatch chunks in parallel only when the doc's chunk notes say they are independent and their
@@ -155,10 +135,6 @@ When all chunks are ticked:
    `{head-sha}` is HEAD at the time of the last review and test run, before this commit. Run
    this step whatever the outcome, including after stopping at the pass cap.
    With guardrails, end the line with `; guardrails: PASS` or `; guardrails: FAIL <check id>`.
-8. **Jira: `build-done`.** If Jira is active and `build-done` is not in `jira.commented`, post a
-   `Build:` comment with that key: the review verdict (CLEAN or the residual items) and the test
-   result, matching the line recorded in step 7. Then record the key in `jira.commented`. Do not
-   transition the ticket; `/wf-close` moves it to In Review.
 
 ## Step 3: Record and close
 

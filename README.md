@@ -328,8 +328,8 @@ protect the same paths there (for example with CODEOWNERS).
 
 Optional. `/wf-init` asks "Use Jira?" and, on yes, finds the Jira MCP server your project uses,
 asks for the site URL, project key and issue type, maps each operation to one of the server's
-tools and verifies the project with a read-only lookup. Nothing is enabled until that check
-passes. The result is a `jira` block in `project-config.json`:
+tools, asks whether you want the two offers below, and verifies the project with a read-only
+lookup. Nothing is enabled until that check passes. The result is a `jira` block in `project-config.json`:
 
 ```json
 "jira": {
@@ -344,9 +344,10 @@ passes. The result is a `jira` block in `project-config.json`:
 }
 ```
 
-`cloudId` and `boardUrl` are optional. `statuses` maps the two workflow states to your Jira
-status names (for example `"inReview": "Code Review"`); on a mismatch the skill asks once and
-remembers the answer. `/wf-init` also adds an `mcp__<server>` allow rule to
+`cloudId` and `boardUrl` are optional, and so are the tools `createIssue` and `updateIssue`: without one, its offer is
+not made. `statuses` maps the two workflow states to your Jira status names (for example
+`"inReview": "Code Review"`); on a mismatch the skill asks once and saves the answer there.
+`/wf-init` also adds an `mcp__<server>` allow rule to
 `.claude/settings.local.json` so the Jira tools do not prompt on every call. With `jira` absent
 or `enabled: false`, every skill behaves as before.
 
@@ -354,20 +355,17 @@ The flow, with the Jira key as the ticket ID:
 
 | Phase | In Jira |
 |---|---|
-| `/wf-design` | Fetches the ticket, or offers to create one when you give no ID. Offers a before/after refresh of a vague title or description (updated only on your confirmation). Moves it to In Progress and comments at the milestones: started, design chosen, review rounds that changed the design, approved. |
-| `/wf-build` | One comment per committed chunk, one per STOPPED or BLOCKED escalation, and one with the final review and test result. |
-| `/wf-close` | A closing comment (what was delivered, verification, the pull request, any skipped updates), then moves the ticket to In Review, unless you chose not to open a pull request yet. |
+| `/wf-design` | Reads the ticket, shows its title and moves it to In Progress. Without an ID, it offers to create a ticket. After your approval, it offers a better title or description if the ticket needs one. |
+| `/wf-build` | Nothing. |
+| `/wf-close` | Posts the only comment: what was delivered, whether the criteria hold, and the pull request. Then moves the ticket to In Review, unless you chose not to open a pull request yet. |
 
-Comments are kept short for people watching the ticket: a headline and two or three short lines on the problem, the decision or what a chunk delivered, and the outcome. No file lists, shas or process narration.
+The comment has at most 60 words, for people who watch the ticket. Nothing is created or changed without your yes.
+A small ticket gets its comment and its move to In Review from `/wf-design`, since no `/wf-close` runs for it.
 
-Small-tier tickets get a files-to-touch comment and a summary, and move to In Review after the
-implementation, since no `/wf-close` runs for them.
-
-Only the orchestrating session calls Jira; subagents never do. The failure policy is stop and
-ask: when a call fails, the skill shows the error and asks whether to retry, skip that update
-(it is listed by `/wf-close`) or stop using Jira for the ticket. A long `/wf-build` can pause
-on this. Comments already posted are recorded in the ticket's context file, so a resumed
-session does not repost them. The shared rules live in `phiwer/references/jira.md`.
+Each session looks for the ticket itself. If the ID is no Jira key, or Jira has no such ticket, it says so in one line
+and goes on without Jira. When a call fails, the skill shows the error and asks whether to retry or to go on without
+that update; its last message names what was left out. Only the session itself calls Jira; subagents never do. The
+shared rules live in `phiwer/references/jira.md`.
 
 ### A second model with agy
 
