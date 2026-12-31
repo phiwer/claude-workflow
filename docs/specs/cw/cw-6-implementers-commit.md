@@ -327,6 +327,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - [x] Chunk 1: The gate knows which chunk a pass was for
 - [x] Chunk 2: Implementers commit their chunk
 - [x] Chunk 3: The context file belongs to the token script
+- Build review: CLEAN after 2 pass(es) on 0363b0972abdc2b5ddc1de1e7d936235e2e7d235..1c6300d0034fcb02c6568023f10049cc02798f6e; unittest (202 tests), check-docs.py, check-spec.py green; main: not checked: git fetch was refused by the remote, not behind the local origin/main
 
 ## Open questions
 None
