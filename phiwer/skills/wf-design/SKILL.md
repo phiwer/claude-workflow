@@ -2,15 +2,8 @@
 name: wf-design
 description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a design doc as the source of truth, while fresh-context subagents research the codebase, test that the doc stands on its own (goldfish), and critique it. Ends with an approved doc that /wf-build implements chunk by chunk. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", or resumes a doc in the design directory.
 argument-hint: [TICKET-ID] [what the change should do]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
-model: opus
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, EnterWorktree, ToolSearch
 ---
-
-<!--
-Model: Opus, deliberately. Planning is the low-volume, high-judgment side of a ticket; the
-high-volume side (implementation) runs in /wf-build in a separate session. Do not let
-this session run the build: that is how an Opus context ends up paying for diffs and test output.
--->
 
 # Design a change (Elephant-Goldfish)
 

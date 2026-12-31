@@ -5,7 +5,7 @@ software factory, which has its own repo. Start a ticket with `/phiwer:wf-design
 
 A draft spec exists for each ticket. It is added to `docs/specs/cw/` on the ticket's branch when the ticket starts.
 
-- [ ] **CW-1** (small): leave the model to the session. `model:` in a skill holds for one turn only.
+- [x] **CW-1** (small): leave the model to the session. `model:` in a skill holds for one turn only.
 - [ ] **CW-3** (medium): reduce Jira to status changes and one closing comment, with optional offers to create or improve
   a ticket.
 - [ ] **CW-4** (large): a hook refuses a commit that has not passed the guardrails.

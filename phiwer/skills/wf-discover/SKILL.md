@@ -2,18 +2,8 @@
 name: wf-discover
 description: Discovery before design. Explores and communicates a fuzzy feature idea with engineers and product people - what it is, which workflows, actors and systems it touches - in a dated discovery doc with rendered diagrams (Mermaid/Graphviz, drawn by a diagrammer subagent), tested by an outsider subagent for comprehension, and ending in proposed tasks ready for /wf-design. Optional step before /wf-design. Use when the user wants to explore, discover or communicate an idea, says "let's discover", asks for diagrams of a feature idea, or resumes a discovery by its slug.
 argument-hint: "[slug to resume, or a description of what to discover]"
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion
-model: opus
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion
 ---
-
-<!--
-Model: Opus, deliberately. Discovery is low-volume, high-judgment conversation: framing an idea,
-arguing scope and cutting it into tasks. The volume-heavy parts are delegated: diagrams to the
-diagrammer (Sonnet), which renders, looks at the PNG and retries in its own throwaway context, so
-render errors and image tokens never land here (every image Read in this session would be paid
-again as cache-read on every later turn); code reading to researchers; the comprehension test to
-the outsider. Do not draw diagrams, Read PNGs or read code in depth in this session.
--->
 
 # Discover a feature idea
 

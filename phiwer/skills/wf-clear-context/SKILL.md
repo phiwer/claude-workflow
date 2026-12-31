@@ -2,7 +2,6 @@
 name: wf-clear-context
 description: Clear the workflow context file to start fresh on a new feature
 argument-hint: [feature-id] (e.g., SF-14)
-model: haiku
 allowed-tools: Read, Glob, Bash, AskUserQuestion
 ---
 

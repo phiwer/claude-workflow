@@ -2,7 +2,6 @@
 name: wf-init
 description: Initialize or upgrade the feature workflow for a project — detects tech stack, proposes review agents (asks user to confirm), creates agent files and project-config.json. Re-run after a plugin update to refresh generated agents to the current template without touching project-specific content.
 allowed-tools: Read, Glob, Grep, Bash, Write, AskUserQuestion, ToolSearch
-model: sonnet
 ---
 
 # Workflow Init: Bootstrap Project Workflow
