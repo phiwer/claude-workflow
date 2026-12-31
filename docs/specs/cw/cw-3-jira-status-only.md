@@ -231,6 +231,7 @@ Chunk notes: one chunk.
 
 ### Chunk progress
 - [x] Chunk 1: Status changes, one comment, optional offers
+- Build review: CLEAN after 1 pass(es) on 56f3708..57d3f39; python3 -m unittest discover -s phiwer/scripts/tests (109 tests) green; main: up to date
 
 ## Gates
 - [x] 1. Problem stated and agreed
