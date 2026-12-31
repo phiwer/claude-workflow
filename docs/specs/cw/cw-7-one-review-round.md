@@ -255,3 +255,4 @@ None
 ## As-built
 - Deviation (chunk 1): Step 7 also names what gate 6 has under `unread:` in the summary before the approval, because the user accepts it with that approval.
 - Not seen failing (chunk 1): `RunAgyTests.test_the_brief_of_a_second_round`: `run-agy.py` already adds `--brief` after the `Doc:` line (A1), so the test only pins it.
+- Deviation (review fix): `critic-lenses.md` no longer repeats when a lens comes back but points to Step 5, because the old rule was wrong after `UNCLEAR`.
