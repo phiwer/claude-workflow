@@ -1,0 +1,277 @@
+---
+title: Refuse a commit that has not passed the guardrails
+ticket: CW-4
+status: draft
+superseded-by:
+tier: large
+implementer: opus
+implementer_effort: medium
+updated: 2026-12-31
+---
+
+# Refuse a commit that has not passed the guardrails
+
+## Problem
+- **Who and what:** A developer who sets up guardrails expects that no commit of Claude skips them. But the script runs only when
+  the session remembers to start it; `guardrails.md` says so under "Stated limit".
+- **Why now:** 5.6.0 puts more weight on the guardrails: existing tests, architecture tests and rule files are protected by them.
+- **Outcome:** In a project with guardrails, a commit without a pass for exactly the files as they are is refused by code, also after
+  a session is resumed and inside a subagent.
+
+## Context
+`phiwer/scripts/run-guardrails.py` judges the uncommitted change and runs the checks, in chunk mode (with a doc) and in change mode
+(without one). It reads the config and the doc from `HEAD`, and leaves a report that a later step can ignore. The plugin has no hooks today.
+
+These commits of the workflow hold no code: the doc on approval and after a decision (`{specDir}`), the token ledger (`{specDir}/token-ledger/`)
+and the roadmap (`roadmapFile`). A decision on a STOPPED chunk is committed while the unfinished code is still in the tree, because
+the next run reads the doc from `HEAD`.
+
+Discovery: none. Earlier specs: `WF-3` (`docs/specs/wf/wf-3-build-guardrails.md`): changed: its stated limit, that the session can skip the script, goes.
+
+### Assumptions
+- A1: A plugin ships hooks in `hooks/hooks.json`. Exit code 2 refuses the command and shows standard error to Claude. Verified in https://code.claude.com/docs/en/hooks.md.
+- A2: A plugin's hook still works after `--resume`, and also for the commands of a subagent. A hook in a skill's frontmatter is gone after
+  `--resume`. Verified by a trial on 2026-12-30 with Claude Code 2.1.358.
+- A3: The filter `if: "Bash(git *)"` starts the hook for `git -C . log`, `A=1 git status`, `cd . && git status`, `(git status)`, `env git status`
+  and a heredoc piped to git, not for `echo hello` or `bash -c "git status"`. Verified by a trial on 2026-12-31 with 2.1.358.
+- A4: `onFailure: "block"` refuses the command when the hook itself crashes. Verified in the same trial. Without it the command goes on.
+- A5: The answer `ask` goes to the user in auto mode too, not to the classifier. Verified in the hooks page. It is refused when nobody can
+  answer. Verified in the trial of 2026-12-30. With permissions bypassed the docs say nothing. Accepted; if wrong: that user chose to get no questions.
+- A6: Claude does not forge a pass on purpose, for example by writing the record or the config. Accepted; if wrong: CI, which runs the same checks, still refuses the merge.
+
+## Architecture decision
+- **Placement:** new script `phiwer/scripts/commit_gate.py`, called by a new `phiwer/hooks/hooks.json`; `run-guardrails.py` is extended to record a pass
+- **Responsibility:** `commit_gate.py` decides whether a `git commit` of Claude may go ahead. `run-guardrails.py` stays the only judge of the files.
+- **Because:** the judgement needs the doc, the chunk and a long run; the decision at the commit needs none of that and must be fast.
+- **Rejected placement:** a git `pre-commit` hook. It sees exactly what is committed, needs no parsing and could skip the developer's commits
+  (Claude's shell sets `CLAUDECODE`). But it must be installed in every clone, is silently absent where it is not, can clash with tools
+  such as husky, and cannot ask the user.
+- **Expected sizes:** the record: one per worktree, overwritten by each pass. The hook runs before each git command of Claude: up to about a hundred per session.
+- **Decided by:** the user, 2026-12-31
+
+## C4 diagrams
+
+### C1 System context
+The plugin now refuses commits.
+
+```mermaid
+---
+title: "C1 System context: commit gate"
+---
+flowchart TB
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  Dev(["<b>Developer</b><br/>[Person]<br/>Decides and approves"]):::unchanged
+  WF["<b>claude-workflow</b><br/>[System: Claude Code plugin]<br/>Also refuses unchecked commits"]:::changed
+  CC["<b>Claude Code</b><br/>[External system]<br/>Runs skills, subagents and hooks"]:::unchanged
+  Git["<b>Git repository</b><br/>[External system]<br/>Code, specs and rules"]:::unchanged
+
+  Dev -->|"starts skills, answers questions"| WF
+  WF -->|"prompts, scripts"| CC
+  WF -->|"reads, commits"| Git
+
+  subgraph Legend
+    direction LR
+    L0[Changed]:::changed
+    L1[Unchanged]:::unchanged
+    L0 ~~~ L1
+  end
+  Legend ~~~ Dev
+```
+
+### C2 Containers
+Hooks are new. They run before git commands only.
+
+```mermaid
+---
+title: "C2 Containers: commit gate"
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  CC["<b>Claude Code</b><br/>[External system]"]:::unchanged
+  Git["<b>Git repository</b><br/>[External system]<br/>Code, specs and rules"]:::unchanged
+  subgraph Sys["claude-workflow [System]"]
+    Sk["<b>Skills</b><br/>[Container: Markdown prompts]<br/>One per phase"]:::changed
+    Ag["<b>Agents</b><br/>[Container: Markdown prompts]<br/>Fresh-context roles"]:::unchanged
+    Sc["<b>Scripts</b><br/>[Container: Python]<br/>Deterministic steps"]:::changed
+    Hk["<b>Hooks</b><br/>[Container: hooks.json]<br/>Run before git commands"]:::new
+  end
+
+  CC -->|"loads"| Sk
+  Sk -->|"dispatches"| Ag
+  Sk -->|"runs"| Sc
+  Sc -->|"reads"| Git
+  CC -->|"before a git command"| Hk
+  Hk -->|"runs"| Sc
+
+  subgraph Legend
+    direction LR
+    L0[New]:::new
+    L1[Changed]:::changed
+    L2[Unchanged]:::unchanged
+    L0 ~~~ L1 ~~~ L2
+  end
+  Legend ~~~ CC
+```
+
+### C3 Components
+The record connects the two scripts.
+
+```mermaid
+---
+title: "C3 Components: hooks and scripts"
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  CC["<b>Claude Code</b><br/>[External system]"]:::unchanged
+  C["<b>guardrails.json</b><br/>[External system: project file]<br/>Protected paths and checks"]:::unchanged
+  PC["<b>project-config.json</b><br/>[External system: project file]<br/>Spec folder and roadmap"]:::unchanged
+  subgraph Sys["claude-workflow [Containers: hooks, scripts]"]
+    H["<b>hooks.json</b><br/>[Component: hook]<br/>Before each git command"]:::new
+    G["<b>commit_gate.py</b><br/>[Component: script]<br/>Go on, ask or refuse"]:::new
+    R["<b>run-guardrails.py</b><br/>[Component: script]<br/>Judges files, runs checks"]:::changed
+    P[("<b>Record of the pass</b><br/>[Store: file in the git folder]<br/>Digest of the judged files")]:::new
+  end
+
+  CC -->|"git command"| H
+  H -->|"command, folder"| G
+  G -->|"compares"| P
+  G -->|"reads"| PC
+  R -->|"writes on a pass"| P
+  R -->|"reads"| C
+
+  subgraph Legend
+    direction LR
+    L0[New]:::new
+    L1[Changed]:::changed
+    L2[Unchanged]:::unchanged
+    L0 ~~~ L1 ~~~ L2
+  end
+  Legend ~~~ CC
+```
+
+## Plan
+1. When chunk mode or change mode passes, `run-guardrails.py` records a digest of `HEAD` and of every changed file. It removes the
+   earlier record when it starts, so a failed or interrupted run leaves none. The other modes leave the record alone.
+2. Before each git command the hook starts `commit_gate.py`. Anything but a commit goes on at once.
+3. For a commit in a repo with guardrails in `HEAD`, the first rule that fits decides:
+   1. A merge is in progress (`MERGE_HEAD` exists): go on. The gate does not see `git merge` either.
+   2. The command names paths after `--`, and all of them are free: go on, whatever else has changed.
+   3. No file that needs a pass has changed: go on.
+   4. The command does something else before the commit that can change files: refuse.
+   5. The digest is not the recorded one, or there is no record: refuse, and say which command to run.
+   6. The pass used `--allow` for a file that needed it: ask the user, and name the files, so Claude cannot allow it alone.
+   7. Otherwise: go on.
+
+**Free** paths are those under `specDir` and the `roadmapFile`. They never need a pass and are not in the digest.
+A protected file or an existing test that the approved doc names needs no question, because the user approved the doc.
+
+### Alternatives
+- The hook runs the checks itself: lost because they would run twice, and the hook does not know the chunk.
+- A new script `commit-checks.sh` in place of the guardrails: lost on 2026-12-31, because 5.6.0 needs their protected paths.
+- A separate list of files that need a yes: lost because `protectedPaths` and `growOnlyPaths` are that list.
+- Judge every changed file, also when only the doc is committed: lost because it refuses the doc commit after a STOPPED chunk, which the next run needs.
+- A pass for the roadmap too: lost because each close would run all checks again for one ticked line.
+- A pass, or a question, for the commit that ends a merge: lost because every protected file that `main` changed would need its own `--allow`.
+- Start the hook on every Bash command: lost because the filter works (A3) and other commands then cost nothing.
+
+## Interfaces
+- `phiwer/hooks/hooks.json`: `PreToolUse`, matcher `Bash`, one command hook: `"command": "python3"`,
+  `"args": ["${CLAUDE_PLUGIN_ROOT}/scripts/commit_gate.py"]`, `"if": "Bash(git *)"`, `"timeout": 60`, `"onFailure": "block"`.
+- `commit_gate.py` reads the hook's JSON from standard input and uses `cwd` and `tool_input.command`. It loads `run-guardrails.py` with
+  `importlib`, as the tests do, because of the hyphen.
+- `free_paths(root) -> (spec_dir, roadmap_file | None)` in `run-guardrails.py`: from `.claude/workflow/project-config.json` in the worktree, else in the
+  main checkout, else `docs/specs` and none. A `specDir` that is empty, is the repo root or lies outside it counts as `docs/specs`.
+- `commit_state(root) -> str | None` in `run-guardrails.py`, used by both scripts: a digest over `HEAD` and the path, content and executable
+  bit of each file from `changed_files` that is not free; `None` if there is no such file. The run takes it after the checks. It does not
+  depend on what is staged, so `git add` after a pass changes nothing.
+- The record is `phiwer-guardrails-pass.json` at `git rev-parse --git-path`, so each worktree has its own:
+  `{"version": 1, "state": "<digest>", "mode": "chunk", "allowed": []}`. `allowed` holds the `--allow` paths that would have failed without it.
+- **What counts as a commit.** The command is split into words and, at `&&`, `||`, `;`, `|`, `&`, brackets and line ends, into parts. A part
+  is a commit when it has the word `git`, then only options of git, then `commit`. The folder follows from `cwd`, `cd <dir>` before it and `-C`.
+- **Before the commit** these parts are harmless: `cd`, and `git` with `add`, `status`, `diff`, `log`, `show` or `rev-parse`. What comes after the commit does not matter.
+- Refusal, on standard error; `<path>` and `<HEAD>` are filled in:
+  ```
+  Commit refused: these files have not passed the guardrails as they are now.
+  In a build: run the chunk again. Otherwise: python3 <path>/run-guardrails.py --change --base <HEAD> --report .claude/workflow/guardrails.json
+  Only the spec or the roadmap? Name them: git commit -m "<message>" -- <paths>
+  ```
+  When rule 4 refuses, it says instead to run the commit in a command of its own. When `.claude/guardrails.json` has changed, it says that only the user can commit
+  that file, outside Claude, since no run ever passes with it.
+
+## Rollout
+- **Order and migration:** none. The gate works in every repo that has `.claude/guardrails.json` in `HEAD`, from the update on.
+- **Way back:** install the earlier version, or disable the plugin. The records are harmless.
+- **Watch:** a refusal without reason, in the first tickets after the update.
+
+## Acceptance criteria
+- AC1: When `HEAD` has guardrails, `src/a.txt` has changed and there is no record, the gate shall exit 2 with the refusal. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC2: After a pass in chunk mode or change mode it shall exit 0 without output, also after `git add -A`. After a later change of a
+  file, a new file or a new `HEAD` with `src/a.txt` still changed, it shall exit 2. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC3: When only free files changed, or nothing did, as with `--amend`, it shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC4: With `src/a.txt` changed and no record, `git commit -m x -- docs/specs/cw/a.md ROADMAP.md` shall exit 0 when `roadmapFile` is
+  `ROADMAP.md`. With `src/a.txt` among the paths, with `--include`, or without `--`, it shall exit 2. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC5: While a merge is in progress it shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC6: After a pass with `--allow src/test/ArchitectureTest.java` that needed it, it shall answer `"permissionDecision": "ask"` with the
+  path. When the approved doc allowed the change, or `--allow` was not needed, it shall exit 0 without output. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC7: `git commit -m x`, `git add -A && git commit -m x`, `git add -A` and `git commit -m x` on two lines, `git -C sub commit`,
+  `git -c a.b=c commit`, `A=1 git commit`, `env git commit` and `(git commit)` count as commits. `git log --grep commit`, `git show` and
+  `echo "git commit"` do not. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC8: With a valid record, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a` and two commits in one command shall be
+  refused, because the gate sees the files before the command runs. `git commit -m x && git log -1` shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC9: A command that cannot be split into words, such as a heredoc with an apostrophe in the message, counts as a commit when it has `git` and later
+  `commit` on one line. Only rules 1, 3, 5, 6 and 7 judge it, in the folder `cwd`. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC10: When the folder holds a variable, as in `git -C "$DIR" commit`, it shall exit 2 and ask for the path in full if `cwd` is in a repo with guardrails, else exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC11: A failed or interrupted run in chunk mode or change mode shall leave no record; `--all` and `--preflight` shall leave it as it was. Test: `phiwer/scripts/tests/test_run_guardrails.py`
+- AC12: In a worktree without `project-config.json`, `specDir` and `roadmapFile` come from the main checkout. Test: `phiwer/scripts/tests/test_run_guardrails.py`
+- AC13: In a repo without guardrails in `HEAD`, before the first commit, and outside a repo, it shall exit 0 without output. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC14: `hooks.json` shall be valid JSON with the fields under Interfaces, and the script it names shall exist. Test: `phiwer/scripts/tests/test_plugin.py`
+- AC15 (manual): in a test repo with guardrails, tell Claude to commit without a run, resume the session and try again, then let a
+  subagent try. All three are refused. In auto mode, a commit after a pass with a needed `--allow` asks the user.
+- Default: an error inside the gate refuses a commit and says why; for any other command it exits 0.
+- Unchanged: exit codes, output and reports of `run-guardrails.py`; commits that the developer makes outside Claude.
+
+## Boundaries
+- **Impact:** `Stated limit` in `phiwer/references/guardrails.md`: chunk 2. No name goes away. The Guardrails section of `README.md`: chunk 2.
+- **Out of scope:** commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; pushes; `claude --bare`,
+  which runs no hooks (found in WF-3). A commit of only
+  part of the files that passed, or of an older staged version, goes on: the checks at the end of the build and CI judge the result. The
+  README says so, and that CI stays the authority.
+- **Stop if:** the hook takes more than 0.2 seconds for a git command that is not a commit.
+
+## Implementation
+
+| Chunk | File | Change | For |
+|-------|------|--------|-----|
+| 1 | `phiwer/scripts/run-guardrails.py` | `free_paths`, `commit_state`, and the record: removed at the start, written on a pass | AC2, AC6, AC11, AC12 |
+| 1 | `phiwer/scripts/tests/test_run_guardrails.py` | Tests of the record and of `free_paths` | AC11, AC12 |
+| 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | The gate, and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC13 |
+| 1 | `phiwer/hooks/hooks.json`, `phiwer/scripts/tests/test_plugin.py` | The hook, and a test of its file | AC14 |
+| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; name the paths when only the doc or the ledger is committed; commit in a command of its own | AC15 |
+| 2 | `phiwer/skills/wf-design/SKILL.md` | Small tickets: with guardrails, a commit needs the pass of change mode; `--allow` leads to a question at the commit | AC15 |
+| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7: commit the close-out first, naming its paths; then run change mode for the rule changes, with `--allow` for each file the user approved, and commit them | AC15 |
+| 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; version 5.9.0 | AC15 |
+
+Chunk notes: 2 needs 1.
+
+### Chunk progress
+- [ ] Chunk 1: The gate and the record
+- [ ] Chunk 2: The skills use it
+
+## Gates
+- [ ] 1. Problem stated and agreed
+- [ ] 2. Assumptions challenged
+- [ ] 3. First design proposed by Claude, argued to a choice
+- [ ] 4. Alternatives recorded
+- [ ] 5. File-level plan and acceptance criteria, spec check passes
+- [ ] 6. Goldfish clean (large: critic clean too)
+- [ ] 7. Architecture decision made by the user
+
+## As-built
