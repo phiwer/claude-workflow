@@ -53,6 +53,13 @@ class CheckSpecTests(unittest.TestCase):
         self.assertIn("placeholder left: <how long> and 1 more", found[0])
         self.assertEqual(self.problems("two days on average", "`List<Refund>`, p < 5"), [])
 
+    def test_code_blocks_as_in_markdown(self):
+        block = "```\nx\n```\n"
+        for text, left in ((f"```a``` is code\n<how long>\n{block}", True), (f"~~~ a `b`\n<how long>\n~~~~\n{block}", False),
+                           ("```\n```a``` is code\n<how long>\n```\n", False)):
+            self.assertEqual(any("placeholder left: <how long>" in problem for problem in self.problems(
+                "## Plan\n", f"## Plan\n{text}")), left, text)
+
     def test_missing_table(self):
         self.assertTrue(any("Implementation table" in p for p in self.problems("| Chunk | File |", "| A | B |")))
 

@@ -32,8 +32,7 @@ split = docs.split  # c4-section.py takes it from here
 
 def prose(text):
     """The text without code blocks, and with inline code replaced by one word."""
-    text = re.sub(r"^\s*(`{3,}|~{3,}).*?^\s*\1`*\s*$", "", text, flags=re.S | re.M)
-    return re.sub(r"`[^`\n]*`", "code", text)
+    return re.sub(r"`[^`\n]*`", "code", docs.without_code(text))
 
 
 def check(text):

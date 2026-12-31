@@ -246,6 +246,28 @@ class CheckDocsTests(RepoCase):
         for hidden in ("```\n## Limits\n```\n", "~~~~\n~~~\n## Limits\n~~~~\n", "<!-- Later:\n## Limits\n-->\n"):
             self.assertEqual(self.found(spec("approved", "## As-built\n", hidden)), [])
 
+    def test_what_opens_and_closes_a_code_block(self):
+        tail = "## As-built\n"
+        for line in ("```a``` is code", "  ```a``` is code", "````a``` b```` is code", "```a` b", "``` ```"):
+            self.assertEqual(self.found_adr(adr("accepted").replace("Text.", line, 1)), [], line)
+            self.assertEqual(self.found(spec("approved", tail).replace("Text.", line, 1)), [], line)
+            self.assertEqual(self.found(spec("approved", tail, f"{line}\n## Limits\n")), ["unknown section: Limits"])
+        for block in ("```java\n## Limits\n```\n", "    ```\n## Limits\n    ```\n", "````\n```\n## Limits\n````\n",
+                      "```\n## Limits\n`````  \n", "~~~ a `b` ~~~\n## Limits\n~~~\n", "~~~\n```\n## Limits\n~~~\n",
+                      "```\n```a``` is code\n## Limits\n```\n", "```\n```java\n## Limits\n```\n"):
+            self.assertEqual(self.found(spec("approved", tail, block)), [], block)
+            self.assertEqual(self.found(spec("approved", tail, block, "## Limits\n")), ["unknown section: Limits"])
+        self.assertEqual(self.found(spec("approved", tail, "```\n## Limits\n")), [])
+
+    def test_code_in_the_instructions(self):
+        block = "```\n[x](gone.md)\n```\n"
+        self.write("CLAUDE.md", f"```a``` is code\n@AGENTS.md\n{block}")
+        self.assertEqual(self.check(), (0, "docs: OK\n"))
+        self.write("AGENTS.md", f"```a``` is code\n[a](docs/no.md)\n{block}")
+        self.assertEqual(self.check(), (1, "docs: PROBLEMS\n- AGENTS.md: docs/no.md does not exist\n"))
+        self.write("AGENTS.md", "~~~ a `b` ~~~\n[x](gone.md)\n~~~~\n```\n```a``` is code\n[x](gone.md)\n```\n")
+        self.assertEqual(self.check(), (0, "docs: OK\n"))
+
     def test_order_and_twice(self):
         for status in ("draft", "approved"):
             wrong = self.found(spec(status, "## As-built\n\n## Plan\nText.\n", without=["Plan"]))
@@ -317,6 +339,31 @@ class CheckDocsTests(RepoCase):
         for value in ("", "superseded-by:\n", "superseded-by:    # the ticket\n"):
             self.assertEqual(self.archived(spec("superseded", front=value)),
                              ["frontmatter: superseded-by is not filled in"])
+
+    def test_placeholders_in_the_frontmatter(self):
+        for title in ("Keep latency < 5 ms", "Keep latency <5 ms", "Keep 3 < x and y > 4", '"a <= b: c -> d"',
+                      "Return List<String>", "Use `<dialog>` for questions", "<"):
+            self.assertEqual(self.found(spec("draft").replace("title: One", f"title: {title}")), [], title)
+            self.assertEqual(self.found_adr(adr("accepted").replace("title: Ids only", f"title: {title}")), [], title)
+        for title in ("<Feature name>", "Add <Feature name> to orders", '"<the decision>"', "Keep x < 5 for <orders>",
+                      "<...>"):
+            self.assertEqual(self.found(spec("draft").replace("title: One", f"title: {title}")),
+                             ["frontmatter: title is not filled in"], title)
+        self.assertEqual(self.found(spec("draft").replace("2026-12-31", "<YYYY-MM-DD>")),
+                         ["frontmatter: updated is not filled in"])
+
+    def test_placeholders_of_the_bundled_templates(self):
+        folder = os.path.join(SCRIPTS, "..", "skills", "wf-design", "references")
+        names = [os.path.join("templates", name) for name in sorted(os.listdir(os.path.join(folder, "templates")))]
+        self.assertEqual(len(names), 3)
+        for name in names + ["adr-template.md"]:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                text = handle.read()
+            text = text[text.index("---\ntitle:"):]
+            keys = ["title", "updated"] if name == "adr-template.md" else ["title", "ticket", "updated"]
+            found = self.found_adr(text) if name == "adr-template.md" else self.found(text)
+            self.assertEqual([line for line in found if line.startswith("frontmatter:")],
+                             [f"frontmatter: {key} is not filled in" for key in keys], name)
 
     ADR_STATUSES = ("proposed", "accepted", "rejected", "deprecated", "superseded")
 

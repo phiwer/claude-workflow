@@ -55,6 +55,9 @@ KINDS = {
     "adr": (STATUSES, ("proposed",), "accepted", ADR_SECTIONS),
 }
 SPEC_NAME = re.compile(r"[a-z][a-z0-9]*-[0-9]+-.*\.md", re.I)  # <ticket ID>-*.md, the ID as in ticket.py
+# Opens a code block; with more backticks later on the line it is inline code.
+FENCE = r"(?:`{3,}(?![^\n]*`)|~{3,}(?!~))"
+PLACEHOLDER = re.compile(r"(?<!\w)<(?:[A-Za-z][^<>]*|\.\.\.)>")  # <the decision>, but not List<String> or < 5
 RULE = re.compile(r"^[-*\s]*\*\*Rule:?\*\*:?[ \t]*(\S.*)$", re.M | re.I)
 
 
@@ -64,7 +67,8 @@ def read(path):
 
 
 def without_code(text):
-    return re.sub(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$", "", text, flags=re.S | re.M)
+    """The text without its closed code blocks."""
+    return re.sub(rf"^[ \t]*({FENCE}).*?^[ \t]*\1[`~]*[ \t]*$", "", text, flags=re.S | re.M)
 
 
 def split(text):
@@ -81,10 +85,10 @@ def split(text):
     sections = []
     fence, comment = None, False
     for line in text.splitlines():
-        mark = None if comment else re.match(r"\s*(`{3,}|~{3,})", line)
-        if mark and fence is None:
-            fence = mark.group(1)
-        elif mark and mark.group(1).startswith(fence):
+        if fence is None:
+            mark = None if comment else re.match(rf"\s*({FENCE})", line)
+            fence = mark.group(1) if mark else None
+        elif re.fullmatch(rf"\s*{fence}[`~]*\s*", line):
             fence = None
         if fence is None and (comment or re.match(r" {0,3}<!--", line)):
             comment = "-->" not in line
@@ -110,7 +114,8 @@ def structure_problems(text, kind, status=None):
 
     def unfilled(*keys):
         values = {key: front.get(key, "").strip("\"' ") for key in keys}
-        return [f"frontmatter: {key} is not filled in" for key, value in values.items() if not value or "<" in value]
+        return [f"frontmatter: {key} is not filled in" for key, value in values.items()
+                if not value or PLACEHOLDER.search(re.sub(r"`[^`]*`", "code", value))]
 
     structure = front.get("structure", "")
     if structure == "legacy" and kind == "adr":
