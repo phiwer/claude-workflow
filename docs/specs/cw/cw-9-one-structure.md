@@ -243,7 +243,10 @@ docs: PROBLEMS
 - docs/adr/0001-ids.md: sections are not in order: Context, Decision, Alternatives, Consequences
 ```
 
-Other texts: as in `check-spec.py`.
+The message about order shows the full list of the definition. A wrong status gives `status is 'Draft', not one of ...`, for both kinds, and a wrong
+`structure` gives `frontmatter: structure is ...`. Other texts: as in `check-spec.py`.
+
+A spec with a missing or unknown status has that as a problem, and its sections are judged as in a draft.
 
 The new ADR template starts like this; the text around it names the allowed values, because `list-adrs.py` shows a comment as status, and says to quote a title with a colon.
 `**Rule:**` and `**Enforced by:**` stand under Decision:
@@ -310,7 +313,7 @@ Chunk notes: 2 and 3 need 1; 4 needs all. The close of this ticket may run with 
 by hand, and run the script tests after the archive step, before the push.
 
 ### Chunk progress
-- [ ] Chunk 1: One definition of a spec's sections
+- [x] Chunk 1: One definition of a spec's sections
 - [ ] Chunk 2: The close keeps the structure
 - [ ] Chunk 3: ADRs in the same frame
 - [ ] Chunk 4: The specs of this repo pass
@@ -328,3 +331,6 @@ None
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Chunk 1: a heading inside an HTML comment that starts its line is not a heading, so a section that was commented out does not count as present.
+  This also holds for `check_spec.split`.
+- Chunk 1: the rule for Open questions is stricter than it was in `check-spec.py`: only `None` passes, not a text that starts with it.
