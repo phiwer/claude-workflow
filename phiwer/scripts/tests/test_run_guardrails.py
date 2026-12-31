@@ -726,6 +726,120 @@ class ChangeModeTests(RepoCase):
             self.assertEqual(self.run_script(args)[0], 2)
 
 
+class RecordTests(RepoCase):
+    """The record of a pass, which commit_gate.py compares with the files at the commit."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_config(config([{"id": "ok", "run": "test ! -e broken"}], protectedPaths=["src/b.py"]))
+        self.path = os.path.join(self.repo, ".git/phiwer-guardrails-pass.json")
+
+    def change(self, *extra):
+        return self.run_script(["--change", "--base", self.head()] + list(extra))[0]
+
+    def record(self):
+        text = read_text(self.path)
+        return json.loads(text) if text else None
+
+    def test_a_pass_is_recorded(self):
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.chunk()[0], 0)
+        self.assertEqual(self.record(), {"version": 1, "state": rg.commit_state(self.repo),
+                                         "mode": "chunk", "ask": []})
+        self.write("src/b.py", "b = 2\n")
+        self.assertEqual(self.change("--allow", "src/b.py"), 0)
+        self.assertEqual(self.record(), {"version": 1, "state": rg.commit_state(self.repo),
+                                         "mode": "change", "ask": ["src/b.py"]})
+
+    def test_a_failed_run_leaves_no_record(self):
+        for run in (self.chunk, self.change):
+            self.write("src/a.py", "a = 2\n")
+            self.assertEqual(self.change(), 0)
+            self.assertTrue(self.record())
+            self.write("src/b.py", "b = 2\n")
+            self.set_rows([(1, "`src/a.py`")], commit=False)
+            run()
+            self.assertIsNone(self.record())
+            self.git("checkout", "--", ".")
+
+    def test_a_run_without_a_verdict_leaves_no_record(self):
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.change(), 0)
+        self.assertTrue(self.record())
+        self.assertEqual(self.chunk(9)[0], 2)
+        self.assertIsNone(self.record())
+
+    @unittest.skipIf(os.name == "nt", "POSIX signals")
+    def test_an_interrupted_run_leaves_no_record(self):
+        started = os.path.join(self.outside, "started")
+        self.set_config(config([{"id": "long", "run": f"test ! -e {self.outside}/wait || "
+                                                      f"{{ touch {started}; sleep 60; }}"}]))
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.change(), 0)
+        self.assertTrue(self.record())
+        self.write("../outside/wait", "")
+        proc = subprocess.Popen([sys.executable, SCRIPT, "--change", "--base", self.head(), "--report", REPORT],
+                                cwd=self.repo, env=self.env, stdout=subprocess.DEVNULL)
+        deadline = time.monotonic() + 20
+        while not os.path.exists(started):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        proc.send_signal(signal.SIGTERM)
+        self.assertEqual(proc.wait(timeout=20), 2)
+        self.assertIsNone(self.record())
+
+    def test_the_other_modes_leave_the_record(self):
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.change(), 0)
+        before = self.record()
+        self.assertTrue(before)
+        self.assertEqual(self.run_script(["--preflight", "--doc", DOC])[0], 0)
+        self.assertEqual(self.record(), before)
+        self.write("broken", "")
+        self.assertEqual(self.run_script(["--all"])[0], 1)
+        self.assertEqual(self.record(), before)
+
+    def test_only_free_files_leave_no_record(self):
+        self.write("docs/specs/a.md", "x\n")
+        self.assertIsNone(rg.commit_state(self.repo))
+        self.assertEqual(self.change(), 0)
+        self.assertIsNone(self.record())
+
+    def test_a_record_that_cannot_be_written(self):
+        os.makedirs(os.path.join(self.path, "x"))
+        self.write("src/a.py", "a = 2\n")
+        result = subprocess.run([sys.executable, SCRIPT, "--change", "--base", self.head(), "--report", REPORT],
+                                cwd=self.repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("could not record the pass", result.stderr.decode())
+
+
+class FreePathsTests(RepoCase):
+
+    CONFIG = ".claude/workflow/project-config.json"
+
+    def test_a_worktree_uses_the_main_checkout(self):
+        self.write(self.CONFIG, json.dumps({"specDir": "specs/", "roadmapFile": "./R.md"}))
+        tree = os.path.join(self.tmp, "tree")
+        self.git("worktree", "add", "-q", tree)
+        self.assertEqual(rg.free_paths(tree), ("specs", "R.md"))
+        self.assertEqual(rg.free_paths(self.repo), ("specs", "R.md"))
+        # The first file that exists counts alone.
+        self.write(os.path.join(tree, self.CONFIG), json.dumps({"specDir": "own"}))
+        self.assertEqual(rg.free_paths(tree), ("own", None))
+
+    def test_defaults(self):
+        self.assertEqual(rg.free_paths(self.repo), ("docs/specs", None))
+        for text in ("{", "[]", "{}"):
+            self.write(self.CONFIG, text)
+            self.assertEqual(rg.free_paths(self.repo), ("docs/specs", None), text)
+        for value in ("", "/abs", ".", "a/..", "..", "../x", 3, None):
+            self.write(self.CONFIG, json.dumps({"specDir": value, "roadmapFile": "R.md"}))
+            self.assertEqual(rg.free_paths(self.repo), ("docs/specs", "R.md"), value)
+            self.write(self.CONFIG, json.dumps({"specDir": "s", "roadmapFile": value}))
+            self.assertEqual(rg.free_paths(self.repo), ("s", None), value)
+
+
 class PreflightTests(RepoCase):
 
     def test_20_preflight(self):

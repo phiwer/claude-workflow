@@ -119,9 +119,12 @@ looked. Then finish it here, and use none of this skill's other steps:
    background. Fix what fails, three runs at most, then ask the user. A protected file or an existing test
    that has to change is the user's decision: ask, and add `--allow <path>` for each one they accept. Without
    guardrails, run the test and static-analysis commands in CLAUDE.md.
-2. **Commit** after a pass, by the project's commit rules. If `roadmapFile` is set and the file has an entry for
-   the ticket, mark it complete in the same commit. On the default branch, ask first whether to
-   create a branch, as in "Commit the design" in Step 3.
+2. **Commit** after a pass, by the project's commit rules. With guardrails, a hook refuses the commit unless the
+   files are exactly the ones that passed in item 1: after any later change, run it again. Give the commit a command
+   of its own (only `git add` may come before it), with a plain `-m` or `-F <file>`. If a protected file or an
+   existing test changed, the hook asks the user at the commit; if they say no, commit nothing and ask how to go on.
+   If `roadmapFile` is set and the file has an entry for the ticket, mark it complete in the same commit. On the
+   default branch, ask first whether to create a branch, as in "Commit the design" in Step 3.
 3. **Pull request:** follow `{SKILL_DIR}/../../references/pull-request.md`. "Why" and "What" come from this
    conversation.
 4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to

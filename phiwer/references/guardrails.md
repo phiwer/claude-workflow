@@ -1,8 +1,8 @@
 # Guardrails reference
 
 Shared by `/wf-init`, `/wf-build` and `/wf-close`. A **guardrail** is a deterministic check with a
-pass or fail result, run by `phiwer/scripts/run-guardrails.py`. (The word "gate" stays reserved
-for the seven planning gates.) The same working tree, config and check output always get the same
+pass or fail result, run by `phiwer/scripts/run-guardrails.py`. The **commit gate** is the hook that
+refuses a commit without a pass (below); it is not one of the seven planning gates. The same working tree, config and check output always get the same
 verdict.
 
 ## When guardrails are active
@@ -13,13 +13,37 @@ committed file means no guardrails, and every skill behaves exactly as without t
 newly written config takes effect once it is committed. Skills read this file only when
 guardrails are active.
 
-**Stated limit.** The verdict is deterministic; the invocation is not. The orchestrating
-session, a language model, is instructed to run the script before every commit and could skip
-it. Closing that gap needs a process that owns the commit (a later headless runner). Until then
-the project's CI, running the same check commands and protecting the same paths (for example
-with CODEOWNERS), is the authority for merged code. The script also sees only what `git status`
-shows: an implementer can hide a file from it (`git update-index --skip-worktree`, a new
-`.gitignore` entry, `.git/info/exclude`).
+## The commit gate
+
+The plugin's hook (`phiwer/hooks/hooks.json`) starts `phiwer/scripts/commit_gate.py` before each git
+command of Claude, also in a subagent and after a session is resumed. The gate judges no file itself: it
+compares the files with the last pass. Commits that the developer makes outside Claude never reach it.
+
+- **The record.** A pass in chunk mode or `--change` mode records a digest of `HEAD` and of every changed
+  file, in the git folder of the worktree. The next run in one of those modes removes it first. A changed
+  file, a new file or a new commit after the pass makes it invalid; `git add` does not.
+- **Free paths** need no pass: what is under `specDir`, and the `roadmapFile`. A file that matches
+  `protectedPaths`, `shrinkOnlyPaths` or `growOnlyPaths` is never free.
+- **Goes on:** a commit while a merge is in progress, a commit that names only free paths after `--`
+  (whatever else has changed), a commit when only free files have changed, and a commit of exactly the files
+  that passed.
+- **Asks the user:** when the pass covers a changed protected file or a changed or removed line of an
+  existing test, also when the doc or `--allow` permitted it. When nobody can answer, it is refused.
+- **Refused:** everything else, with the command to run in the message. Also a commit after something in the
+  same command that could change files (only `cd`, `git add` without `-f` or `--chmod`, `git status`, `diff`, `log`,
+  `show` and `rev-parse` may come before it), and a commit in a folder that is given with a variable.
+  Never work around a refusal: run what the message says, or ask the user.
+- **The config itself:** no run passes while `.claude/guardrails.json` is changed, so only the user can
+  commit it, outside Claude. While the one in `HEAD` is invalid, every commit of Claude is refused, except
+  during a merge.
+
+**Limits.** The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
+`bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. It can miss a commit after a `cd` or `pushd` that
+fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. It lets a
+commit of only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
+can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` entry,
+`.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
+(for example with CODEOWNERS), stays the authority for merged code.
 
 ## Config: `.claude/guardrails.json`
 
@@ -91,7 +115,7 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 
 ## The script: `run-guardrails.py`
 
-Stdlib only; never edits, reverts, stages or commits. Always started from the repo (or worktree)
+Stdlib only; never edits, reverts, stages or commits. It records a pass for the commit gate. Always started from the repo (or worktree)
 root. It deletes any file at `--report` at start, so a stale report is never read as this run's.
 
 ```
@@ -117,8 +141,9 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
   8. After the checks, the tree must be unchanged apart from shrink-only files (which are judged
      again as in step 5). A check that wrote into the tree is a script error
      (`check-changed-tree`); the maintainer fixes the check or its gitignore.
-- **`--change` mode**: for a small ticket, which has no design doc. Steps 1, 2, 4, 5, 7 and 8; there is no
-  scope. A protected file or an existing test may change only when `--allow` names its exact path, which
+- **`--change` mode**: for a change outside a chunk: a small ticket, which has no design doc, what is
+  committed before the first chunk, and the rule changes of a close. Never for a chunk or a review fix,
+  since it judges no scope. Steps 1, 2, 4, 5, 7 and 8. A protected file or an existing test may change only when `--allow` names its exact path, which
   the user decides. The config itself can't be allowed.
 - **`--all` mode**: steps 7 and 8 only, at the end of the build.
 - **Preflight mode**: validates config and table, judges nothing, runs no check. Reports

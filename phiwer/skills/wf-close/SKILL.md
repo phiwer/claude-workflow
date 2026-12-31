@@ -50,7 +50,8 @@ the doc.
    `phiwer:code-reviewer` with the doc path and the range now, and triage with the user.
 
 Gaps are the user's call: fix now (small: here; larger: `/wf-build` for a new chunk added to the
-doc), or accept and record under Open questions.
+doc), or accept and record under Open questions. With guardrails, run and commit such a fix before Step 2 edits
+the doc (Step 7, item 2): the run fails when the doc has changed.
 
 ## Step 2: Make the doc true
 
@@ -171,6 +172,23 @@ With `deleteSpecOnClose`, write the pull request's text (item 3) before you dele
    in Step 2 and, if the doc moved, the old path's deletion; a separate one for rule changes).
    The ledger is the only durable per-phase record once the context file is deleted, so it must
    be committed, even if it was untracked before.
+   **With guardrails** (`git cat-file -e HEAD:.claude/guardrails.json` succeeds), a hook refuses a commit whose
+   files have not passed. Give each commit a command of its own (only `git add` may come before it), with a plain
+   `-m` or `-F <file>`, in this order:
+   - **Code that Step 1 fixed** is a review fix, in a commit of its own before the close-out. Do "Every chunk" in
+     `{SKILL_DIR}/../../references/guardrails-build.md` with `--chunk all`, never `--change`.
+   - **The close-out** needs no pass when it names its paths, and only free ones: those under `{specDir}` and the
+     `roadmapFile`, unless the config protects them. Name the old path of a moved or deleted spec too, if git
+     tracked it: `git add -- <paths that exist> && git commit -m "<message>" -- <all paths>`.
+   - **All the rest** goes in one second commit: rule changes, links that `archive-spec.py` corrected elsewhere,
+     files deleted outside `{specDir}`. First run change mode from the repo root, with `--allow` for each protected
+     file or existing test whose change the user approved:
+     ```bash
+     python3 "{SKILL_DIR}/../../scripts/run-guardrails.py" --change --base {git rev-parse HEAD} --allow <path> --report ".claude/workflow/{TICKET}-guardrails.json"
+     ```
+     Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the background.
+     If it fails, fix it or ask the user. The hook asks the user once more about the protected files. If
+     `.claude/guardrails.json` itself has changed, no run passes: the user commits it first, outside Claude.
    **If `deleteSpecOnClose` is true**, the commit also deletes the ticket's spec and its
    `{ticket-lower}-assets/` folder, if any (`git rm -r`, or `rm -r` if untracked), instead of
    committing the doc's close-out. Earlier specs edited in Step 2 are still committed. Before
