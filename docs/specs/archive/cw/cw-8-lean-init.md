@@ -1,7 +1,7 @@
 ---
 title: Reduce wf-init to what the workflow needs
 ticket: CW-8
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: opus
@@ -258,3 +258,30 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 - Review fix: the steps to add the docs check by hand also keep a copy that is already in `.claude/checks/`, to match the trial run.
 - Second review fix: the test for "after the last answer" expects that rule as a sentence of its own; it asserts the same rule.
 - Second review fix: one test was replaced by `test_every_run_names_a_guardrail_with_another_spec_folder`, and `test_the_docs_check_is_copied_only_when_it_is_chosen` was added.
+
+## Open questions
+- "Keep everything" stops without naming a `--spec-dir` in `guardrails.json` that differs from `specDir`, although the Plan says "in every run".
+  Found in review pass 3 and accepted by the user on 2026-12-31: rare, and every run that changes something names it.
+- A yes to Jira and "Change something" were not tried in a real session.
+
+## Retrospective
+- **Gaps:** five in the doc, reported by the implementer (invalid JSON, when files are written, any roadmap file, an ignored file, an existing
+  copy of the docs check). What happens to `guardrails.json` when `specDir` changes was seen first by the review, and took three passes.
+- **Went well:** one chunk, no stop, first attempt, no Blocker or Major in three passes. The manual criteria were run by a script that answers
+  the questions of a real session, which shows behaviour where `InitTest` only checks wording.
+- **To change:** passes 2 and 3 were both caused by fixes of Minor findings. Such a fix should state its rule for all cases before it is written.
+- **Repeated:** a fix for a minor review finding that opens a new hole, because only the reported case was covered (first in CW-4). No static
+  check can see it. Candidate: a sentence in `phiwer/agents/implementer.md`, under `Findings:`, to go through the other cases of the same rule
+  (first and later run, equal and different values) before the commit. Not a line in `AGENTS.md`.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 6 | 62,516 | 5,712,725 |
+| wf-build | 3 | 30,517 | 1,951,134 |
+| wf-build-s2 | 3 | 14,241 | 1,746,866 |
+| wf-close | 3 | 23,460 | 2,834,482 |
+| **grand total** |  | **130,734** | **12,245,207** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._

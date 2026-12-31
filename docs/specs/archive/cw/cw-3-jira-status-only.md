@@ -247,6 +247,7 @@ Chunk notes: one chunk.
 - not seen failing: `test_the_build_does_not_know_jira` for `guardrails-build.md`, which never mentioned Jira.
 - Not exercised: AC4 and AC5 against a real Jira project. The user accepted this at the close (2026-12-31) and will report a bug if
   one shows up.
+- Changed by CW-8 (docs/specs/archive/cw/cw-8-lean-init.md): the Jira setup moved from `/wf-init` to `phiwer/references/jira-setup.md`.
 
 ## Open questions
 - AC4 and AC5 are unchecked, see As-built.

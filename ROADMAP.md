@@ -15,7 +15,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   tickets, one with five chunks or more, before 6.0.0 is released: still to do (AC14 and AC15 in its spec).
 - [x] **CW-7** (medium): one review round in the design, a second only over changes. Needs CW-6. Checked during the next
   medium or large design: still to do (AC8 in its spec).
-- [ ] **CW-8** (medium): reduce `/wf-init` to what the workflow needs. Needs CW-6.
+- [x] **CW-8** (medium): reduce `/wf-init` to what the workflow needs. Needs CW-6.
 - [ ] **CW-9** (medium): one structure for all specs and ADRs, the sections that `/wf-close` adds included. `check-docs.py`
   checks every spec and ADR against it. Has no draft spec yet.
 - [x] **CW-10** (small): a pull request opened during the design shows the C4 diagrams in its description.
