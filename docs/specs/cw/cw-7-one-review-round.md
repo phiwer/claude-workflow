@@ -238,6 +238,7 @@ Small ones, not listed: 4
 
 ### Chunk progress
 - [x] Chunk 1: Review a design in one round
+- Build review: CLEAN after 1 pass(es) on 3d27578..5c4ce18; `python3 -m unittest discover -s phiwer/scripts/tests` green (218 tests); main: up to date
 
 ## Open questions
 None
