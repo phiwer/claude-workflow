@@ -320,7 +320,7 @@ by hand, and run the script tests after the archive step, before the push.
 - [x] Chunk 1: One definition of a spec's sections
 - [x] Chunk 2: The close keeps the structure
 - [x] Chunk 3: ADRs in the same frame
-- [ ] Chunk 4: The specs of this repo pass
+- [x] Chunk 4: The specs of this repo pass
 
 ## Open questions
 None
