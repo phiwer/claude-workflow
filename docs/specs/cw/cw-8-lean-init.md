@@ -251,3 +251,5 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 
 ## As-built
 - Chunk 1: `Edit` was added to the allowed tools of `/wf-init`, because it changes single keys and lines in existing files.
+- Review fix: four tests were added to `InitTest`, one for each finding, so that the texts stay.
+- Review fix: the steps to add the docs check by hand also keep a copy that is already in `.claude/checks/`, to match the trial run.
