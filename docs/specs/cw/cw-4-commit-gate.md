@@ -164,8 +164,8 @@ flowchart TB
 3. For a commit in a repo with guardrails in `HEAD`, the first rule that fits decides:
    1. A merge is in progress (`MERGE_HEAD` exists): go on. The gate does not see `git merge` either.
    2. The command names paths after `--`, and all of them are free: go on, whatever else has changed.
-   3. No file that needs a pass has changed: go on.
-   4. The command does something else before the commit that can change files: refuse.
+   3. The command does something else before the commit that can change files: refuse, because the gate sees the files before the command runs.
+   4. No file that needs a pass has changed: go on.
    5. The digest is not the recorded one, or there is no record: refuse, and say which command to run.
    6. The pass used `--allow` for a file that needed it: ask the user, and name the files, so Claude cannot allow it alone.
    7. Otherwise: go on.
@@ -188,22 +188,30 @@ A protected file or an existing test that the approved doc names needs no questi
 - `commit_gate.py` reads the hook's JSON from standard input and uses `cwd` and `tool_input.command`. It loads `run-guardrails.py` with
   `importlib`, as the tests do, because of the hyphen.
 - `free_paths(root) -> (spec_dir, roadmap_file | None)` in `run-guardrails.py`: from `.claude/workflow/project-config.json` in the worktree, else in the
-  main checkout, else `docs/specs` and none. A `specDir` that is empty, is the repo root or lies outside it counts as `docs/specs`.
+  main checkout (the parent of `git rev-parse --git-common-dir`), else `docs/specs` and none. A file that exists but lacks a key, or is not valid JSON, gives
+  the defaults. So does a value that is empty, absolute, the repo root or outside it.
 - `commit_state(root) -> str | None` in `run-guardrails.py`, used by both scripts: a digest over `HEAD` and the path, content and executable
   bit of each file from `changed_files` that is not free; `None` if there is no such file. The run takes it after the checks. It does not
   depend on what is staged, so `git add` after a pass changes nothing.
 - The record is `phiwer-guardrails-pass.json` at `git rev-parse --git-path`, so each worktree has its own:
   `{"version": 1, "state": "<digest>", "mode": "chunk", "allowed": []}`. `allowed` holds the `--allow` paths that would have failed without it.
-- **What counts as a commit.** The command is split into words and, at `&&`, `||`, `;`, `|`, `&`, brackets and line ends, into parts. A part
-  is a commit when it has the word `git`, then only options of git, then `commit`. The folder follows from `cwd`, `cd <dir>` before it and `-C`.
-- **Before the commit** these parts are harmless: `cd`, and `git` with `add`, `status`, `diff`, `log`, `show` or `rev-parse`. What comes after the commit does not matter.
+  No record is written when the state is `None`. If writing fails, the run warns on standard error and leaves none; its exit code stays.
+- **What counts as a commit.** The command is split into words as a shell does, and, outside quotes, at `&&`, `||`, `;`, `|`, `&`, brackets and line ends, into
+  parts. Redirections are taken out first. A part is a commit when it has the word `git`, then only options of git (with their values), then `commit`.
+- **Its folder** follows from `cwd`, each `cd <dir>` before it and `-C`; `~` is expanded. `$` or a backtick in it is the case of AC10. A folder that does not exist is
+  outside a repo. `--git-dir`, `--work-tree` and `GIT_DIR` are ignored.
+- **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. One with a glob or a leading `:` is not free.
+  With `-i` or `--include`, rule 2 does not apply.
+- **Before the commit** these parts are harmless: `cd`, and `git` with `add`, `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
+  that redirects to a file other than `/dev/null` is not. What comes after the commit does not matter.
+- Question, on standard output with exit 0: `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "<text with the paths>"}}`.
 - Refusal, on standard error; `<path>` and `<HEAD>` are filled in:
   ```
   Commit refused: these files have not passed the guardrails as they are now.
   In a build: run the chunk again. Otherwise: python3 <path>/run-guardrails.py --change --base <HEAD> --report .claude/workflow/guardrails.json
   Only the spec or the roadmap? Name them: git commit -m "<message>" -- <paths>
   ```
-  When rule 4 refuses, it says instead to run the commit in a command of its own. When `.claude/guardrails.json` has changed, it says that only the user can commit
+  When rule 3 refuses, it says instead to run the commit in a command of its own. When `.claude/guardrails.json` has changed, it says that only the user can commit
   that file, outside Claude, since no run ever passes with it.
 
 ## Rollout
@@ -224,10 +232,10 @@ A protected file or an existing test that the approved doc names needs no questi
 - AC7: `git commit -m x`, `git add -A && git commit -m x`, `git add -A` and `git commit -m x` on two lines, `git -C sub commit`,
   `git -c a.b=c commit`, `A=1 git commit`, `env git commit` and `(git commit)` count as commits. `git log --grep commit`, `git show` and
   `echo "git commit"` do not. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC8: With a valid record, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a` and two commits in one command shall be
-  refused, because the gate sees the files before the command runs. `git commit -m x && git log -1` shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a` and two commits in one command shall be
+  refused. With a valid record, `git commit -m x && git log -1` and `git status 2>&1 && git commit -m x` shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC9: A command that cannot be split into words, such as a heredoc with an apostrophe in the message, counts as a commit when it has `git` and later
-  `commit` on one line. Only rules 1, 3, 5, 6 and 7 judge it, in the folder `cwd`. Test: `phiwer/scripts/tests/test_commit_gate.py`
+  `commit` on one line. Only rules 1, 4, 5, 6 and 7 judge it, in the folder `cwd`. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC10: When the folder holds a variable, as in `git -C "$DIR" commit`, it shall exit 2 and ask for the path in full if `cwd` is in a repo with guardrails, else exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC11: A failed or interrupted run in chunk mode or change mode shall leave no record; `--all` and `--preflight` shall leave it as it was. Test: `phiwer/scripts/tests/test_run_guardrails.py`
 - AC12: In a worktree without `project-config.json`, `specDir` and `roadmapFile` come from the main checkout. Test: `phiwer/scripts/tests/test_run_guardrails.py`
@@ -256,7 +264,7 @@ A protected file or an existing test that the approved doc names needs no questi
 | 1 | `phiwer/hooks/hooks.json`, `phiwer/scripts/tests/test_plugin.py` | The hook, and a test of its file | AC14 |
 | 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; name the paths when only the doc or the ledger is committed; commit in a command of its own | AC15 |
 | 2 | `phiwer/skills/wf-design/SKILL.md` | Small tickets: with guardrails, a commit needs the pass of change mode; `--allow` leads to a question at the commit | AC15 |
-| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7: commit the close-out first, naming its paths; then run change mode for the rule changes, with `--allow` for each file the user approved, and commit them | AC15 |
+| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7: commit the close-out first, naming only its free paths. Everything else (rule changes, links that `archive-spec.py` corrected elsewhere, a spec moved from `docs/design`) goes in a second commit after change mode, with `--allow` for each file the user approved | AC15 |
 | 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; version 5.9.0 | AC15 |
 
 Chunk notes: 2 needs 1.
