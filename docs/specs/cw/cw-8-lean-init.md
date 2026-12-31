@@ -240,6 +240,8 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 - [x] Chunk 1: A short setup
 - Build review: CLEAN after 1 pass(es) on c42f40c..f4ea9ce; `python3 -m unittest discover -s phiwer/scripts/tests` (230 tests), `check-spec.py` and `check-docs.py` green; main: not checked: `git fetch` failed on the SSH key, the last known `origin/main` has nothing new; confirmed findings: both 1, only claude 2, only agy 1, all Minor
 - Build review: CLEAN after 2 pass(es) on c42f40c..a4229d9; `python3 -m unittest discover -s phiwer/scripts/tests` (234 tests), `check-spec.py` and `check-docs.py` green; main: not checked: `git fetch` failed on the SSH key, the last known `origin/main` has nothing new; confirmed findings in pass 2: both 0, only claude 1, only agy 2, all Minor
+- Build review: CLEAN after 3 pass(es) on c42f40c..41beffe (the third at the user's request); `python3 -m unittest discover -s phiwer/scripts/tests` (235 tests), `check-spec.py` and `check-docs.py` green; main: not checked: `git fetch` failed on the SSH key, the last known `origin/main` has nothing new; confirmed findings in pass 3: both 0, only claude 1, only agy 0, all Minor
+- Manual check, by Claude at the user's request, 2026-12-31, in three scratch Maven projects with a script answering the questions: AC7 pass (at most 6 questions besides Jira; `run-guardrails.py --all` PASS, with and without the docs check); AC8 pass (all files identical after "Keep everything", with only defaults and with other values). Not tried: a yes to Jira, "Change something".
 
 ## Gates
 - [x] 1. Problem stated and agreed
@@ -255,3 +257,4 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 - Review fix: four tests were added to `InitTest`, one for each finding, so that the texts stay.
 - Review fix: the steps to add the docs check by hand also keep a copy that is already in `.claude/checks/`, to match the trial run.
 - Second review fix: the test for "after the last answer" expects that rule as a sentence of its own; it asserts the same rule.
+- Second review fix: one test was replaced by `test_every_run_names_a_guardrail_with_another_spec_folder`, and `test_the_docs_check_is_copied_only_when_it_is_chosen` was added.
