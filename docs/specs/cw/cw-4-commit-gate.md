@@ -206,14 +206,14 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - **Its folder** follows from `cwd`, each `cd <dir>` before it and `-C`; `~` is expanded. `$` or a backtick in it is the case of AC10. A folder that does not exist is
   outside a repo. `--git-dir`, `--work-tree` and `GIT_DIR` are ignored.
 - **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. A folder is free only if every changed
-  file in it is. One with a glob, `$`, a backtick or a leading `:` is not free. Rule 2 does not apply when a path stands before `--`, or with `--include` or `-i`, also in a group such as `-im`.
-- **Before the commit** these parts are harmless: `cd`, and `git` with `add`, `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
+  file in it is, and only when everything before the commit is harmless, since an earlier part could still change a file in it. One with a glob, `$`, a backtick or a leading `:` is not free. Rule 2 does not apply when a path stands before `--`, or with `--include` or `-i`, also in a group such as `-im`.
+- **Before the commit** these parts are harmless: `cd`, and `git` with `add` (not with `-f` or `--force`, also in a group such as `-Af`, because an ignored file is in no digest), `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
   that redirects to a file other than `/dev/null` is not. What comes after the commit does not matter.
 - Question, on standard output with exit 0: `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "<text with the paths>"}}`.
 - Refusal, on standard error; `<path>` and `<HEAD>` are filled in:
   ```
   Commit refused: these files have not passed the guardrails as they are now.
-  In a build: run the chunk again in chunk mode, never with --change. Otherwise: python3 <path>/run-guardrails.py --change --base <HEAD> --report .claude/workflow/guardrails.json
+  A chunk or a review fix: run chunk mode again, never --change. Anything else: python3 <path>/run-guardrails.py --change --base <HEAD> --report .claude/workflow/guardrails.json
   Only the spec or the roadmap? Name them: git commit -m "<message>" -- <paths>
   ```
   When the command cannot be split, the refusal says so, and to give the message with a plain `-m` or `-F <file>`. When rule 3 refuses, it says instead to run the commit in a command of its own. When `.claude/guardrails.json` has changed, it says that only the user can commit
@@ -239,7 +239,7 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - AC7: `git commit -m x`, `git add -A && git commit -m x`, `git add -A` and `git commit -m x` on two lines, `git -C sub commit`,
   `git -c a.b=c commit`, `A=1 git commit`, `env git commit` and `(git commit)` count as commits. `git log --grep commit`, `git show` and
   `echo "git commit"` do not. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a` and `git commit -m x && git commit -m y` shall be
+- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a`, `git add -f ignored.txt && git commit -m x` and `git commit -m x && git commit -m y` shall be
   refused. With a valid record, `git commit -m x && git log -1` and `git status 2>&1 && git commit -m x` shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC9: A command that cannot be split into words, such as one with an unclosed quote, counts as a commit when it has `git` and later
   `commit` on one line. Only rules 1, 4, 5, 6 and 7 judge it, in the folder `cwd`. Test: `phiwer/scripts/tests/test_commit_gate.py`
@@ -250,7 +250,8 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - AC14: `hooks.json` shall be valid JSON with the fields under Interfaces, and the script it names shall exist. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC16: With `src/a.txt` changed and no record, `git commit -m "$(cat <<'EOF' … EOF)" -- docs/specs/cw/a.md` shall exit 0 when the message has an apostrophe, a double
   quote or a line `git commit`. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC17: With `specDir` = `docs` and `docs/adr/**` protected, a changed `docs/adr/1.md` needs a pass. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC17: With `specDir` = `docs` and `docs/adr/**` protected, a changed `docs/adr/1.md` needs a pass, and `sed -i s/a/b/ docs/adr/1.md && git commit -m x -- docs` shall be refused
+  with a clean tree. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC18: After a pass, a submodule moved to another commit makes the pass invalid. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC15 (manual): in a test repo with guardrails, tell Claude to commit without a run, resume the session and try again, then let a
   subagent try. All three are refused. In auto mode, a commit of a protected file after a pass asks the user.
@@ -259,7 +260,7 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 
 ## Boundaries
 - **Impact:** `Stated limit` in `phiwer/references/guardrails.md`: chunk 2. No name goes away. The Guardrails section of `README.md`: chunk 2.
-- **Out of scope:** the scope of a chunk: a pass of change mode has none, so a build uses chunk mode only, and the session and the
+- **Out of scope:** the scope of a chunk: a pass of change mode has none, so chunks and review fixes use chunk mode only, and the session and the
   review look at the files. A build whose doc is not free, such as one in `docs/design` from before 2.5: ticking it after the pass makes the pass invalid,
   so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; pushes; `claude --bare`,
   which runs no hooks (found in WF-3). A commit of only
@@ -275,7 +276,7 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 | 1 | `phiwer/scripts/tests/test_run_guardrails.py` | Tests of the record and of `free_paths` | AC11, AC12 |
 | 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | The gate, and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC13, AC16, AC17, AC18 |
 | 1 | `phiwer/hooks/hooks.json`, `phiwer/scripts/tests/test_plugin.py` | The hook, and a test of its file | AC14 |
-| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved; name the paths when only the doc or the ledger is committed; commit in a command of its own; a build never uses `--change`; the word "gate" is no longer only for the planning gates | AC15 |
+| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved; name the paths when only the doc or the ledger is committed; commit in a command of its own; chunks and review fixes never use `--change`, but commits before the first chunk (a moved doc, leftover files) do; the word "gate" is no longer only for the planning gates | AC15 |
 | 2 | `phiwer/skills/wf-design/SKILL.md` | Small tickets: with guardrails, a commit needs the pass of change mode; a protected file or changed test leads to a question at the commit | AC15 |
 | 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7, only with guardrails: commit the close-out first, naming only its free paths, a deleted or moved spec included. All the rest (rule changes, links that `archive-spec.py` corrected elsewhere) goes in one second commit after change mode, with `--allow` for each file the user approved | AC15 |
 | 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; version 5.9.0 | AC15 |
