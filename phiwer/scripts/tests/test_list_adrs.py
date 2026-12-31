@@ -1,11 +1,14 @@
 """Tests for list-adrs.py."""
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "list-adrs.py"))
+TEMPLATE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "skills", "wf-design", "references",
+                                        "adr-template.md"))
 ADRS = {
     "0001-ids.md": "# Refer to aggregates by id\n\n## Status\n\nAccepted\n\n## Context\nSECRET TEXT about orders\n",
     "0002-outbox.md": "---\nstatus: accepted\n---\n# Use an outbox for messages\norders and refund\n",
@@ -51,6 +54,18 @@ class ListAdrsTests(unittest.TestCase):
         _, lines = self.run_script("adr", "--limit", "1")
         self.assertEqual(len(lines), 2)
         self.assertIn("3 not shown", lines[-1])
+
+    def test_the_new_template(self):
+        with open(TEMPLATE, encoding="utf-8") as handle:
+            text = handle.read().split("```markdown\n")[1].split("\n```")[0]
+        for old, new in (("<number>", "6"), ("<the decision>", "Keep amounts in cents")):
+            text = text.replace(old, new)
+        text = re.sub(r"(\*\*Rule:\*\*) <.*>", r"\1 An amount is a `long`: cents.", text)
+        with open(os.path.join(self.tmp.name, "adr", "0006-cents.md"), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        _, lines = self.run_script("adr", "--match", "cents")
+        self.assertEqual(lines[0], "adr/0006-cents.md | proposed | ADR-6: Keep amounts in cents"
+                                   " | An amount is a `long`: cents.")
 
     def test_no_folder(self):
         self.assertEqual(self.run_script("nope")[0], 2)

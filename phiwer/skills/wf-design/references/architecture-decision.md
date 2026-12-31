@@ -41,7 +41,8 @@ An accepted ADR binds this ticket. Find the few that apply without loading the r
 5. **Use it.** Leave out a placement that an ADR forbids, or show it with the ADR it would break. Put the
    binding ones in the doc's `ADRs` line, each with its rule, so that nobody after you has to open them.
    If the best design breaks an accepted ADR, ask the user: follow the ADR, or replace it. Replacing it means
-   a new ADR in the file plan (`adr-template.md`), and only a status change in the old one. A proposed ADR does not bind; mention it.
+   a new ADR in the file plan (`adr-template.md`), and in the old one only a change of `status`, `superseded-by` and `updated` in its
+   frontmatter. A proposed ADR does not bind; mention it.
 
 ## Placements
 

@@ -1,4 +1,4 @@
-"""The bundled spec templates have the sections of the definition, and the build can read their table."""
+"""The bundled spec and ADR templates have the sections of the definition, and the build can read their table."""
 import glob
 import importlib.util
 import os
@@ -7,6 +7,7 @@ import unittest
 
 PLUGIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEMPLATES = sorted(glob.glob(os.path.join(PLUGIN, "skills/wf-design/references/templates/*.md")))
+ADR_TEMPLATE = os.path.join(PLUGIN, "skills/wf-design/references/adr-template.md")
 CLOSING = ["Retrospective", "Token Usage (all phases)"]  # written by /wf-close
 
 
@@ -36,6 +37,22 @@ class TemplateTests(unittest.TestCase):
             self.assertEqual(headings, [n for n in open_ if n not in extra or n in headings], template)
         for name in extra:
             self.assertEqual(sum(name in headings for headings in found.values()), 1, name)
+
+    def test_adr_template(self):
+        with open(ADR_TEMPLATE, encoding="utf-8") as handle:
+            text = handle.read().split("```markdown\n")[1].split("\n```")[0]
+        self.assertEqual(re.findall(r"^## (.+)$", text, re.M), list(docs.ADR_SECTIONS))
+        self.assertTrue(text.startswith("---\ntitle: <the decision>\nstatus: proposed\nsuperseded-by:\n"
+                                        "updated: <YYYY-MM-DD>\n---\n\n# ADR-<number>: <the decision>\n"), text)
+        decision = text.split("## Decision")[1].split("\n## ")[0]
+        self.assertIn("**Rule:**", decision)
+        self.assertIn("**Enforced by:**", decision)
+        filled = re.sub(r"<[^>]*>", "Text", text)
+        for status in docs.STATUSES:
+            one = filled.replace("status: proposed", f"status: {status}")
+            if status == "superseded":
+                one = one.replace("superseded-by:", "superseded-by: ADR-2")
+            self.assertEqual(docs.structure_problems(one, "adr"), [], status)
 
     def test_c4_levels(self):
         for path in TEMPLATES:

@@ -6,13 +6,15 @@ and run it as a guardrail check and in CI:
 
 - AGENTS.md and CLAUDE.md are at most --max-lines long, and the files they link to exist. With an
   AGENTS.md, CLAUDE.md imports it with a line `@AGENTS.md`.
-- Every ADR has a known status, and an accepted one has a line `**Rule:** ...`. A missing rule is a warning,
-  or a problem with --require-rule.
+- Every ADR has the frontmatter and the sections that its status asks for, in the order of ADR_SECTIONS below, and
+  an accepted one has a line `**Rule:** ...`. A missing rule is a warning, or a problem with --require-rule. An ADR
+  from before this structure has `structure: legacy` in its frontmatter: only its status and rule are checked.
 - Every spec has the frontmatter and the sections that its status asks for, in the order of SPEC_SECTIONS below.
   Finished specs (built, superseded) are in <spec dir>/archive, and only they are. A finished one from before
   this structure has `structure: legacy` in its frontmatter: only its status, ticket and place are checked.
 
-SPEC_SECTIONS is the one definition of a spec's sections. check-spec.py imports it from here.
+SPEC_SECTIONS and ADR_SECTIONS are the one definition of the sections. check-spec.py and archive-spec.py import
+the check of the structure from here.
 
 Run it from the repo root. Exit codes: 0 no problems, 1 problems. Stdlib only.
 """
@@ -45,8 +47,13 @@ SPEC_SECTIONS = {  # in this order; the value says from when a section is requir
     "Retrospective": "built",
     "Token Usage (all phases)": "never",
 }
-# kind of document: its statuses, those that require no sections, its sections
-KINDS = {"spec": (SPEC_STATUSES, ("draft", "superseded"), SPEC_SECTIONS)}
+ADR_SECTIONS = dict.fromkeys(("Context", "Decision", "Alternatives", "Consequences"), "accepted")
+# kind of document: its statuses, those that require no sections, the first that does (the later ones require the
+# same), its sections
+KINDS = {
+    "spec": (SPEC_STATUSES, ("draft", "superseded"), "approved", SPEC_SECTIONS),
+    "adr": (STATUSES, ("proposed", "superseded"), "accepted", ADR_SECTIONS),
+}
 SPEC_NAME = re.compile(r"[a-z][a-z0-9]*-[0-9]+-.*\.md", re.I)  # <ticket ID>-*.md, the ID as in ticket.py
 RULE = re.compile(r"^[-*\s]*\*\*Rule:?\*\*:?[ \t]*(\S.*)$", re.M | re.I)
 
@@ -58,11 +65,6 @@ def read(path):
 
 def without_code(text):
     return re.sub(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$", "", text, flags=re.S | re.M)
-
-
-def frontmatter(text):
-    found = re.match(r"---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
-    return found.group(1) if found else ""
 
 
 def split(text):
@@ -101,7 +103,7 @@ def status_problem(status, statuses):
 def structure_problems(text, kind, status=None):
     """What is wrong with the frontmatter and the sections of a document, judged as one with this status;
     without it, with the status in the document."""
-    statuses, loose, order = KINDS[kind]
+    statuses, loose, base, order = KINDS[kind]
     front, sections = split(text)
     problems = status_problem(front.get("status", ""), statuses)
     status = status or front.get("status", "")
@@ -111,6 +113,8 @@ def structure_problems(text, kind, status=None):
         return [f"frontmatter: {key} is not filled in" for key, value in values.items() if not value or "<" in value]
 
     structure = front.get("structure", "")
+    if structure == "legacy" and kind == "adr":
+        return problems
     if structure == "legacy" and status in ("built", "superseded"):
         return problems + unfilled("ticket")
     if structure == "legacy":
@@ -118,9 +122,10 @@ def structure_problems(text, kind, status=None):
     elif structure:
         problems.append(f"frontmatter: structure is '{structure}', not legacy")
     tier = front.get("tier", "")
-    if tier not in ("medium", "large"):
+    if kind == "spec" and tier not in ("medium", "large"):
         problems.append("frontmatter: tier must be medium or large")
-    problems += unfilled("title", "ticket", "updated", *["superseded-by"] * (status == "superseded"))
+    problems += unfilled("title", *["ticket"] * (kind == "spec"), "updated",
+                         *["superseded-by"] * (status == "superseded"))
 
     names = [name for name, _ in sections]
     problems += [f"unknown section: {name}" for name in dict.fromkeys(names) if name not in order]
@@ -131,7 +136,7 @@ def structure_problems(text, kind, status=None):
     if status not in statuses or status in loose:
         return problems
 
-    required = {"approved", status} | ({"large"} if tier == "large" else set())
+    required = {base, status} | ({"large"} if tier == "large" else set())
     problems += [f"missing section: {name}" for name, since in order.items() if since in required and name not in names]
     for name, body in sections:
         body = re.sub(r"<!--.*?(-->|\Z)", "", body, flags=re.S).strip()
@@ -142,13 +147,6 @@ def structure_problems(text, kind, status=None):
         elif name == "Open questions" and not re.fullmatch(r"[-*\s]*none\.?", body, re.I):
             problems.append("Open questions: not empty; settle them or let the user accept them elsewhere")
     return problems
-
-
-def adr_status(text):
-    found = (re.search(r"^status:[ \t]*(\S.*)$", frontmatter(text), re.M | re.I)
-             or re.search(r"^#{2,}[ \t]+Status[ \t]*\r?\n\s*(\S.*)$", text, re.M | re.I)
-             or re.search(r"^[-*\s]*Status[*\s]*:[*\s]*(\S.*)$", text, re.M | re.I))
-    return found.group(1).strip(" \t\r\"'*_") if found else ""
 
 
 def check_instructions(max_lines):
@@ -184,12 +182,9 @@ def check_adrs(folder, require_rule):
         if re.match(r"(readme|index|template|.*-template)\.", os.path.basename(path), re.I):
             continue
         text = read(path)
-        status = adr_status(text)
-        word = (re.match(r"[a-z]+", status.lower()) or [""])[0]
         shown = path.replace(os.sep, "/")
-        if word not in STATUSES or "|" in status:
-            problems.append(f"{shown}: status is '{status or 'missing'}', not one of {', '.join(STATUSES)}")
-        elif word == "accepted":
+        problems += [f"{shown}: {problem}" for problem in structure_problems(text, "adr")]
+        if split(text)[0].get("status") == "accepted":
             rule = RULE.search(text)
             if not rule or re.match(r"[\[<]", rule.group(1)):
                 (problems if require_rule else warnings).append(f"{shown}: no '**Rule:**' line")

@@ -18,6 +18,14 @@ def spec(status, *more, tier="medium", front="", without=()):
             + "".join(f"## {name}\nText.\n\n" for name in names) + "".join(more))
 
 
+def adr(status, *more, front="", without=()):
+    """An ADR with its four sections but `without`, and with `more` sections, as text, after them."""
+    bodies = {"Context": "Text.", "Decision": "Text.\n\n- **Rule:** Do it.", "Alternatives": "- x: lost.",
+              "Consequences": "- y"}
+    return (f"---\ntitle: Ids only\nstatus: {status}\nupdated: 2026-12-31\n{front}---\n\n# ADR-1: Ids only\n\n"
+            + "".join(f"## {name}\n{body}\n\n" for name, body in bodies.items() if name not in without) + "".join(more))
+
+
 BUILT = ("## As-built\nAs planned.\n\n", "## Retrospective\nFine.\n")
 LINKS = """# One
 
@@ -173,8 +181,8 @@ class CheckDocsTests(RepoCase):
         super().setUp()
         self.write("AGENTS.md", "See [adr](docs/adr/) and `docs/adr/1.md`.\n```\n[x](gone.md)\n```\n")
         self.write("CLAUDE.md", "@AGENTS.md\n")
-        self.write("docs/adr/1.md", "# A\n\n- **Status:** Accepted\n- **Rule:** Do it.\n")
-        self.write("docs/adr/2.md", "# B\n\n- **Status:** Superseded by ADR-1\n")
+        self.write("docs/adr/1.md", adr("accepted"))
+        self.write("docs/adr/2.md", adr("superseded", front="superseded-by: ADR-1\n"))
         self.write("docs/specs/tra/a.md", spec("approved", "## As-built\n"))
         self.write("docs/specs/archive/tra/b.md", spec("built", *BUILT))
 
@@ -190,7 +198,7 @@ class CheckDocsTests(RepoCase):
             ("AGENTS.md", "x\n" * 201, "AGENTS.md: 201 lines, at most 200"),
             ("AGENTS.md", "[a](docs/no.md)\n", "AGENTS.md: docs/no.md does not exist"),
             ("docs/adr/1.md", "# A\n", "docs/adr/1.md: status is 'missing'"),
-            ("docs/adr/1.md", "# A\n- **Status:** Proposed | Accepted\n", "status is 'Proposed | Accepted'"),
+            ("docs/adr/1.md", adr("proposed | accepted"), "status is 'proposed | accepted'"),
             ("docs/specs/tra/a.md", spec("built", *BUILT), "is built but not archived"),
             ("docs/specs/archive/tra/b.md", spec("draft"), "is in the archive but draft"),
         ]
@@ -203,11 +211,13 @@ class CheckDocsTests(RepoCase):
             self.write(name, before)
 
     def test_missing_rule_warns(self):
-        self.write("docs/adr/1.md", "# A\n- **Status:** Accepted\n- **Rule:** <what>\n")
-        code, out = self.check()
-        self.assertEqual(code, 0)
-        self.assertIn("warning: docs/adr/1.md: no '**Rule:**' line", out)
-        self.assertEqual(self.check("--require-rule")[0], 1)
+        for text in (adr("accepted").replace("Do it.", "<what>"),
+                     "---\nstatus: accepted\nstructure: legacy\n---\n# A\n"):
+            self.write("docs/adr/1.md", text)
+            code, out = self.check()
+            self.assertEqual(code, 0, out)
+            self.assertIn("warning: docs/adr/1.md: no '**Rule:**' line", out)
+            self.assertEqual(self.check("--require-rule")[0], 1)
 
     def test_only_claude_md(self):
         os.remove(os.path.join(self.repo, "AGENTS.md"))
@@ -307,6 +317,60 @@ class CheckDocsTests(RepoCase):
         for value in ("", "superseded-by:\n", "superseded-by:    # the ticket\n"):
             self.assertEqual(self.archived(spec("superseded", front=value)),
                              ["frontmatter: superseded-by is not filled in"])
+
+    ADR_STATUSES = ("proposed", "accepted", "rejected", "deprecated", "superseded")
+
+    def found_adr(self, text):
+        return self.found(text, "docs/adr/3.md")
+
+    def test_adr_unknown_section_order_and_twice(self):
+        for status in self.ADR_STATUSES:
+            def one(*more, **kwargs):
+                return self.found_adr(adr(status, *more, front="superseded-by: ADR-2\n", **kwargs))
+            self.assertEqual(one("## Limits\nText.\n"), ["unknown section: Limits"])
+            self.assertEqual(one("```\n## Limits\n```\n"), [])
+            self.assertEqual(one("## Context\nText.\n", without=["Context"]),
+                             ["sections are not in order: Context, Decision, Alternatives, Consequences"])
+            self.assertEqual(one("## Consequences\nText.\n"), ["section appears twice: Consequences"])
+
+    def test_adr_sections_that_a_status_requires(self):
+        few = ["Context", "Alternatives", "Consequences"]
+        for status in self.ADR_STATUSES:
+            loose = status in ("proposed", "superseded")
+            front = "superseded-by: ADR-2\n"
+            self.assertEqual(self.found_adr(adr(status, front=front, without=few)),
+                             [] if loose else [f"missing section: {name}" for name in few])
+            self.assertEqual(self.found_adr(adr(status, front=front).replace("- y", "<!-- y -->")),
+                             [] if loose else ["empty section: Consequences"])
+
+    def test_adr_status_is_in_the_frontmatter(self):
+        missing = "status is 'missing', not one of proposed, accepted, rejected, deprecated, superseded"
+        good = adr("accepted")
+        self.assertEqual(self.found_adr(good), [])
+        self.assertEqual(self.found_adr(good.replace("\n", "\r\n")), [])
+        without = good.replace("status: accepted\n", "")
+        self.assertEqual(self.found_adr(without.replace("## Context\n", "- **Status:** accepted\n\n## Context\n")),
+                         [missing])
+        self.assertEqual(self.found_adr(without.replace("## Context\n", "## Status\naccepted\n\n## Context\n")),
+                         [missing, "unknown section: Status"])
+        self.assertEqual(self.found_adr(adr("Accepted")), [missing.replace("missing", "Accepted")])
+
+    def test_adr_frontmatter(self):
+        good = adr("accepted")
+        for key, line in (("title", "title: Ids only\n"), ("updated", "updated: 2026-12-31\n")):
+            self.assertEqual(self.found_adr(good.replace(line, "")), [f"frontmatter: {key} is not filled in"])
+        self.assertEqual(self.found_adr(good.replace("title: Ids only", 'title: "Ids: only"')), [])
+        for front in ("", "superseded-by:   # the ADR\n"):
+            self.assertEqual(self.found_adr(adr("superseded", front=front)),
+                             ["frontmatter: superseded-by is not filled in"])
+        self.assertEqual(self.found_adr(adr("accepted", front="structure: old\n")),
+                         ["frontmatter: structure is 'old', not legacy"])
+
+    def test_adr_legacy(self):
+        for status in self.ADR_STATUSES:
+            text = f"---\nstatus: {status}\nstructure: legacy\n---\n# A\n\n**Rule:** Do it.\n\n## Status\n"
+            self.assertEqual(self.found_adr(text), [])
+            self.assertEqual(len(self.found_adr(text.replace(f"status: {status}", "status: done"))), 1)
 
     def test_which_files_are_specs(self):
         self.assertIn("status is 'missing', not one of draft, approved, built, superseded",
