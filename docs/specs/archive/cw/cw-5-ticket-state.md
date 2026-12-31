@@ -1,7 +1,7 @@
 ---
 title: Read the state of a ticket with one script
 ticket: CW-5
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: opus
@@ -267,3 +267,24 @@ None
   that are not ASCII, a submodule, nothing written.
 - Chunk 1: a chunk that is ticked in Chunk progress but missing from the table is ignored; `check-spec.py` reports it.
 - Chunk 1: a `draft` or `approved` doc in the archive gets the state of its status, as the table of states says.
+- Chunk 1: the tests were first run against a stub that printed nothing. So each failed on missing output, which does not show that each
+  special case fails on its own.
+- Not fixed, from the review: Python may cache `run-guardrails.py` in `phiwer/scripts/__pycache__`, as `check-spec.py` does. Git ignores it.
+
+## Retrospective
+- **Gaps:** the doc did not say what happens in a submodule or with more than one argument. Both were found by the implementer, the
+  submodule by a test that failed; two goldfish rounds had not asked. CW-6 has to pass the ID alone: a quoted string with more words is no ID.
+- **Went well:** one chunk, no stop, review CLEAN in one pass. The table of states gave the test cases of AC1 directly.
+- **To change:** nothing.
+- Seen once: `git worktree list` taken as the list of working trees, although in a submodule it names the git folder.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 2 | 33,826 | 2,218,299 |
+| wf-build | 2 | 35,068 | 1,338,842 |
+| wf-close | 0 | 1,227 | 104,599 |
+| **grand total** |  | **70,121** | **3,661,740** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._

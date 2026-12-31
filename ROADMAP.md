@@ -10,7 +10,7 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [x] **CW-3** (medium): reduce Jira to status changes and one closing comment, with optional offers to create or improve
   a ticket.
 - [x] **CW-4** (large): a hook refuses a commit that has not passed the guardrails.
-- [ ] **CW-5** (medium): one script says where a ticket stands.
+- [x] **CW-5** (medium): one script says where a ticket stands.
 - [ ] **CW-6** (large): implementers check and commit their own chunk. Needs CW-3, CW-4 and CW-5. Tried on two or three real
   tickets, one with five chunks or more, before 6.0.0 is released.
 - [ ] **CW-7** (medium): one review round in the design, a second only over changes. Needs CW-6.
