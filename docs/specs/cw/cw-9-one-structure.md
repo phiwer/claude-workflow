@@ -345,5 +345,5 @@ None
   `ArchiveTests.test_all_and_restore_do_not_judge_the_structure` (guards behaviour that stays as it was).
 - Chunk 3, not seen failing: `CheckDocsTests.test_adr_legacy` and the legacy case of `CheckDocsTests.test_missing_rule_warns` (no ADR sections were
   checked before); both fail when the legacy branch for ADRs is taken out.
-- Chunk 3, open, to fix in the review: a `superseded` ADR passes without its sections (`check-docs.py`, `README.md` and a test say so), but under
-  Interfaces only a `proposed` one may.
+- Review: chunk 3 let a `superseded` ADR pass without its sections; fixed, so that only a `proposed` one may, as under Interfaces.
+- Also on this branch, outside the file plan: CW-13 in `ROADMAP.md`, and the token ledger of this ticket.
