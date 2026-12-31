@@ -1,7 +1,7 @@
 ---
 title: Let implementers commit their own chunk
 ticket: CW-6
-status: draft
+status: approved
 superseded-by:
 tier: large
 implementer: opus
@@ -327,7 +327,7 @@ None
 - [x] 3. First design proposed by Claude, argued to a choice
 - [x] 4. Alternatives recorded
 - [x] 5. File-level plan and acceptance criteria, spec check passes
-- [ ] 6. Goldfish clean (large: critic clean too)
+- [x] 6. Goldfish clean (large: critic clean too): round caps reached; the user accepted on 2026-12-31 that nobody reviewed the last fixes
 - [x] 7. Architecture decision made by the user
 
 ## As-built
