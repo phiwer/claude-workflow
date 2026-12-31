@@ -249,7 +249,8 @@ The message about order shows the full list of the definition. A wrong status gi
 
 For structure problems `archive-spec.py` prints `archive: <doc> has problems:` with one `- <problem>` line each, and exits with 2.
 
-A spec with a missing or unknown status has that as a problem, and its sections are judged as in a draft.
+A spec with a missing or unknown status has that as a problem, and its sections are judged as in a draft; those of such an ADR as in a
+`proposed` one.
 
 The new ADR template starts like this; the text around it names the allowed values, because `list-adrs.py` shows a comment as status, and says to quote a title with a colon.
 `**Rule:**` and `**Enforced by:**` stand under Decision:
@@ -318,7 +319,7 @@ by hand, and run the script tests after the archive step, before the push.
 ### Chunk progress
 - [x] Chunk 1: One definition of a spec's sections
 - [x] Chunk 2: The close keeps the structure
-- [ ] Chunk 3: ADRs in the same frame
+- [x] Chunk 3: ADRs in the same frame
 - [ ] Chunk 4: The specs of this repo pass
 
 ## Open questions
@@ -342,3 +343,7 @@ None
 - Chunk 2: an extra test in `test_plugin.py` checks what `/wf-design` and `/wf-init` say about project templates.
 - Chunk 2, not seen failing: `ArchiveTests.test_windows_line_ends` (a good CRLF spec was already archived with its line ends kept) and
   `ArchiveTests.test_all_and_restore_do_not_judge_the_structure` (guards behaviour that stays as it was).
+- Chunk 3, not seen failing: `CheckDocsTests.test_adr_legacy` and the legacy case of `CheckDocsTests.test_missing_rule_warns` (no ADR sections were
+  checked before); both fail when the legacy branch for ADRs is taken out.
+- Chunk 3, open, to fix in the review: a `superseded` ADR passes without its sections (`check-docs.py`, `README.md` and a test say so), but under
+  Interfaces only a `proposed` one may.
