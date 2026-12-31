@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now.
+"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, or
+when its message names a chunk and the pass was for something else.
 
 The hook in `phiwer/hooks/hooks.json` starts it before each git command, with the hook's JSON on
 standard input. It only decides: run-guardrails.py judges the files and records a pass.
@@ -31,6 +32,10 @@ READING = {"status", "diff", "log", "show", "rev-parse"}
 # Options of `git commit`. Git accepts the start of a long one too.
 VALUE_OPTIONS = ("--message", "--file", "--author", "--date", "--template", "--cleanup", "--fixup",
                  "--squash", "--reuse-message", "--reedit-message", "--trailer", "--pathspec-from-file")
+WORKFLOW = r"Workflow: ([A-Z][A-Z0-9]*-[0-9]+) (?:chunk ([0-9]+)|fix)"
+WORKFLOW_LINE = re.compile(WORKFLOW + r"\s*")  # what ticket.py counts
+WORKFLOW_TEXT = re.compile(WORKFLOW + r"\b")
+WORKFLOW_TRAILER = re.compile(r"\s*workflow\s*[:=]", re.I)  # git makes a whole line of each form
 STAGED_TOO = ("--include", "--interactive", "--patch")  # these commit more than the named paths
 
 
@@ -365,32 +370,53 @@ def looks_like_a_commit(command):
     return COMMIT_ON_ONE_LINE.search(command.replace("\\\n", " ")) is not None
 
 
-def named_paths(args):
-    """The paths after `--`, or None when the commit can take more than those."""
+def read_options(args):
+    """([(option, its value or None)], the paths after `--` or None). A word that is no option is there
+    as the option ""."""
+    found = []
     index = 0
     while index < len(args):
         word = args[index]
+        index += 1
         if word == "--":
-            return args[index + 1:] or None
+            return found, args[index:]
         if not word.startswith("-") or word == "-":
-            return None
-        if word.startswith("--"):
-            name, equals, _ = word.partition("=")
-            if any(option.startswith(name) for option in STAGED_TOO):
-                return None
-            if not equals and any(option.startswith(name) for option in VALUE_OPTIONS):
-                index += 1
+            found.append(("", word))
+        elif word.startswith("--"):
+            name, equals, value = word.partition("=")
+            if not equals:
+                value = None
+                if any(option.startswith(name) for option in VALUE_OPTIONS):
+                    value = args[index] if index < len(args) else None
+                    index += 1
+            found.append((name, value))
         else:
             for at, letter in enumerate(word[1:], 2):
-                if letter in "ip":
-                    return None
+                value = word[at:] or None
                 if letter in "mFCct":  # the value is the rest of the word, or the next word
-                    index += at == len(word)
+                    if value is None and index < len(args):
+                        value = args[index]
+                        index += 1
+                    found.append(("-" + letter, value))
                     break
+                found.append(("-" + letter, None))
                 if letter in "Su":  # the value can only be the rest of the word
                     break
-        index += 1
-    return None
+    return found, None
+
+
+def is_option(name, option):
+    """Whether the name is this long option, or a start of it."""
+    return name.startswith("--") and option.startswith(name)
+
+
+def named_paths(args):
+    """The paths after `--`, or None when the commit can take more than those."""
+    options, paths = read_options(args)
+    for name, _ in options:
+        if name in ("", "-i", "-p") or any(is_option(name, option) for option in STAGED_TOO):
+            return None
+    return paths or None
 
 
 # --- the decision --------------------------------------------------------------------------
@@ -453,15 +479,15 @@ def all_free(rg, root, commit):
 
 
 def read_record(rg, root):
-    """(state, paths to ask about) of the last pass, or (None, [])."""
+    """The record of the last pass, or None."""
     try:
         with open(rg.record_path(root), encoding="utf-8") as handle:
             record = json.load(handle)
-        if record["version"] == 1 and all(isinstance(path, str) for path in record["ask"]):
-            return record["state"], record["ask"]
+        if record["version"] == 1 and record["state"] and all(isinstance(p, str) for p in record["ask"]):
+            return record
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return None, []
+    return None
 
 
 def refusal(rg, root, split):
@@ -481,7 +507,82 @@ def refusal(rg, root, split):
     return "\n".join(lines)
 
 
-def judge(rg, commit, cwd):
+def unreadable():
+    return Refused("Commit refused: the gate cannot read the whole message of this commit before it runs. "
+                   "Write the message to a file, in a command of its own, and give it with -F <file>.")
+
+
+def reuses_message(name, value):
+    """Whether git takes the message, and so its lines, from a commit that the option names."""
+    if is_option(name, "--fixup"):
+        return (value or "").startswith(("amend:", "reword:"))
+    return name in ("-C", "-c") or is_option(name, "--reuse-message") or is_option(name, "--reedit-message")
+
+
+def message_lines(rg, root, commit, command, amends):
+    """The matches of WORKFLOW_LINE in the message. With `amends`, an --amend that gives no message
+    has the lines of the commit that it replaces. Raises Refused when the message can't be read."""
+    texts = [command]
+    kept = False  # whether the message of HEAD stays
+    if commit.args is not None:
+        given = False
+        options, _ = read_options(commit.args)
+        amend = any(is_option(name, "--amend") for name, _ in options)
+        for name, value in options:
+            if reuses_message(name, value) and not (amend and value == "HEAD"):
+                raise unreadable()
+            if name == "-m" or is_option(name, "--message"):
+                given = True
+                texts.append(value or "")
+            elif name == "-F" or is_option(name, "--file"):
+                given = True
+                path = os.path.join(commit.folder, value or "")
+                if value == "-" or not os.path.isfile(path):
+                    raise unreadable()
+                try:
+                    with open(path, "rb") as handle:
+                        texts.append(handle.read().decode("utf-8", "replace"))
+                except OSError:
+                    raise unreadable()
+            elif is_option(name, "--trailer") and WORKFLOW_TRAILER.match(value or ""):
+                raise unreadable()
+        kept = amends and not given and amend
+    lines = [WORKFLOW_LINE.fullmatch(line) for text in texts for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    if {text.groups() for text in WORKFLOW_TEXT.finditer(command)} - {line.groups() for line in lines}:
+        raise unreadable()
+    if kept:
+        head = rg.git_text(["log", "-1", "--no-show-signature", "--format=%B", "HEAD"], root)
+        lines += [line for line in map(WORKFLOW_LINE.fullmatch, head.split("\n")) if line]
+    return lines
+
+
+def check_lines(lines, record):
+    """Refuse a line that says something else than the pass was for. No record: nothing needs a pass."""
+    for line in lines:
+        says = f'Commit refused: the message says "{line.group().rstrip()}", but '
+        if record is None:
+            raise Refused(says + "no changed file needs a pass.\n"
+                          "Is the line missing in the last commit? git reset --soft HEAD~1, run chunk mode again "
+                          "and make the commit again. Did the chunk change only the spec or the roadmap? "
+                          "Name them: git commit -F <file> -- <paths>")
+        ticket, number = line.groups()
+        chunk = "all" if number is None else str(int(number))
+        if record.get("mode") == "change":
+            ending = "was in change mode"
+        elif not record.get("ticket"):
+            ending = "was for one without a ticket"
+        elif (record["ticket"], record.get("chunk")) == (ticket, chunk):
+            continue
+        elif record.get("chunk") == "all":
+            ending = f"was for all chunks of {record['ticket']}"
+        else:
+            ending = f"was for chunk {record.get('chunk')} of {record['ticket']}"
+        raise Refused(f"{says}the last pass {ending}.\n"
+                      "Run chunk mode for what the message says, never --change.")
+
+
+def judge(rg, commit, cwd, command):
     """The paths to ask the user about; none when the commit goes on. Raises Refused."""
     if commit.folder is None:
         if guarded_root(rg, cwd):
@@ -501,12 +602,11 @@ def judge(rg, commit, cwd):
                       "files, but the files are judged before the command runs. "
                       "Run the commit in a command of its own.")
     state = rg.commit_state(root)
-    if state is None:
-        return []
-    passed, ask = read_record(rg, root)
-    if state != passed:
+    record = None if state is None else read_record(rg, root)
+    if state is not None and (record is None or record["state"] != state):
         raise Refused(refusal(rg, root, split))
-    return ask
+    check_lines(message_lines(rg, root, commit, command, state is not None), record)
+    return record["ask"] if record else []
 
 
 def decide(command, cwd):
@@ -521,7 +621,7 @@ def decide(command, cwd):
         rg = load_guardrails()
         ask = []
         for commit in commits:
-            ask += [path for path in judge(rg, commit, cwd) if path not in ask]
+            ask += [path for path in judge(rg, commit, cwd, command) if path not in ask]
         return ask
     except Refused:
         raise

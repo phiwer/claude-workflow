@@ -221,6 +221,9 @@ give the failed check or the question, the options and its own choice.
 - **Amend:** for `--amend` without a new message, when changed files need a pass, the lines of the message of `HEAD` count. So a chunk's commit cannot take in files after a weaker run.
 - **Fits:** a `chunk` line needs a record of that ticket and that chunk; a `fix` line one of that ticket with chunk `all`. Each line found must fit.
 - **Unreadable:** when the command has the text `Workflow: <ID> chunk <n>` or `Workflow: <ID> fix`, but not as a whole line in one of these places, as with `--trailer` or `$'…'`, it is refused with the request to use `-F <file>`. So is a file of `-F` that cannot be read, and `-F -`, also without a line, since the gate cannot know.
+- **Reused message:** `-C`, `-c`, `--reuse-message` and `--reedit-message` are refused with the same request, also without a line and after any pass, since git would copy the
+  lines of another commit. So are `--fixup=amend:…` and `--fixup=reword:…`. Only `--amend` with `-C HEAD` or `-c HEAD` goes on to the rule under Amend. The exceptions for a merge and for free paths come first, as for every message.
+- **Order:** without a valid pass, the refusal of today comes before all of these. **Limit:** a line with a shell variable in it (`chunk $N`) is not seen.
 
 Otherwise it refuses:
 ```
@@ -264,7 +267,7 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 - AC1: After a pass for chunk 1 of `T-1`, a commit with the line `Workflow: T-1 chunk 1` shall go on, given with `-m "…"`, with `-m "$(cat <<'EOF' … )"` or with `-F <file>`. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC2: After a pass of change mode, of another chunk, of `all` or of another ticket, that commit shall be refused with the message under Interfaces, also when only one of two `Workflow:` lines does not fit. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC3: A `fix` line shall go on after a pass with `--chunk all` and be refused after a pass for one chunk. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC4: With `-F -`, a file that does not exist, `--trailer "Workflow: T-1 chunk 1"` or the line inside `$'…'`, the commit shall be refused, also after the right pass; with `chunk 01` it shall be judged as `chunk 1`. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC4: With `-F -`, a file that does not exist, `--trailer "Workflow: T-1 chunk 1"` or the line inside `$'…'`, the commit shall be refused, also after the right pass; with `chunk 01` it shall be judged as `chunk 1`. With `-C <commit>`, `-c <commit>`, their long forms, `--fixup=amend:<commit>` or `--fixup=reword:<commit>` it shall be refused too, but `--amend -C HEAD` shall be judged as under AC17. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC17: After a pass of change mode, `--amend --no-edit` on a commit with a `chunk` line shall be refused, and on one without shall go on. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC5: A commit without a `Workflow:` line whose message the gate can read, a merge, and a commit that names only free paths shall be judged as before. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC16: In a tree without changes, `--amend` or `--allow-empty` with a `chunk` line shall be refused. Test: `phiwer/scripts/tests/test_commit_gate.py`
@@ -314,7 +317,7 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points at parts of `/wf-build` that are gone; the branch is not used for other tickets before 3 is built.
 
 ### Chunk progress
-- [ ] Chunk 1: The gate knows which chunk a pass was for
+- [x] Chunk 1: The gate knows which chunk a pass was for
 - [ ] Chunk 2: Implementers commit their chunk
 - [ ] Chunk 3: The context file belongs to the token script
 
@@ -331,3 +334,9 @@ None
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Chunk 1: "Reused message" under Interfaces (part of AC4) was added by the user's decision on 2026-12-31, after the first implementer reported the gap; a second implementer built it.
+  With `--amend`, only the literal `HEAD` is accepted, not `@` or its hash. In a command that cannot be split into words these options are not seen.
+- Chunk 1: a `--trailer` whose value starts with `Workflow:` or `Workflow=` is refused in any spelling, because git makes a whole line of each.
+- Chunk 1: `-F` with something that is not a regular file (`/dev/stdin`, a folder) counts as unreadable.
+- Chunk 1: not seen failing: `test_goes_on_after_the_pass_of_the_chunk` (AC1), `test_other_commits_are_judged_as_before` and `test_a_merge_with_a_line_goes_on` (AC5): these commits already
+  went on before the change. Each failed against a copy of the gate with a deliberate mistake.

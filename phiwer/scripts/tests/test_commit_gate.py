@@ -381,6 +381,188 @@ class CommandTests(GateCase):
         self.assertEqual(2, self.gate(None, stdin="no json: git commit")[0])
 
 
+class WorkflowLineTests(GateCase):
+    """A commit whose message names a chunk needs the pass of that chunk."""
+
+    LINE = "Workflow: T-1 chunk 1"
+    FIX = "Workflow: T-1 fix"
+    OTHER_DOC = "docs/specs/cw/b.md"
+    MESSAGE = ".claude/workflow/T-1-commit.txt"
+
+    def setUp(self):
+        super().setUp()
+        self.write(DOC, "---\nticket: T-1\n---\n" + DOC_TEXT)
+        self.write(self.OTHER_DOC, "---\nticket: T-2\n---\n" + DOC_TEXT)
+        self.commit()
+        self.write("src/a.txt", "b\n")
+
+    def message(self, *lines):
+        self.write(self.MESSAGE, "\n".join(("Title", "", *lines, "")))
+        return f"git commit -a -F {self.MESSAGE}"
+
+    def ways(self, *lines):
+        """The commands that give these lines at the end of the message."""
+        text = "\n".join(("Title", "", *lines))
+        return (f'git commit -a -m "{text}"', f"git commit -am Title -m '{text}'",
+                f'git commit -a --message="{text}"', f"git commit -a --mess '{text}'",
+                f"git commit -a -m \"$(cat <<'EOF'\n{text}\nEOF\n)\"", self.message(*lines),
+                f"git commit -aF{self.MESSAGE}", f"git commit -a --file={self.MESSAGE}",
+                f"cd sub && git commit -a -F ../{self.MESSAGE}", f"git -C sub commit -a --file ../{self.MESSAGE}")
+
+    def says(self, line, ending):
+        return f'Commit refused: the message says "{line}", but the last pass was {ending}.\n' \
+               "Run chunk mode for what the message says, never --change."
+
+    def test_goes_on_after_the_pass_of_the_chunk(self):  # AC1
+        self.chunk(1)
+        for command in self.ways(self.LINE):
+            self.goes_on(command)
+        self.goes_on(self.message(self.LINE + "  ", "Co-Authored-By: x <x@example.com>"))
+
+    def test_refused_after_another_pass(self):  # AC2
+        runs = ((self.passes, "in change mode"),
+                (lambda: self.chunk("all"), "for all chunks of T-1"),
+                (lambda: self.passes("--chunk", "1", "--doc", self.OTHER_DOC, "--attempt", "1"),
+                 "for chunk 1 of T-2"))
+        for run, ending in runs:
+            run()
+            for command in self.ways(self.LINE):
+                self.refused(command, self.says(self.LINE, ending))
+        self.chunk(1)
+        for command in self.ways("Workflow: T-1 chunk 2"):
+            self.refused(command, self.says("Workflow: T-1 chunk 2", "for chunk 1 of T-1"))
+
+    def test_each_line_must_fit(self):  # AC2
+        self.chunk(1)
+        for lines in ((self.LINE, "Workflow: T-1 chunk 2"), ("Workflow: T-1 chunk 2", self.LINE)):
+            for command in self.ways(*lines):
+                self.refused(command, self.says("Workflow: T-1 chunk 2", "for chunk 1 of T-1"))
+        self.refused(f"{self.message(self.LINE)} -m '{self.FIX}'", self.says(self.FIX, "for chunk 1 of T-1"))
+
+    def test_a_pass_without_a_ticket(self):  # AC2
+        self.git("checkout", "--", ".")
+        self.write(DOC, DOC_TEXT)
+        self.commit()
+        self.write("src/a.txt", "b\n")
+        self.chunk(1)
+        self.refused(self.message(self.LINE), self.says(self.LINE, "for one without a ticket"))
+        path = os.path.join(self.repo, ".git/phiwer-guardrails-pass.json")
+        with open(path, encoding="utf-8") as handle:
+            record = json.load(handle)
+        del record["ticket"], record["chunk"]  # as 5.9.0 wrote it
+        self.write(".git/phiwer-guardrails-pass.json", json.dumps(record))
+        self.refused(self.message(self.LINE), self.says(self.LINE, "for one without a ticket"))
+        self.goes_on("git commit -am x")
+
+    def test_a_fix_needs_the_pass_of_all_chunks(self):  # AC3
+        self.chunk("all")
+        for command in self.ways(self.FIX):
+            self.goes_on(command)
+        self.chunk(1)
+        for command in self.ways(self.FIX):
+            self.refused(command, self.says(self.FIX, "for chunk 1 of T-1"))
+
+    def test_a_message_that_cannot_be_read(self):  # AC4
+        self.message(self.LINE)
+        commands = (f"git commit -a -F - <<'EOF'\nTitle\n\n{self.LINE}\nEOF", "git commit -a -F - < x",
+                    "git commit -a -F nowhere.txt", "git commit -a --file=/dev/stdin < x", "git commit -a -F sub",
+                    'git commit -a -F "$FILE"', f'git commit -am x --trailer "{self.LINE}"',
+                    "git commit -am x --trailer 'Workflow=T-1 chunk 1'",
+                    "git commit -am x --trailer=Workflow:T-1\\ fix",
+                    f"git commit -am $'Title\\n\\n{self.LINE}'", f"git commit -am $'{self.LINE}'",
+                    f"git commit -am 'see {self.LINE}'", f'git commit -am "x {self.FIX}')
+        for run in (lambda: self.chunk(1), self.passes):
+            run()
+            for command in commands:
+                self.refused(command, "-F <file>")
+        self.goes_on("git commit -am x --trailer 'Reviewed-by: x'")
+
+    def test_a_message_of_another_commit(self):  # AC4
+        commands = ("git commit -a -C HEAD", "git commit -aCHEAD", "git commit -a -c HEAD", "git commit -a -C ORIG_HEAD",
+                    "git commit -a --reuse-message=HEAD", "git commit -a --reuse HEAD",
+                    "git commit -a --reedit-message HEAD", "git commit -a --reed=HEAD",
+                    "git commit -a --amend -C HEAD~1", "git commit -a --amend --reedit-message=HEAD~1",
+                    "git commit -a --amend -C HEAD -C HEAD~1",
+                    "git commit -a --fixup=amend:HEAD", "git commit -a --fixup reword:HEAD", "git commit --fix=reword:HEAD")
+        self.assertIn("--change", self.refused(commands[0]))  # no pass: the refusal of before
+        for run in (lambda: self.chunk(1), self.passes):
+            run()
+            for command in commands:
+                self.refused(command, "-F <file>")
+        self.goes_on("git commit -a --amend -C HEAD")
+        self.goes_on("git commit -a --amend --reset-author --no-edit")
+        self.goes_on("git commit -a --fixup=HEAD")
+        self.goes_on(f"git commit -C HEAD~1 -- {DOC}")
+        self.git("checkout", "--", ".")  # nothing needs a pass
+        self.refused("git commit --allow-empty -C HEAD", "-F <file>")
+        self.refused("git commit --amend -C HEAD~1", "-F <file>")
+        self.goes_on("git commit --amend -C HEAD")
+
+    def test_the_number_is_read_as_a_number(self):  # AC4
+        self.chunk(1)
+        self.goes_on(self.message("Workflow: T-1 chunk 01"))
+        self.passes()
+        self.refused(self.message("Workflow: T-1 chunk 01"), self.says("Workflow: T-1 chunk 01", "in change mode"))
+
+    def test_a_command_that_cannot_be_split_has_only_typed_lines(self):
+        self.passes()
+        self.refused(f"git commit -am 'x\n{self.LINE}\n", self.says(self.LINE, "in change mode"))
+        self.goes_on("git commit -aF nowhere 'x")
+
+    def test_other_commits_are_judged_as_before(self):  # AC5
+        self.refused(self.message(self.LINE))  # no pass at all
+        self.passes()
+        for command in self.ways("Workflow: t-1 chunk 1", "Workflow: later", "the chunk 1"):
+            self.goes_on(command)
+        self.goes_on(self.message(f"see {self.LINE}"))
+        self.write("src/a.txt", "c\n")
+        self.refused(self.message(self.LINE))  # an old pass
+        self.goes_on(f"git commit -m '{self.LINE}' -- {DOC}")
+        self.goes_on(f"git commit -F - -- {DOC} < x")
+
+    def test_a_merge_with_a_line_goes_on(self):  # AC5
+        self.git("checkout", "-q", "-b", "other")
+        self.commit()
+        self.git("checkout", "-q", "main")
+        self.write("sub/b.txt", "main\n")
+        self.commit()
+        self.git("merge", "-q", "--no-commit", "other")
+        self.goes_on(f"git commit -m '{self.LINE}'")
+        self.goes_on("git commit -F -")
+        self.goes_on("git commit -C other")
+
+    def test_a_tree_without_changes(self):  # AC16
+        for paths in ((), (DOC,)):  # clean, and with a free file changed
+            self.git("checkout", "--", ".")
+            for path in paths:
+                self.write(path, "changed\n")
+            for option in ("--amend", "--allow-empty"):
+                err = self.refused(f"git commit {option} -m '{self.LINE}'",
+                                   f'the message says "{self.LINE}", but no changed file needs a pass')
+                self.assertIn("git reset --soft HEAD~1", err)
+                self.refused(f"git commit {option} -F -", "-F <file>")
+                self.goes_on(f"git commit {option} -m x")
+
+    def test_amend_keeps_the_lines_of_the_commit(self):  # AC17
+        self.git("commit", "-qam", f"Title\n\n{self.LINE}")
+        amend = ("git commit -a --amend --no-edit", "git commit --am -a", "git commit --amend -aC HEAD",
+                 "git commit -a --amend --reedit-message=HEAD")
+        for command in amend:
+            self.goes_on(command)
+        self.write("src/a.txt", "c\n")
+        self.passes()
+        for command in amend:
+            self.refused(command, self.says(self.LINE, "in change mode"))
+        self.goes_on("git commit -a --amend -m x")
+        self.goes_on("git commit -am x")
+        self.chunk(1)
+        self.goes_on(amend[0])
+        self.git("commit", "-qam", "no line")
+        self.write("src/a.txt", "d\n")
+        self.passes()
+        self.goes_on(amend[0])
+
+
 class FindCommitsTests(unittest.TestCase):
 
     def test_folder_and_arguments(self):

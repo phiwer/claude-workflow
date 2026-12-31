@@ -745,11 +745,32 @@ class RecordTests(RepoCase):
         self.write("src/a.py", "a = 2\n")
         self.assertEqual(self.chunk()[0], 0)
         self.assertEqual(self.record(), {"version": 1, "state": rg.commit_state(self.repo),
-                                         "mode": "chunk", "ask": []})
+                                         "mode": "chunk", "ask": [], "ticket": None, "chunk": "1"})
         self.write("src/b.py", "b = 2\n")
         self.assertEqual(self.change("--allow", "src/b.py"), 0)
         self.assertEqual(self.record(), {"version": 1, "state": rg.commit_state(self.repo),
                                          "mode": "change", "ask": ["src/b.py"]})
+
+    def test_the_record_names_the_ticket_and_the_chunk(self):
+        rows = doc_text(DEFAULT_ROWS)
+        for line, ticket in (("ticket: T-1", "T-1"), ("ticket: 't-1'  # the first", "T-1"), ("ticket:", None),
+                             ("title: x", None)):
+            self.write(DOC, rows.replace("---\n", f"---\n{line}\n", 1) + "\nticket: T-9\n")
+            self.commit()
+            self.write("src/a.py", "a = 2\n")
+            for chunk in ("1", "all"):
+                self.assertEqual(self.chunk(chunk)[0], 0)
+                self.assertEqual((self.record()["ticket"], self.record()["chunk"]), (ticket, chunk), line)
+            self.git("checkout", "--", ".")
+
+    def test_the_ticket_is_read_with_windows_line_ends(self):
+        with open(os.path.join(self.repo, DOC), "wb") as handle:
+            text = doc_text(DEFAULT_ROWS).replace("---\n", "---\nticket: T-1\n", 1)
+            handle.write(b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode())
+        self.commit()
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.chunk()[0], 0)
+        self.assertEqual(self.record()["ticket"], "T-1")
 
     def test_a_failed_run_leaves_no_record(self):
         for run in (self.chunk, self.change):
