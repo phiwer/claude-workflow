@@ -367,7 +367,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - Chunk 1, "Built message": not seen failing: `test_a_literal_dollar_or_backtick_goes_on` (AC4), since these commits went on before. It failed against a copy of the gate that takes no heredoc as typed.
 - Chunk 1, review pass 2 (CLEAN), Minor, left as limits: a `Workflow:` line completed by the text of a heredoc, and a line or variable split by a backslash at the end of a line. Each needs an unnatural spelling.
 - Close: AC1 to AC13, AC16 and AC17 have passing tests. Those of AC7 to AC13 check the text of the prompts, not that an agent follows it. No live build with this version was made.
-- Close: `git fetch` was refused, so `origin/main` could not be checked. The local `main` was merged after the review; it brought only the CW-10 entry in `ROADMAP.md`.
+- Close: `git fetch` was refused, but GitHub's API showed that `origin/main` was up to date and the branch not behind it. The local `main` was merged after the review; it brought only the CW-10 entry in `ROADMAP.md`.
 - Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-6 ticked) and the token ledger.
 
 ## Retrospective
@@ -376,7 +376,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - **Went well:** no chunk stopped, and the second review pass was CLEAN. Implementers reported gaps instead of settling them silently.
 - **To change:** the session had half of the build's tokens, since it still read every diff. That is what this ticket changes; AC15 has to show the effect.
 - Rule candidate, seen in CW-4 too: ways around the commit gate are found only when it is run, not when its design is read. Proposed as a test, not as text: one that goes through the options of
-  `git commit -h` and fails for an option that the gate does not know.
+  `git commit -h` and fails for an option that the gate does not know. The user agreed: CW-11.
 - Seen once: a doc edit and the dispatch that depends on it were sent together. The edit was refused, so the implementer started from the old doc and had to be stopped.
 
 ## Token Usage (all phases)
