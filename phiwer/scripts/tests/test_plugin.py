@@ -125,5 +125,119 @@ class JiraTest(unittest.TestCase):
         self.assertNotIn("context file", one_line(transition))
 
 
+class BuildTest(unittest.TestCase):
+    """An implementer checks and commits its own chunk, and /wf-build only directs."""
+
+    SKILL = "skills/wf-build/SKILL.md"
+    AGENT = "agents/implementer.md"
+
+    def section(self, path, heading):
+        """The text under the `##` heading that starts so, on one line."""
+        found = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", read(path), re.S | re.M)
+        self.assertIsNotNone(found, f"no section '{heading}' in {path}")
+        return one_line(found.group(1))
+
+    def test_the_implementer_knows_its_brief(self):
+        brief = self.section(self.AGENT, "Before you start")
+        for line in ("Doc:", "Chunk:", "Guardrails:", "Attempts:", "Findings:"):
+            with self.subTest(line):
+                self.assertIn(line, brief)
+
+    def test_the_implementer_commits_with_the_lines_that_the_build_reads(self):
+        commit = self.section(self.AGENT, "Commit")
+        for line in ("Workflow: TRA-1544 chunk 2", "Workflow: TRA-1544 fix", "Deviation:", "Not seen failing:",
+                     "Gap:", "Attempts:", "-F .claude/workflow/"):
+            with self.subTest(line):
+                self.assertIn(line, commit)
+
+    def test_nothing_says_that_the_implementer_must_not_commit(self):
+        for path in (self.AGENT, self.SKILL, "references/guardrails-build.md"):
+            with self.subTest(path):
+                self.assertNotRegex(one_line(read(path)), r"(?i)do not commit or push|session commits|the implementer committed")
+
+    def test_the_implementer_stops_after_the_last_attempt(self):
+        self.assertIn("After `Attempts` failed runs, answer `STOPPED` with the failed check, and commit nothing.",
+                      self.section(self.AGENT, "Check"))
+
+    def test_the_build_starts_from_the_state_of_the_ticket(self):
+        self.assertIn('!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`', read(self.SKILL).splitlines())
+
+    def test_the_build_asks_for_the_state_after_each_implementer(self):
+        loop = self.section(self.SKILL, "Step 1")
+        self.assertRegex(loop, r"phiwer:implementer.*scripts/ticket\.py")
+        self.assertNotIn("git diff", loop)
+
+    def test_the_build_goes_on_only_when_three_things_hold(self):
+        loop = self.section(self.SKILL, "Step 1")
+        for text in ("the chunk is `done`", "`uncommitted` is `none`", "exactly one commit was added",
+                     "Otherwise show the user what differs", "do not commit in the implementer's place"):
+            with self.subTest(text):
+                self.assertIn(text, loop)
+
+    def test_the_build_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 9000)
+
+    def test_no_template_asks_for_parallel_chunks(self):
+        paths = glob.glob(os.path.join(PLUGIN, "skills/wf-design/references/templates/*.md"))
+        self.assertTrue(paths)
+        for path in [*paths, os.path.join(PLUGIN, self.SKILL)]:
+            with self.subTest(path):
+                self.assertNotIn("parallel", read(path))
+
+
+class RemovedPartsTest(unittest.TestCase):
+    """The skills start from ticket.py, and the context file belongs to the token script."""
+
+    MARKDOWN = sorted(glob.glob(os.path.join(PLUGIN, "**/*.md"), recursive=True))
+
+    def test_the_removed_names_are_gone(self):
+        self.assertFalse(os.path.exists(os.path.join(PLUGIN, "skills/wf-clear-context")))
+        gone = ("wf-clear-context", "deleteSpecOnClose", "designDir", "legacyDocDir", "archiveDir", "worktreePath",
+                "docPath")
+        self.assertTrue(self.MARKDOWN)
+        for path in self.MARKDOWN:
+            text = read(path)
+            with self.subTest(path):
+                self.assertEqual([], [name for name in gone if name in text])
+
+    def test_only_the_token_script_uses_the_context_file(self):
+        for path in self.MARKDOWN:
+            others = [line for line in read(path).splitlines() if "-context.json" in line
+                      and not re.search(r'(record-token-usage\.py"|"\$TU") .*--context ', line)]
+            with self.subTest(path):
+                if path.endswith("wf-close/SKILL.md"):
+                    items = re.split(r"^(?=\d+\. |#)", read(path), flags=re.M)
+                    deleting = "".join(item for item in items if re.match(r"\d+\. Delete ", item))
+                    self.assertTrue(others, "/wf-close does not delete the file")
+                    others = [line for line in others if line not in deleting.splitlines()]
+                self.assertEqual([], others)
+
+    def test_design_and_close_start_from_the_state_of_the_ticket(self):
+        for skill in ("wf-design", "wf-close"):
+            with self.subTest(skill):
+                self.assertIn('!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`',
+                              read("skills", skill, "SKILL.md").splitlines())
+
+    def test_close_runs_the_script_itself_when_the_build_reads_it(self):
+        # A `!` line does not run in a file that is only read.
+        self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*\{SKILL_DIR\}/\.\./\.\./scripts/ticket\.py")
+
+    def test_what_a_skill_names_exists(self):
+        found = 0
+        for path in SKILLS:
+            text = read(path)
+            roots = {"{SKILL_DIR}": os.path.dirname(path), "${CLAUDE_PLUGIN_ROOT}": PLUGIN}
+            files = re.findall(r"(\{SKILL_DIR\}|\$\{CLAUDE_PLUGIN_ROOT\})(/[\w./-]*[\w/-])", text)
+            names = re.findall(r"\bphiwer:([a-z][a-z-]*[a-z])", text)
+            found += len(files) + len(names)
+            with self.subTest(path):
+                self.assertEqual([], [root + rest for root, rest in files if not os.path.exists(roots[root] + rest)])
+                self.assertEqual([], [name for name in names
+                                      if not os.path.isfile(os.path.join(PLUGIN, "agents", name + ".md"))
+                                      and not os.path.isfile(os.path.join(PLUGIN, "skills", name, "SKILL.md"))])
+        self.assertGreater(found, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -79,7 +79,7 @@ new file names. The doc always points at the **latest** version of each diagram.
 
 Read `.claude/workflow/project-config.json` (defaults if absent):
 - `discoveryDir` = `docs/discovery`
-- `specDir` = `docs/specs` (for the token ledger and for ID lookup in Step 8)
+- `specDir` = `docs/specs` (for the token ledger and for ID lookup in Step 7)
 - `roadmapFile` = unset. Optional, relative to the repo root.
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`.
@@ -115,23 +115,7 @@ another slug. Create
 `{discoveryDir}/<slug>/` and `{today}-discovery.md` from `references/discovery-template.md`,
 headings and frontmatter only, `status: exploring`, `previous:` empty.
 
-## Step 2: Context file
-
-If absent, write `{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json`, so token usage
-can be recorded. The name deliberately ends in `.context.json`, not `-context.json`, so that
-`/wf-build` and `/wf-clear-context`, which glob `*-context.json` for tickets, never see it. The complete file:
-```json
-{
-  "featureId": "discovery-{slug}",
-  "docPath": "{snapshot path, relative to repo root}",
-  "specDir": "{specDir}",
-  "lastPhase": "wf-discover"
-}
-```
-The token script adds a `tokenUsage` object keyed by phase itself. On resume, update `docPath`
-whenever a new snapshot is created.
-
-## Step 3: Understand
+## Step 2: Understand
 
 How to behave:
 - **Interrogate before drawing**: who is it for, what goes wrong today, what does success look
@@ -155,10 +139,10 @@ Why it matters: <one sentence, so it knows what evidence is relevant>
 Researchers write no files. Merge their reports, when they arrive, into section 7 of the doc
 with the `file:line` references they gave. Drawing `system-map` waits for them.
 
-## Step 4: Draw
+## Step 3: Draw
 
 Choose the kinds from the catalogue: `workflow` and `system-map` always, others when they help
-(`task-plan` when there are 3+ tasks, Step 6). Write one brief per diagram and dispatch the
+(`task-plan` when there are 3+ tasks, Step 5). Write one brief per diagram and dispatch the
 independent ones in parallel (`phiwer:diagrammer`). The brief, verbatim in shape:
 ```
 Kind: <catalogue kind>
@@ -189,13 +173,13 @@ Tell the user the PNG paths to look at. **Do not Read the PNGs yourself** by def
 diagrammer has already checked them, and every image read costs tokens on every later turn.
 Iterate on the user's feedback with a new diagrammer dispatch per revision, with today's date.
 
-## Step 5: Keep the doc current
+## Step 4: Keep the doc current
 
 After every decision, update the doc (snapshot rules apply): decisions and the alternatives that
 lost with why, open questions, scope, and the Revision log line for this session. The test: if
 this session died now, could a fresh one resume from the doc?
 
-## Step 6: Draft tasks
+## Step 5: Draft tasks
 
 Propose the split into tasks. Per task: a title, a 2–4 sentence description that can be passed
 to `/wf-design` as is, dependencies, a suggested tier (medium or large), and the diagrams it
@@ -203,9 +187,9 @@ relates to. Argue the split with the user. Draw `task-plan` when there are 3+ ta
 tasks into the Proposed tasks section with the ID column empty.
 
 A discovery may stop before this step: if the idea is dropped or not ready, record the reason in
-the Summary, set `status: concluded` and go to Step 9.
+the Summary, set `status: concluded` and go to Step 8.
 
-## Step 7: Outsider test
+## Step 6: Outsider test
 
 When the doc, the diagrams and the drafted tasks feel complete, dispatch a **new**
 `phiwer:outsider` with only the snapshot path, never a summary or extra context:
@@ -218,7 +202,7 @@ Fix what it misunderstood, in the doc or with a diagrammer redispatch. Run one m
 a new outsider, only if the first found real gaps (verdict GAPS or UNCLEAR with substantive
 confusions). Cap: 2 rounds. Residue goes to Open questions, with the user's OK.
 
-## Step 8: Finalise tasks
+## Step 7: Finalise tasks
 
 If `roadmapFile` is set and the file exists, read it:
 - **IDs.** If it contains IDs matching `[A-Z]+-\d+` (case-insensitive; spec file names are lower
@@ -234,11 +218,11 @@ If `roadmapFile` is set and the file exists, read it:
 
 Without a roadmap, the tasks stay in the doc only. Set the doc's `status: concluded`.
 
-## Step 9: Record and hand off
+## Step 8: Record and hand off
 
-1. Record token usage. Phase key `wf-discover`, or `wf-discover-s2`, `-s3`, … when the context
-   file's `tokenUsage` object already has a key starting with `wf-discover` (the next number
-   after the existing ones):
+1. Record token usage. `{phase-key}` is `wf-discover` when no row of `{specDir}/token-ledger/discovery-{slug}.csv` in this
+   worktree has it in the `phase` column, else the next number (`wf-discover-s2`, `-s3`), also for a second recording
+   in one session:
    ```bash
    TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
    if [ -f "$TU" ]; then

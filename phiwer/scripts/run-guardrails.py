@@ -316,15 +316,28 @@ def remove_record(path):
         print(f"guardrails: could not remove the earlier pass {path}: {exc}", file=sys.stderr)
 
 
-def make_record(root, mode):
+def doc_ticket(text):
+    """The ticket ID in the doc's frontmatter, in upper case, or None. Reads it as ticket.py does."""
+    head = re.match(r"\ufeff?---\n(.*?)\n---\n", text.replace("\r\n", "\n"), re.S)
+    found = re.search(r"^ticket:(.*)$", head.group(1), re.M) if head else None
+    value = re.sub(r"(^|\s+)#.*$", "", found.group(1).strip()).strip("\"'") if found else ""
+    return value.upper() or None
+
+
+def make_record(root, report):
     """The record of a pass, or None when no changed file needs one. `ask` holds the files that failed
-    if neither the doc nor --allow let them change: the user is asked about them at the commit."""
+    if neither the doc nor --allow let them change: the user is asked about them at the commit. A pass
+    of chunk mode also names its ticket and chunk."""
     state = commit_state(root)
     if state is None:
         return None
     failures, _ = judge_paths(root, changed_files(root), None, [], "all", load_config(root, "HEAD"), set())
     ask = sorted({f["path"] for f in failures if f["kind"] in ("protected", "grow-only")})
-    return {"version": 1, "state": state, "mode": mode, "ask": ask}
+    record = {"version": 1, "state": state, "mode": report["mode"], "ask": ask}
+    if report["mode"] == "chunk":
+        doc_text = show_from_commit(root, report["base"], report["doc"], "doc")
+        record.update({"ticket": doc_ticket(doc_text), "chunk": report["chunk"]})
+    return record
 
 
 def write_record(path, record):
@@ -933,7 +946,7 @@ def main(argv=None):
         code = 0 if report["result"] == "pass" else 1
         if code == 0 and mode in ("chunk", "change"):
             try:
-                record = make_record(root, mode)
+                record = make_record(root, report)
             except (GuardrailError, OSError) as exc:
                 print(f"guardrails: could not record the pass: {exc}", file=sys.stderr)
     except Interrupted:

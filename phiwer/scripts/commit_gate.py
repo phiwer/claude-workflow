@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now.
+"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, or
+when its message names a chunk and the pass was for something else.
 
 The hook in `phiwer/hooks/hooks.json` starts it before each git command, with the hook's JSON on
 standard input. It only decides: run-guardrails.py judges the files and records a pass.
@@ -23,6 +24,8 @@ REDIRECT = re.compile(r"&>>|&>|<<<|<<-|<<|<>|<&|<|>>|>&|>\||>")
 WRITING = ("&>>", "&>", "<>", ">>", ">&", ">|", ">")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=", re.A)
 SHELL_WORDS = {"{", "}", "!", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "time"}
+EXPANSION = re.compile(r"\$[\w@*#?$!{(\[-]", re.A)
+BUILT = "\uffff"  # stands in a word before each text that the shell puts there; no real text has it
 COMMIT_ON_ONE_LINE = re.compile(r"\bgit\b.*\bcommit\b")
 
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix",
@@ -31,6 +34,10 @@ READING = {"status", "diff", "log", "show", "rev-parse"}
 # Options of `git commit`. Git accepts the start of a long one too.
 VALUE_OPTIONS = ("--message", "--file", "--author", "--date", "--template", "--cleanup", "--fixup",
                  "--squash", "--reuse-message", "--reedit-message", "--trailer", "--pathspec-from-file")
+WORKFLOW = r"Workflow: ([A-Z][A-Z0-9]*-[0-9]+) (?:chunk ([0-9]+)|fix)"
+WORKFLOW_LINE = re.compile(WORKFLOW + r"\s*")  # what ticket.py counts
+WORKFLOW_TEXT = re.compile(WORKFLOW + r"\b")
+WORKFLOW_TRAILER = re.compile(r"\s*workflow\s*[:=]", re.I)  # git makes a whole line of each form
 STAGED_TOO = ("--include", "--interactive", "--patch")  # these commit more than the named paths
 
 
@@ -44,29 +51,54 @@ class Refused(Exception):
 
 # --- the command ---------------------------------------------------------------------------
 
+class Heredoc:
+    """A heredoc: its end word, whether tabs are stripped, whether the end word has quotes, and, once its
+    text is read, whether the shell leaves that text as typed."""
+
+    def __init__(self, end_word, strip_tabs, quoted):
+        self.end_word = end_word
+        self.strip_tabs = strip_tabs
+        self.quoted = quoted
+        self.literal = False
+
+    def read(self, text):
+        self.literal = self.quoted or not re.search(EXPANSION.pattern + "|`", re.sub(r"\\[\\$`]", "", text), re.A)
+
+
 class Part:
-    """One simple command: its words, and whether it writes its output to a file."""
+    """One simple command: its words, its redirections (a Heredoc, or None for another one), and whether it
+    writes its output to a file."""
 
     def __init__(self):
         self.words = []
+        self.redirects = []
         self.writes = False
+
+
+def gives_typed_text(items):
+    """Whether these parts are only a `cat` of a heredoc that the shell leaves as typed."""
+    return len(items) == 1 and isinstance(items[0], Part) and items[0].words == ["cat"] and \
+        len(items[0].redirects) == 1 and items[0].redirects[0] is not None and items[0].redirects[0].literal
 
 
 class Splitter:
     """Splits a command as a shell does. `parts` gives Part objects, with "(" and ")" between them
-    where a subshell starts and ends. Heredocs and redirections are left out of the words."""
+    where a subshell starts and ends. Heredocs and redirections are left out of the words. BUILT marks
+    what the shell puts into a word."""
 
     def __init__(self, text):
         self.text = text
         self.pos = 0
-        self.heredocs = []  # (end word, whether tabs are stripped), until the line ends
+        self.heredocs = []  # Heredoc objects, until the line ends
 
     def parts(self, nested=False):
         """All parts up to the end, or when nested up to the bracket that closes `$(`."""
         text = self.text
         items = []
         part = Part()
+        inner = []  # the parts of each `$(…)` in the words of this part
         word = None  # list of strings while in a word
+        start = 0  # where that word starts
         redirect = None  # the operator whose target comes next
         depth = 0
 
@@ -76,13 +108,18 @@ class Splitter:
                 return
             value = "".join(word)
             word = None
+            heredoc = None
             if redirect is None:
                 part.words.append(value)
-            elif redirect in ("<<", "<<-"):
-                self.heredocs.append((value, redirect == "<<-"))
+                return
+            if redirect in ("<<", "<<-"):
+                quoted = re.search(r"['\"\\]", text[start:self.pos]) is not None
+                heredoc = Heredoc(value.replace(BUILT, ""), redirect == "<<-", quoted)
+                self.heredocs.append(heredoc)
             elif redirect in WRITING and value != "/dev/null" and \
                     not (redirect == ">&" and re.fullmatch(r"\d*-?", value)):
                 part.writes = True
+            part.redirects.append(heredoc)
             redirect = None
 
         def end_part():
@@ -92,6 +129,8 @@ class Splitter:
                 raise SplitError("a redirection without a target")
             if part.words or part.writes:
                 items.append(part)
+            items.extend(inner)
+            inner.clear()
             part = Part()
 
         while self.pos < len(text):
@@ -137,10 +176,17 @@ class Splitter:
                 end = text.find("\n", self.pos)
                 self.pos = len(text) if end < 0 else end
             else:
-                word = [] if word is None else word
+                if word is None:
+                    word, start = [], self.pos
                 if char == "`":
                     items += ["(", *Splitter(self.backticks()).parts(), ")"]
-                    word.append("``")
+                    word.append(BUILT + "``")
+                elif self.arithmetic():
+                    word.append(BUILT + "$(())")
+                elif text.startswith("$(", self.pos):
+                    self.pos += 2
+                    inner += ["(", *self.parts(nested=True), ")"]
+                    word.append(BUILT + "$()")
                 else:
                     word.append(self.piece(char))
         if nested:
@@ -166,15 +212,18 @@ class Splitter:
                 raise SplitError("an open quote")
             self.pos = found.end()
             return found.group()
-        if self.arithmetic():
-            return "$(())"
         if char == "\\":
             if self.pos + 1 >= len(text):
                 raise SplitError("a backslash at the end")
             self.pos += 2
             return text[self.pos - 1]
+        return self.plain(char)
+
+    def plain(self, char):
+        """This character, marked when it starts a variable."""
+        found = EXPANSION.match(self.text, self.pos)
         self.pos += 1
-        return char
+        return BUILT + char if found else char
 
     def arithmetic(self):
         """Skip `$((…))`, where << is no heredoc."""
@@ -200,16 +249,14 @@ class Splitter:
                 self.pos += 2
             elif char == "`":
                 self.backticks()
-                value.append("``")
+                value.append(BUILT + "``")
             elif self.arithmetic():
-                value.append("$(())")
+                value.append(BUILT + "$(())")
             elif text.startswith("$(", self.pos):
                 self.pos += 2
-                self.parts(nested=True)
-                value.append("$()")
+                value.append("$()" if gives_typed_text(self.parts(nested=True)) else BUILT + "$()")
             else:
-                value.append(char)
-                self.pos += 1
+                value.append(self.plain(char))
         raise SplitError("an open quote")
 
     def backticks(self):
@@ -222,21 +269,24 @@ class Splitter:
 
     def skip_heredocs(self, in_brackets):
         while self.heredocs:
-            end_word, strip_tabs = self.heredocs.pop(0)
-            start = self.pos
+            heredoc = self.heredocs.pop(0)
+            end_word = heredoc.end_word
+            begin = start = self.pos
             closed = None  # bash also ends a heredoc at `EOF)`
             while True:
                 if start >= len(self.text):
                     if closed is None:
                         raise SplitError("an open heredoc")
                     self.pos = closed
+                    heredoc.read(self.text[begin:closed])
                     break
                 end = self.text.find("\n", start)
                 end = len(self.text) if end < 0 else end
                 line = self.text[start:end]
-                line = line.lstrip("\t") if strip_tabs else line
+                line = line.lstrip("\t") if heredoc.strip_tabs else line
                 if line == end_word:
                     self.pos = min(end + 1, len(self.text))
+                    heredoc.read(self.text[begin:start])
                     break
                 if in_brackets and closed is None and line.startswith(end_word + ")"):
                     closed = end - len(line) + len(end_word)
@@ -365,32 +415,53 @@ def looks_like_a_commit(command):
     return COMMIT_ON_ONE_LINE.search(command.replace("\\\n", " ")) is not None
 
 
-def named_paths(args):
-    """The paths after `--`, or None when the commit can take more than those."""
+def read_options(args):
+    """([(option, its value or None)], the paths after `--` or None). A word that is no option is there
+    as the option ""."""
+    found = []
     index = 0
     while index < len(args):
         word = args[index]
+        index += 1
         if word == "--":
-            return args[index + 1:] or None
+            return found, args[index:]
         if not word.startswith("-") or word == "-":
-            return None
-        if word.startswith("--"):
-            name, equals, _ = word.partition("=")
-            if any(option.startswith(name) for option in STAGED_TOO):
-                return None
-            if not equals and any(option.startswith(name) for option in VALUE_OPTIONS):
-                index += 1
+            found.append(("", word))
+        elif word.startswith("--"):
+            name, equals, value = word.partition("=")
+            if not equals:
+                value = None
+                if any(option.startswith(name) for option in VALUE_OPTIONS):
+                    value = args[index] if index < len(args) else None
+                    index += 1
+            found.append((name, value))
         else:
             for at, letter in enumerate(word[1:], 2):
-                if letter in "ip":
-                    return None
+                value = word[at:] or None
                 if letter in "mFCct":  # the value is the rest of the word, or the next word
-                    index += at == len(word)
+                    if value is None and index < len(args):
+                        value = args[index]
+                        index += 1
+                    found.append(("-" + letter, value))
                     break
+                found.append(("-" + letter, None))
                 if letter in "Su":  # the value can only be the rest of the word
                     break
-        index += 1
-    return None
+    return found, None
+
+
+def is_option(name, option):
+    """Whether the name is this long option, or a start of it."""
+    return name.startswith("--") and option.startswith(name)
+
+
+def named_paths(args):
+    """The paths after `--`, or None when the commit can take more than those."""
+    options, paths = read_options(args)
+    for name, _ in options:
+        if name in ("", "-i", "-p") or any(is_option(name, option) for option in STAGED_TOO):
+            return None
+    return paths or None
 
 
 # --- the decision --------------------------------------------------------------------------
@@ -453,15 +524,15 @@ def all_free(rg, root, commit):
 
 
 def read_record(rg, root):
-    """(state, paths to ask about) of the last pass, or (None, [])."""
+    """The record of the last pass, or None."""
     try:
         with open(rg.record_path(root), encoding="utf-8") as handle:
             record = json.load(handle)
-        if record["version"] == 1 and all(isinstance(path, str) for path in record["ask"]):
-            return record["state"], record["ask"]
+        if record["version"] == 1 and record["state"] and all(isinstance(p, str) for p in record["ask"]):
+            return record
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    return None, []
+    return None
 
 
 def refusal(rg, root, split):
@@ -481,7 +552,84 @@ def refusal(rg, root, split):
     return "\n".join(lines)
 
 
-def judge(rg, commit, cwd):
+def unreadable():
+    return Refused("Commit refused: the gate cannot read the whole message of this commit before it runs. "
+                   "Write the message to a file, in a command of its own, and give it with -F <file>.")
+
+
+def reuses_message(name, value):
+    """Whether git takes the message, and so its lines, from a commit that the option names."""
+    if is_option(name, "--fixup"):
+        return (value or "").startswith(("amend:", "reword:"))
+    return name in ("-C", "-c") or is_option(name, "--reuse-message") or is_option(name, "--reedit-message")
+
+
+def message_lines(rg, root, commit, command, amends):
+    """The matches of WORKFLOW_LINE in the message. With `amends`, an --amend that gives no message
+    has the lines of the commit that it replaces. Raises Refused when the message can't be read."""
+    texts = [command]
+    kept = False  # whether the message of HEAD stays
+    if commit.args is not None:
+        given = False
+        options, _ = read_options(commit.args)
+        amend = any(is_option(name, "--amend") for name, _ in options)
+        for name, value in options:
+            if reuses_message(name, value) and not (amend and value == "HEAD"):
+                raise unreadable()
+            if name == "-m" or is_option(name, "--message"):
+                given = True
+                if BUILT in (value or ""):
+                    raise unreadable()
+                texts.append(value or "")
+            elif name == "-F" or is_option(name, "--file"):
+                given = True
+                path = os.path.join(commit.folder, value or "")
+                if value == "-" or not os.path.isfile(path):
+                    raise unreadable()
+                try:
+                    with open(path, "rb") as handle:
+                        texts.append(handle.read().decode("utf-8", "replace"))
+                except OSError:
+                    raise unreadable()
+            elif is_option(name, "--trailer") and WORKFLOW_TRAILER.match(value or ""):
+                raise unreadable()
+        kept = amends and not given and amend
+    lines = [WORKFLOW_LINE.fullmatch(line) for text in texts for line in text.split("\n")]
+    lines = [line for line in lines if line]
+    if {text.groups() for text in WORKFLOW_TEXT.finditer(command)} - {line.groups() for line in lines}:
+        raise unreadable()
+    if kept:
+        head = rg.git_text(["log", "-1", "--no-show-signature", "--format=%B", "HEAD"], root)
+        lines += [line for line in map(WORKFLOW_LINE.fullmatch, head.split("\n")) if line]
+    return lines
+
+
+def check_lines(lines, record):
+    """Refuse a line that says something else than the pass was for. No record: nothing needs a pass."""
+    for line in lines:
+        says = f'Commit refused: the message says "{line.group().rstrip()}", but '
+        if record is None:
+            raise Refused(says + "no changed file needs a pass.\n"
+                          "Is the line missing in the last commit? git reset --soft HEAD~1, run chunk mode again "
+                          "and make the commit again. Did the chunk change only the spec or the roadmap? "
+                          "Name them: git commit -F <file> -- <paths>")
+        ticket, number = line.groups()
+        chunk = "all" if number is None else str(int(number))
+        if record.get("mode") == "change":
+            ending = "was in change mode"
+        elif not record.get("ticket"):
+            ending = "was for one without a ticket"
+        elif (record["ticket"], record.get("chunk")) == (ticket, chunk):
+            continue
+        elif record.get("chunk") == "all":
+            ending = f"was for all chunks of {record['ticket']}"
+        else:
+            ending = f"was for chunk {record.get('chunk')} of {record['ticket']}"
+        raise Refused(f"{says}the last pass {ending}.\n"
+                      "Run chunk mode for what the message says, never --change.")
+
+
+def judge(rg, commit, cwd, command):
     """The paths to ask the user about; none when the commit goes on. Raises Refused."""
     if commit.folder is None:
         if guarded_root(rg, cwd):
@@ -501,12 +649,11 @@ def judge(rg, commit, cwd):
                       "files, but the files are judged before the command runs. "
                       "Run the commit in a command of its own.")
     state = rg.commit_state(root)
-    if state is None:
-        return []
-    passed, ask = read_record(rg, root)
-    if state != passed:
+    record = None if state is None else read_record(rg, root)
+    if state is not None and (record is None or record["state"] != state):
         raise Refused(refusal(rg, root, split))
-    return ask
+    check_lines(message_lines(rg, root, commit, command, state is not None), record)
+    return record["ask"] if record else []
 
 
 def decide(command, cwd):
@@ -521,7 +668,7 @@ def decide(command, cwd):
         rg = load_guardrails()
         ask = []
         for commit in commits:
-            ask += [path for path in judge(rg, commit, cwd) if path not in ask]
+            ask += [path for path in judge(rg, commit, cwd, command) if path not in ask]
         return ask
     except Refused:
         raise

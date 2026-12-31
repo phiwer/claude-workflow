@@ -21,17 +21,28 @@ compares the files with the last pass. Commits that the developer makes outside 
 
 - **The record.** A pass in chunk mode or `--change` mode records a digest of `HEAD` and of every changed
   file, in the git folder of the worktree. The next run in one of those modes removes it first. A changed
-  file, a new file or a new commit after the pass makes it invalid; `git add` does not.
+  file, a new file or a new commit after the pass makes it invalid; `git add` does not. A pass in chunk mode
+  also records what it was for: the ticket in the doc's frontmatter, and the chunk or `all`.
+- **The message.** A line `Workflow: <ID> chunk <n>` in the message needs the pass of that ticket and that
+  chunk, and a line `Workflow: <ID> fix` one of that ticket with `--chunk all`. Each such line must fit. An `--amend` without a
+  new message keeps the lines of the commit that it replaces. A commit without such a line can have any pass, but its chunk does not count as done.
 - **Free paths** need no pass: what is under `specDir`, and the `roadmapFile`. A file that matches
   `protectedPaths`, `shrinkOnlyPaths` or `growOnlyPaths` is never free.
 - **Goes on:** a commit while a merge is in progress, a commit that names only free paths after `--`
-  (whatever else has changed), a commit when only free files have changed, and a commit of exactly the files
-  that passed.
+  (whatever else has changed), a commit without a `Workflow:` line when only free files have changed, and a commit
+  of exactly the files that passed, when the message fits.
 - **Asks the user:** when the pass covers a changed protected file or a changed or removed line of an
   existing test, also when the doc or `--allow` permitted it. When nobody can answer, it is refused.
 - **Refused:** everything else, with the command to run in the message. Also a commit after something in the
   same command that could change files (only `cd`, `git add` without `-f` or `--chmod`, `git status`, `diff`, `log`,
   `show` and `rev-parse` may come before it), and a commit in a folder that is given with a variable.
+  Also a message that the gate cannot read before the commit runs: `-F -`, a file that is not there, and a `Workflow:` line in
+  `--trailer` or `$'…'`. The same holds for a message that git copies from another commit: `-C`, `-c`, `--reuse-message`,
+  `--reedit-message`, `--fixup=amend:…` and `--fixup=reword:…`; only `--amend` with `-C HEAD` or `-c HEAD` is judged as an
+  `--amend` without a new message. And for a message in `-m` in which the shell puts something: `$(…)`, a backtick or a
+  variable. A heredoc (`-m "$(cat <<'EOF' … )"`) can be read, with `<<EOF` only when its text has none of these; so can a
+  literal `$` or backtick, in `'…'` or after `\`. Write the message to a file first, and give it with `-F <file>`. A `Workflow:` line cannot
+  be added when no changed file needs a pass, for example with `--amend` or `--allow-empty`.
   Never work around a refusal: run what the message says, or ask the user.
 - **The config itself:** no run passes while `.claude/guardrails.json` is changed, so only the user can
   commit it, outside Claude. While the one in `HEAD` is invalid, every commit of Claude is refused, except
@@ -39,7 +50,11 @@ compares the files with the last pass. Commits that the developer makes outside 
 
 **Limits.** The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
 `bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. It can miss a commit after a `cd` or `pushd` that
-fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. It lets a
+fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. In a command that
+cannot be split into words, it does not see that a message is built by the shell or copied from another commit. Nor does it see a
+message that git takes from `.git/MERGE_MSG` when the commit has no message option, for example after `git cherry-pick -n`, a variable in the value of `--trailer` or
+`--fixup` or in place of whole options (`git commit $ARGS`), a `Workflow:` line spelled with escapes in `$'…'`,
+one that is only complete with the text of a heredoc (`chunk $(cat <<'EOF' … )`), or a line or variable that a backslash at the end of a line splits. It lets a
 commit of only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
 can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` entry,
 `.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
@@ -76,7 +91,7 @@ The path is fixed (the script has no `--config` argument).
 | `checks[].run` | yes | non-empty string | |
 | `checks[].timeoutSec` | no | number > 0 | `600` |
 | `checks[].rules` | no | list of strings: rule ids or rule-file paths this check enforces | `[]` |
-| `maxAttempts` | no | integer ≥ 1; attempts per chunk, the first dispatch included | `3` |
+| `maxAttempts` | no | integer ≥ 1; how many runs of one implementer may fail before it stops and asks. A new implementer counts from 1 again | `3` |
 | `protectedPaths` | no | list of globs the implementer may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
 | `growOnlyPaths` | no | list of globs (tests) where files and lines may be added, but no existing line changed or removed | `[]` |
@@ -181,7 +196,10 @@ runs on the same tree.
 
 ## In a build
 
-How `/wf-build` uses the script is in `guardrails-build.md`.
+The implementer runs the script in chunk mode for its chunk, or with `--chunk all` for review fixes. It repairs
+what fails, up to `maxAttempts` runs, and commits after the pass; how is in `phiwer/agents/implementer.md`. `/wf-build`
+runs the preflight before the first chunk and lets a subagent run `--all` at the end. What it has to know is in
+`guardrails-build.md`.
 
 ## Rule ids and coverage
 

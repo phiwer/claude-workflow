@@ -161,7 +161,7 @@ ticket commits, and changes their state only when one has uncommitted edits of t
 
 ```
 ticket: CW-6
-doc: docs/specs/cw/cw-6-implementers-commit.md
+doc: docs/specs/archive/cw/cw-6-implementers-commit.md
 worktree: /home/me/project
 branch: cw-6
 tier: large
