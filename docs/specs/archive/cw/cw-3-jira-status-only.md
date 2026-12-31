@@ -1,7 +1,7 @@
 ---
 title: Reduce Jira to status changes and one closing comment
 ticket: CW-3
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: opus
@@ -245,3 +245,30 @@ Chunk notes: one chunk.
 ## As-built
 - Chunk 1: when neither optional operation is mapped yet, the question of `/wf-init` marks no answer as recommended.
 - not seen failing: `test_the_build_does_not_know_jira` for `guardrails-build.md`, which never mentioned Jira.
+- Not exercised: AC4 and AC5 against a real Jira project. The user accepted this at the close (2026-12-31) and will report a bug if
+  one shows up.
+
+## Open questions
+- AC4 and AC5 are unchecked, see As-built.
+- Transition by name saves the name of the transition that the user picked, and compares it with the ticket's status. When the two
+  names differ, a ticket that is there already is not recognised. Found by the build review, not fixed.
+- `/wf-design` shows the ticket's title and moves the ticket without a pause, so a wrong ID can move someone else's ticket. Asking
+  when the key's prefix is not `jira.projectKey` would prevent it. Found by the build review, not fixed.
+
+## Retrospective
+- **Gaps:** the implementer found three small ones (an ID given after a declined offer, a failed `getIssue` during a move, no
+  recommended answer in `/wf-init`). The build review found the two under Open questions; the goldfish rounds had not.
+- **Went well:** one chunk, one review pass, no stop. The old prompts were kept to see the later test assertions fail too.
+- **To change:** WF-1 was also closed without a run against a real Jira, so the integration rests on reading alone.
+- Seen once: a design that shows a value "so that the user notices" an error, and acts on it without a pause.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 3 | 33,366 | 2,948,367 |
+| wf-build | 2 | 28,100 | 1,717,966 |
+| wf-close | 0 | 3,687 | 670,332 |
+| **grand total** |  | **65,153** | **5,336,665** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._

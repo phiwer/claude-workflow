@@ -280,6 +280,7 @@ ledger.
 - Chunk 5: Jira read is a paragraph at the end of wf-close Step 0. The `closed` comment and the inReview transition are Step 7 item 2 (before the context file is deleted, which is now item 3); later items renumbered. The comment says "spec deleted" instead of a doc path when `deleteSpecOnClose` is true.
 - Chunk 6 and review: README gained a "### Jira" subsection under Config; version bumped to 2.11.0. Build review fixes (99b7ece) reworded the wf-init upgrade-path text so it no longer contradicts 4J, and made each `/wf-design` milestone record its key after posting. A known narrow gap remains: if a `/wf-design` session dies between Step 2b and Step 3, the `started` comment is posted but not recorded, so a rerun posts it again.
 - Not exercised: a dry run against a real Jira project (Verification item). The flow is verified by reading and review only.
+- Changed by CW-3 (docs/specs/archive/cw/cw-3-jira-status-only.md): one closing comment per ticket in place of the milestone comments, no Jira state in the context file, no Jira in `/wf-build`, and `createIssue` and `updateIssue` are optional.
 
 ## Retrospective
 - **Goldfish/implementer gaps:** goldfish round 1 found 19 gaps (step placement of ticket acquisition, context-file state, failure handling, non-Jira tickets), caught at design stage and fixed. Round 2 hit the 2-round cap and its fixes were accepted untested. Implementers reported no STOPPED or BLOCKED; their only doc gaps were small (escalation comment timing, phase label for small tier, whether to refresh a just-created ticket).
