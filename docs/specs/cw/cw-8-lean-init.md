@@ -169,11 +169,13 @@ its own, with the detected value first:
 7. Jira: yes or no. Only a yes leads to the questions in `jira-setup.md`. On a no with an existing `jira` block, `/wf-init` itself asks for a confirmation
    before it removes the block.
 
-An existing working copy without a config, such as a fresh clone, is a first run too.
+An existing working copy without a config, such as a fresh clone, is a first run too. Nothing is written before the last answer. An existing
+`.claude/checks/check-docs.py` stays as it is.
 
 **Later run** (`project-config.json` exists). The skill lists every setting with its value, the unset ones too: the config keys, the guardrails, the ignore
 rule and the permission rules. It asks: "Keep everything" or "Change something". "Keep everything" writes nothing at all. Otherwise it asks only the
 questions for what the user names, and adds the ignore or permission rules only when they are named. All other keys stay as they are, unknown ones too.
+A roadmap file named here may be any file in the repository. When `project-config.json` is not valid JSON, the skill shows the error and stops.
 
 **Without a question** in a first run, and named in the last message:
 - `.claude/workflow/` goes into `.gitignore`, unless `git check-ignore -q .claude/workflow/project-config.json` succeeds. (Without the file
@@ -183,7 +185,7 @@ questions for what the user names, and adds the ignore or permission rules only 
 
 The last message says what was written, what to commit, that CI should run the same checks, and the next command. It names two gaps when they exist: no
 `AGENTS.md` or `CLAUDE.md` with build and test commands, and no architecture test although the stack has a tool for it, such as ArchUnit. It
-offers to write neither.
+offers to write neither. When git ignores a file that should be committed, such as by a rule for `.claude/`, it shows that rule.
 
 The skill stops at once outside a git repository, and in a linked worktree, where it names the main checkout to run it in.
 
@@ -234,7 +236,7 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 | 1 | `README.md` | Setup, what to commit, Config, Guardrails, Jira; when a project agent is worth writing; the note under "Coming from 5.x" | AC2 |
 
 ### Chunk progress
-- [ ] Chunk 1: A short setup
+- [x] Chunk 1: A short setup
 
 ## Gates
 - [x] 1. Problem stated and agreed
@@ -246,3 +248,4 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Chunk 1: `Edit` was added to the allowed tools of `/wf-init`, because it changes single keys and lines in existing files.
