@@ -1,7 +1,7 @@
 ---
 title: Refuse a commit that has not passed the guardrails
 ticket: CW-4
-status: draft
+status: approved
 superseded-by:
 tier: large
 implementer: opus
@@ -144,6 +144,7 @@ flowchart TB
   H -->|"command, folder"| G
   G -->|"compares"| P
   G -->|"reads"| PC
+  G -->|"reads"| C
   R -->|"writes on a pass"| P
   R -->|"reads"| C
 
@@ -163,7 +164,7 @@ flowchart TB
 2. Before each git command the hook starts `commit_gate.py`. Anything but a commit goes on at once.
 3. For a commit in a repo with guardrails in `HEAD`, the first rule that fits decides:
    1. A merge is in progress (`MERGE_HEAD` exists): go on. The gate does not see `git merge` either.
-   2. The command names paths after `--`, and all of them are free: go on, whatever else has changed.
+   2. The command names at least one path after `--`, and all of them are free: go on, whatever else has changed.
    3. The command does something else before the commit that can change files: refuse, because the gate sees the files before the command runs.
    4. No file that needs a pass has changed: go on.
    5. The digest is not the recorded one, or there is no record: refuse, and say which command to run.
@@ -205,7 +206,7 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
   With more than one commit, each is judged by itself, and one refusal refuses the command. An earlier commit is not harmless for a later one.
 - **Its folder** follows from `cwd`, each `cd <dir>` before it and `-C`; `~` is expanded. `$` or a backtick in it is the case of AC10. A folder that does not exist is
   outside a repo. `--git-dir`, `--work-tree` and `GIT_DIR` are ignored.
-- **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. A folder is free only if every changed
+- **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. Such a folder is free only if every changed
   file in it is, and only when everything before the commit is harmless, since an earlier part could still change a file in it. One with a glob, `$`, a backtick or a leading `:` is not free. Rule 2 does not apply when a path stands before `--`, or with `--include` or `-i`, also in a group such as `-im`.
 - **Before the commit** these parts are harmless: `cd`, and `git` with `add` (not with `-f` or `--force`, also in a group such as `-Af`, because an ignored file is in no digest), `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
   that redirects to a file other than `/dev/null` is not. What comes after the commit does not matter.
@@ -276,9 +277,9 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 | 1 | `phiwer/scripts/tests/test_run_guardrails.py` | Tests of the record and of `free_paths` | AC11, AC12 |
 | 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | The gate, and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC13, AC16, AC17, AC18 |
 | 1 | `phiwer/hooks/hooks.json`, `phiwer/scripts/tests/test_plugin.py` | The hook, and a test of its file | AC14 |
-| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved; name the paths when only the doc or the ledger is committed; commit in a command of its own; chunks and review fixes never use `--change`, but commits before the first chunk (a moved doc, leftover files) do; the word "gate" is no longer only for the planning gates | AC15 |
+| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved as in `wf-close` Step 2 ("Legacy location"); name the paths when only the doc or the ledger is committed; commit in a command of its own; chunks and review fixes never use `--change`, but commits before the first chunk (a moved doc, leftover files) do; the word "gate" is no longer only for the planning gates | AC15 |
 | 2 | `phiwer/skills/wf-design/SKILL.md` | Small tickets: with guardrails, a commit needs the pass of change mode; a protected file or changed test leads to a question at the commit | AC15 |
-| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7, only with guardrails: commit the close-out first, naming only its free paths, a deleted or moved spec included. All the rest (rule changes, links that `archive-spec.py` corrected elsewhere) goes in one second commit after change mode, with `--allow` for each file the user approved | AC15 |
+| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7, only with guardrails: commit the close-out first, naming only its free paths, a deleted or moved spec included. Code that Step 1 fixed is a review fix: chunk mode with `--chunk all`, in a commit of its own before the close-out. All the rest (rule changes, links that `archive-spec.py` corrected elsewhere, files deleted outside `specDir`) goes in one second commit after change mode, with `--allow` for each file the user approved | AC15 |
 | 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; version 5.9.0 | AC15 |
 
 Chunk notes: 2 needs 1.
@@ -288,12 +289,12 @@ Chunk notes: 2 needs 1.
 - [ ] Chunk 2: The skills use it
 
 ## Gates
-- [ ] 1. Problem stated and agreed
-- [ ] 2. Assumptions challenged
-- [ ] 3. First design proposed by Claude, argued to a choice
-- [ ] 4. Alternatives recorded
-- [ ] 5. File-level plan and acceptance criteria, spec check passes
-- [ ] 6. Goldfish clean (large: critic clean too)
-- [ ] 7. Architecture decision made by the user
+- [x] 1. Problem stated and agreed
+- [x] 2. Assumptions challenged
+- [x] 3. First design proposed by Claude, argued to a choice
+- [x] 4. Alternatives recorded
+- [x] 5. File-level plan and acceptance criteria, spec check passes
+- [x] 6. Goldfish clean (large: critic clean too): round caps reached; the user accepted on 2026-12-31 that nobody reviewed the last fixes
+- [x] 7. Architecture decision made by the user
 
 ## As-built
