@@ -388,8 +388,8 @@ Re-runs: "Re-run full setup" and "Add missing agents only" run 4J, pre-filled fr
 `jira` block (offer its values as the recommended options) and re-verified in step 5 below. In
 `upgradeOnly` mode 4J runs only when `jira` is absent (see Step 0).
 
-1. **Use Jira?** (header "Jira"): "Should the workflow move Jira tickets and post progress
-   comments?" Options: "Yes" and "No (Recommended when you don't use Jira)". No: omit the `jira`
+1. **Use Jira?** (header "Jira"): "Should the workflow move Jira tickets to In Progress and In
+   Review, and post one closing comment?" Options: "Yes" and "No (Recommended when you don't use Jira)". No: omit the `jira`
    block (on a re-run, drop an existing one only after the user confirms) and skip the rest of 4J.
 2. **Discover servers.** `ToolSearch` with keywords `jira issue transition comment`. Group the
    results by their `mcp__<server>__` prefix and offer the servers found plus "Other / not
@@ -400,12 +400,16 @@ Re-runs: "Re-run full setup" and "Add missing agents only" run 4J, pre-filled fr
 3. **Details.** Ask, one call each: site URL, board URL (optional, informational), project key,
    issue type (default `Task`). Status names default to `In Progress` and `In Review`; they are
    adjusted at run time when the Jira workflow differs (`Transition by name` in `jira.md`).
-4. **Map operations to tools.** `ToolSearch` `select:` the shortlisted tool names to read their
-   schemas, then map each of the seven operations (`getProject`, `getIssue`, `listTransitions`,
-   `transition`, `addComment`, `createIssue`, `updateIssue`) to exactly one tool, stored as the full
-   `mcp__<server>__<tool>` name. Ask the user when several candidates fit. Record `cloudId` if the
-   server has a discovery tool for it (call it) and needs it on calls. If an operation has no tool,
-   refuse to enable Jira: say which one is missing and go to step 5's failure options.
+4. **Map operations to tools.** Five operations are required: `getProject`, `getIssue`, `listTransitions`,
+   `transition` and `addComment`. Two are optional: `createIssue` and `updateIssue`. Ask one question about the
+   optional two: "Should `/wf-design` offer to create a missing ticket, and to improve a ticket's title or
+   description? Nothing changes without your yes." Options: "Yes" and "No". When they are mapped already in an
+   existing `jira` block, "Yes" is the recommended option. On no, leave both out of `tools`, also when they were there.
+   `ToolSearch` `select:` the shortlisted tool names to read their schemas, then map each operation that is wanted to
+   exactly one tool, stored as the full `mcp__<server>__<tool>` name. Ask the user when several candidates fit. Record
+   `cloudId` if the server has a discovery tool for it (call it) and needs it on calls. If a required operation has no
+   tool, refuse to enable Jira: say which one is missing and go to step 5's failure options. If an optional one has no
+   tool, say which one is missing and go on without it.
 5. **Verify.** Call `getProject(projectKey)` (pass `cloudId` when set); on success also check that
    `issueType` exists if the server can list issue types. Success: `enabled: true`. Failure: show
    the error and ask: retry / change server / save with `enabled: false`.

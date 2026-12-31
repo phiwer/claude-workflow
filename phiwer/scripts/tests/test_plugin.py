@@ -1,4 +1,4 @@
-"""The frontmatter of the plugin's skills and agents."""
+"""The frontmatter of the plugin's skills and agents, and what they say about Jira."""
 import glob
 import os
 import re
@@ -41,6 +41,73 @@ class PluginTests(unittest.TestCase):
             with self.subTest(path):
                 tools = re.split(r"[,\s]+", frontmatter(path).get("allowed-tools", ""))
                 self.assertNotIn("Task", tools)
+
+
+def read(*parts):
+    with open(os.path.join(PLUGIN, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def one_line(text):
+    """The text without its line breaks, so that a sentence is found wherever it wraps."""
+    return " ".join(text.split())
+
+
+class JiraTest(unittest.TestCase):
+
+    def section(self, heading):
+        """The text under a `##` heading of jira.md."""
+        found = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", read("references/jira.md"), re.S | re.M)
+        self.assertIsNotNone(found, f"no section '{heading}' in jira.md")
+        return found.group(1)
+
+    def close_paragraph(self, text):
+        """The paragraph of /wf-close that holds the text."""
+        found = [p for p in re.split(r"\n\s*\n", read("skills/wf-close/SKILL.md")) if text in p]
+        self.assertEqual(1, len(found), f"paragraphs with '{text}'")
+        return one_line(found[0])
+
+    def test_the_build_does_not_know_jira(self):
+        for path in ("skills/wf-build/SKILL.md", "references/guardrails-build.md"):
+            with self.subTest(path):
+                self.assertEqual([], [line for line in read(path).splitlines() if "jira" in line.lower()])
+
+    def test_only_creating_and_updating_are_optional(self):
+        rows = re.findall(r"^\| `(\w+)`([^|]*)\|", self.section("Operations"), re.M)
+        self.assertEqual(
+            {"getProject", "getIssue", "listTransitions", "transition", "addComment", "createIssue", "updateIssue"},
+            {name for name, _ in rows})
+        self.assertEqual(7, len(rows))
+        self.assertEqual({"createIssue", "updateIssue"}, {name for name, mark in rows if "(optional)" in mark})
+
+    def test_no_file_keeps_jira_state_per_ticket(self):
+        gone = ("commented", "noIssue", "jira.skipped", "jira.disabled", "design-chosen", "description-updated")
+        paths = glob.glob(os.path.join(PLUGIN, "**/*.md"), recursive=True)
+        self.assertTrue(paths)
+        for path in paths:
+            text = read(path)
+            with self.subTest(path):
+                self.assertEqual([], [name for name in gone if name in text])
+
+    def test_a_failed_call_asks_and_is_named_at_the_end(self):
+        policy = one_line(self.section("Failure policy"))
+        self.assertIn("show the error and ask", policy)
+        self.assertIn("retry, or go on without this update", policy)
+        self.assertRegex(policy, r"last message names each update left out")
+
+    def test_without_a_ticket_the_session_goes_on_without_jira(self):
+        check = one_line(self.section("Is there a ticket"))
+        self.assertRegex(check, r"no Jira key, or .*not found.*: say so in one line and go on without Jira")
+        self.assertNotIn("ask the user", one_line(self.section("Operations")))
+
+    def test_close_checks_for_a_ticket_itself(self):
+        self.assertIn("`getIssue`", self.close_paragraph("`addComment`"))
+        self.assertIn("The Jira check is not skipped", self.close_paragraph("**Started by `/wf-build`:**"))
+
+    def test_a_chosen_status_goes_into_the_config(self):
+        transition = self.section("Transition by name")
+        self.assertIn("project-config.json", transition)
+        self.assertNotIn("context file", one_line(transition))
 
 
 if __name__ == "__main__":

@@ -24,9 +24,8 @@ $ARGUMENTS
 
 The arguments hold the ticket ID and the user's description of the change, plus any attached
 images. Treat the description as the primary definition of the work. If no ticket ID is given,
-ask for one (it names the doc, the worktree, the ledger row and the commit prefix). When
-`jira.enabled` (Step 0) and no ID is given, do not ask here: Step 2b handles it (create a Jira
-ticket, or ask for a non-Jira ID).
+ask for one (it names the doc, the worktree, the ledger row and the commit prefix). With
+`jira.enabled` (Step 0), don't ask here: Step 2b does, after it has offered to create a ticket.
 
 ## Step 0: Config
 
@@ -38,12 +37,9 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `deleteSpecOnClose` = `false`. When `true`, `/wf-close` deletes the ticket's spec once it has
   harvested it, for projects that don't keep specs in the repo.
 - `worktreesEnabled` = `false`
-- `jira` = unset. When `jira.enabled` is true, Steps 2b-7 have Jira branches. Each one first
-  checks `jira.enabled` and that the ticket's context `jira` object (both locations, see below)
-  has neither `noIssue` nor `disabled`; if the check fails, behave exactly as without Jira. Every
-  Jira branch follows `{SKILL_DIR}/../../references/jira.md` (read it once, when the first Jira
-  branch runs): sections `Tool loading`, `Failure policy`, `Transition by name`, `Comments`,
-  `Milestone keys`, `Ticket state`. Only this session calls Jira; subagents never do.
+- `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
+  `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
+  `{SKILL_DIR}/../../references/jira.md` before the first Jira step and follow it.
 - `agy` = unset. Optional: roles that run on the Antigravity CLI, see
   `{SKILL_DIR}/../../references/agy.md`. Unset means that nothing in this skill uses it.
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
@@ -87,10 +83,12 @@ override) the user's description.
 - If a doc for this ticket exists (`docPath` in the context file, else glob
   `{specDir}/{prefix}/{ticket-lower}-*.md`, else `{legacyDocDir}/{ticket-lower}-*.md`, else `{specDir}/archive/{prefix}/{ticket-lower}-*.md`), read it and the files it references, then tell the user in a few sentences
   where things stand: status, which gates are met, what is open. If `worktreePath` is set in
-  the context and you are not in it, `EnterWorktree` it first. Continue from there.
+  the context and you are not in it, `EnterWorktree` it first. Continue from there. The ticket is not moved in
+  Jira; Step 7 checks whether there is one.
 - If the doc is `approved` or `built`, say so and point at `/wf-build` or `/wf-close` instead
   of re-planning, unless the user wants to reopen the design (then set `status: draft`; if it is in the archive, first move it
   back with `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`).
+  With `jira.enabled`, a reopened design also does the check and the move of Step 2b now (its items 2 and 3).
 - Otherwise, start at Step 2.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
@@ -107,9 +105,7 @@ user confirm or override (AskUserQuestion). The user decides. Don't run large-ti
 small work; that is how a process gets abandoned.
 
 For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
-and why (if Jira is active, also post a one-line comment on what will change; see Comments in
-`jira.md`), then implement
-directly in this session, following CLAUDE.md and `.claude/rules/`, with tests: write the test of
+and why, then implement directly in this session, following CLAUDE.md and `.claude/rules/`, with tests: write the test of
 new or fixed behaviour first and see it fail. Escalate to medium if the change turns out bigger than it
 looked. Then finish it here, and use none of this skill's other steps:
 
@@ -128,31 +124,22 @@ looked. Then finish it here, and use none of this skill's other steps:
    create a branch, as in "Commit the design" in Step 3.
 3. **Pull request:** follow `{SKILL_DIR}/../../references/pull-request.md`. "Why" and "What" come from this
    conversation.
-4. **Jira**, if active: comment a short summary (`Design:` label, 2 lines at most) with the pull request's
-   link, if any. Move the ticket to `statuses.inReview`, unless the user chose "Not now" for the pull request.
-   No `/wf-close` runs for small tickets. Jira state is session-only; nothing is written to a context file.
+4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
+   `statuses.inReview`, unless the user chose "Not now" for the pull request. No `/wf-close` runs for small tickets.
+5. **Finish:** say what was done, and name each Jira update that was left out, if any.
 
 ## Step 2b: Jira ticket
 
-Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed. Load the tools
-(`Tool loading` in `jira.md`). Jira state (`commented`, `noIssue`, `skipped`, `disabled`,
-`statuses`) is held in memory until Step 3 writes it into the context file's `jira` object.
+Only if `jira.enabled` (Step 0). Runs for every tier, once the tier is confirmed. Load the tools that this skill needs:
+`getIssue`, `listTransitions`, `transition`, `addComment` for a small ticket, and `createIssue` and `updateIssue` if
+they are in the config (`Tool loading` in `jira.md`).
 
-- **Key given**: check the shape `^[A-Z][A-Z0-9]+-\d+$`, then `getIssue`. A lookup miss (see
-  `Operations`) asks the user: retype the key, or continue without Jira (`noIssue: true`, skip
-  the rest of this step and all later Jira branches).
-- **No key**: ask (AskUserQuestion) "Create a Jira ticket for this?". Yes: draft a one-line
-  imperative title and a description (problem, intended outcome, tier) from the user's
-  description, show it, and `createIssue` in `jira.projectKey` with `jira.issueType` on
-  confirmation. The new key is the TICKET. No: ask for a ticket ID as usual and set
-  `noIssue: true`.
-- **Key given and fetched**: compare the issue's title and description with what the user said
-  and what is already known. If vague or contradicting, propose a refresh per "Refreshing an
-  existing ticket" in `jira.md` (key `description-updated-start`). A ticket created above is
-  already written from the full description; do not refresh it.
-- From here on, TICKET is the Jira key when one was created or given.
-- Transition to `statuses.inProgress` (`Transition by name`) and post `started` ("Design started:
-  the problem in a sentence, and the tier"), unless `started` is already in `jira.commented`.
+1. **No ID given:** if `createIssue` is in the config, offer to create a ticket (`Offers`). The new key is the TICKET.
+   If the user declines, the operation is not in the config, or the call fails and the user goes on without it, ask for
+   an ID.
+2. **Check** whether there is a ticket (`Is there a ticket`). If so, show its title, so that the user notices a wrong
+   ID.
+3. **Move** it to `statuses.inProgress` (`Transition by name`).
 
 ## Step 3: Create the doc early
 
@@ -176,13 +163,9 @@ For medium and large:
      "tier": "medium | large",
      "lastPhase": "wf-design",
      "worktreePath": "{if any}",
-     "branchName": "{if any}",
-     "jira": {"commented": [], "skipped": [], "disabled": false, "noIssue": false}
+     "branchName": "{if any}"
    }
    ```
-   The `jira` object is written only when `jira.enabled`; fill it from the Jira state held in
-   memory since Step 2b (`commented` includes `started` and any `description-updated-start`;
-   `statuses` only if an override was saved). See `Ticket state` in `jira.md`.
 2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
    born on the feature branch. Read back the path and branch, and compare them with what you
    predicted in step 1. If either differs, say so to the user and give them the one-line fix
@@ -260,8 +243,6 @@ How to behave while planning:
 - **Chunk for review.** Cut the Implementation table into chunks that each form one logical,
   reviewable change (one commit) and can be verified on their own, and name the criteria each serves. Tests live in the same chunk
   as the code they cover.
-- **Jira: `design-chosen`.** If Jira is active, once gates 3 and 4 are met post `design-chosen`
-  (the approach and one line per rejected alternative). Skip if already in `jira.commented`; after posting, record the key there.
 
 ## Step 5: Dispatch subagents
 
@@ -308,11 +289,6 @@ Run the general critic and the lens critics in parallel. Together they count as 
 round. Before triage, merge their reports: drop duplicates (keep the most concrete version),
 and drop findings that have no concrete failure scenario.
 
-**Jira: `design-round-<n>`.** If Jira is active, after each goldfish or critic round post
-`design-round-<n>` (verdict and what changed) only when the round changed the doc or its verdict
-was not clean, then record the key in `jira.commented`. `n` is one global counter across goldfish and critic rounds. The subagents never
-call Jira; post from the verdict they report.
-
 **agy.** If the config's `agy.roles` lists an agent you are about to dispatch, read `agy.md` (Step 0) and
 follow it for that role.
 
@@ -340,17 +316,16 @@ lines (problem, architecture decision, chosen approach, chunk list, and every ex
 file that the chunks will change) and ask for approval via AskUserQuestion. On
 approval, set `status: approved` in the frontmatter and tick the gates.
 
-**Jira, on approval.** If Jira is active, offer once a second refresh of the ticket's description
-to match the approved scope (`jira.md` "Refreshing an existing ticket", key
-`description-updated-approved`; skip if already in `jira.commented`; record the key after posting that comment). Then post `approved`
-(problem, approach, chunk list, doc path) and record the key. Across a whole design this is about 4-6 comments.
-
 In the same question, propose the implementer model and effort. Default `opus` at `medium`
 effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where
 the chunks follow existing patterns and a mistake would be cheap to catch in review. Suggest
 `high` effort only for a large-tier doc where a subtle mistake would be costly and hard to catch
 in review: security, privacy or money paths, data migrations, concurrency. Record the choice as
 `implementer:` and `implementer_effort:` in the frontmatter.
+
+**Jira, after the approval.** Only with `jira.enabled` and `updateIssue` in the config. If this session has not checked
+yet whether there is a ticket (a resumed design), do that now, as in Step 2b item 2, without moving the ticket. If Jira is
+active and the ticket needs it, offer a better title or description (`Offers` in `jira.md`).
 
 ## Step 8: Record and hand off
 
@@ -370,6 +345,8 @@ in review: security, privacy or money paths, data migrations, concurrency. Recor
    > Design approved: `{doc path}`, committed as `{sha}` on `{branch}` (or: not committed, and why)
    >
    > **Next**: start a new session and run `/wf-build {TICKET}`. It works from the doc alone.
+
+   Name each Jira update that was left out, if any.
 
 Do not start implementation in this session for medium or large tiers, and do not offer it via
 AskUserQuestion. If the user explicitly insists, say that it defeats the cost split and the

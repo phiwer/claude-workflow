@@ -7,7 +7,7 @@ A draft spec exists for each ticket. For medium and large tickets it is added to
 when the ticket starts; a small ticket has no spec in the repo.
 
 - [x] **CW-1** (small): leave the model to the session. `model:` in a skill holds for one turn only.
-- [ ] **CW-3** (medium): reduce Jira to status changes and one closing comment, with optional offers to create or improve
+- [x] **CW-3** (medium): reduce Jira to status changes and one closing comment, with optional offers to create or improve
   a ticket.
 - [ ] **CW-4** (large): a hook refuses a commit that has not passed the guardrails.
 - [ ] **CW-5** (medium): one script says where a ticket stands.

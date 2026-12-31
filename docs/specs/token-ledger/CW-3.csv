@@ -1,0 +1,12 @@
+timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total,scope,agent_type,effort,dispatches,outcomes,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens
+2026-12-31T10:22:12+00:00,CW-3,wf-design,Philip Werner,claude-opus-5-6,2468971,479396,3,2948367,phase,,,,,,,,
+2026-12-31T10:22:12+00:00,CW-3,wf-design,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,46,17414,2342900,108611
+2026-12-31T10:22:12+00:00,CW-3,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:diagrammer,medium,1,,12,1514,113028,36335
+2026-12-31T10:22:12+00:00,CW-3,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,2,,16,14438,176277,137776
+2026-12-31T10:31:11+00:00,CW-3,wf-build,Philip Werner,claude-opus-5-6,1045291,672675,2,1717966,phase,,,,,,,,
+2026-12-31T10:31:11+00:00,CW-3,wf-build,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,28,4802,975962,64499
+2026-12-31T10:31:11+00:00,CW-3,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,,10,6408,108062,55045
+2026-12-31T10:31:11+00:00,CW-3,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:implementer,medium,1,DONE:1,18,16890,398539,87703
+2026-12-31T10:35:09+00:00,CW-3,wf-close,Philip Werner,claude-opus-5-6,670332,0,0,670332,phase,,,,,,,,
+2026-12-31T10:35:09+00:00,CW-3,wf-close,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,18,5102,766569,17237
+2026-12-31T10:35:09+00:00,CW-3,ALL_PHASES_TOTAL,Philip Werner,,,,,5336665,phase,,,,,,,,
