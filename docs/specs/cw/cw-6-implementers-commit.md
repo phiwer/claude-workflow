@@ -222,9 +222,12 @@ give the failed check or the question, the options and its own choice.
 - **Amend:** for `--amend` without a new message, when changed files need a pass, the lines of the message of `HEAD` count. So a chunk's commit cannot take in files after a weaker run.
 - **Fits:** a `chunk` line needs a record of that ticket and that chunk; a `fix` line one of that ticket with chunk `all`. Each line found must fit.
 - **Unreadable:** when the command has the text `Workflow: <ID> chunk <n>` or `Workflow: <ID> fix`, but not as a whole line in one of these places, as with `--trailer` or `$'…'`, it is refused with the request to use `-F <file>`. So is a file of `-F` that cannot be read, and `-F -`, also without a line, since the gate cannot know.
+- **Built message:** a value of `-m` or `--message` in which the shell puts something, `$(…)`, a backtick or a variable, is refused with the same request, also without a line and after any pass, since the
+  gate cannot know the text. A `$` or backtick that stays literal, in `'…'` or after `\`, is no such thing. `$(cat <<'EOF' … )` goes on, since its text is typed; with `<<EOF` only when its text has no expansion.
 - **Reused message:** `-C`, `-c`, `--reuse-message` and `--reedit-message` are refused with the same request, also without a line and after any pass, since git would copy the
   lines of another commit. So are `--fixup=amend:…` and `--fixup=reword:…`. Only `--amend` with `-C HEAD` or `-c HEAD` goes on to the rule under Amend. The exceptions for a merge and for free paths come first, as for every message.
-- **Order:** without a valid pass, the refusal of today comes before all of these. **Limit:** a line with a shell variable in it (`chunk $N`) is not seen.
+- **Order:** without a valid pass, the refusal of today comes before all of these. **Limits:** in a command that cannot be split into words, a built or reused message is not seen. A commit without a message option can take its text, and a
+  line in it, from `.git/MERGE_MSG`, for example after `git cherry-pick -n`. Nor is a variable seen in `--trailer`, in `--fixup` or in place of whole options, nor a line spelled with escapes in `$'…'`.
 
 Otherwise it refuses:
 ```
@@ -271,7 +274,7 @@ When `worktree:` is not the current one, a skill enters it (`EnterWorktree` with
 - AC1: After a pass for chunk 1 of `T-1`, a commit with the line `Workflow: T-1 chunk 1` shall go on, given with `-m "…"`, with `-m "$(cat <<'EOF' … )"` or with `-F <file>`. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC2: After a pass of change mode, of another chunk, of `all` or of another ticket, that commit shall be refused with the message under Interfaces, also when only one of two `Workflow:` lines does not fit. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC3: A `fix` line shall go on after a pass with `--chunk all` and be refused after a pass for one chunk. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC4: With `-F -`, a file that does not exist, `--trailer "Workflow: T-1 chunk 1"` or the line inside `$'…'`, the commit shall be refused, also after the right pass; with `chunk 01` it shall be judged as `chunk 1`. With `-C <commit>`, `-c <commit>`, their long forms, `--fixup=amend:<commit>` or `--fixup=reword:<commit>` it shall be refused too, but `--amend -C HEAD` shall be judged as under AC17. Test: `phiwer/scripts/tests/test_commit_gate.py`
+- AC4: With `-F -`, a file that does not exist, `--trailer "Workflow: T-1 chunk 1"` or the line inside `$'…'`, the commit shall be refused, also after the right pass; with `chunk 01` it shall be judged as `chunk 1`. With `-C <commit>`, `-c <commit>`, their long forms, `--fixup=amend:<commit>` or `--fixup=reword:<commit>` it shall be refused too, but `--amend -C HEAD` shall be judged as under AC17. With `-m "$(cat <file>)"`, `-m "$(git log -1 --format=%B)"`, `-m "$MSG"`, a backtick or `chunk $N` it shall be refused, but with a literal `$` in `'…'` it shall go on. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC17: After a pass of change mode, `--amend --no-edit` on a commit with a `chunk` line shall be refused, and on one without shall go on. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC5: A commit without a `Workflow:` line whose message the gate can read, a merge, and a commit that names only free paths shall be judged as before. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC16: In a tree without changes, `--amend` or `--allow-empty` with a `chunk` line shall be refused. Test: `phiwer/scripts/tests/test_commit_gate.py`
@@ -356,3 +359,8 @@ None
 - Chunk 3: not seen failing: `test_what_a_skill_names_exists` (AC13): every name existed before too. It failed against a `/wf-close` with a wrong script name, and with a wrong agent name.
 - Chunk 3: `/wf-build` (chunk 2) read `project-config.json` only in the current worktree, which usually lacks that ignored file. It now falls back to the main checkout, like the other skills.
 - Known limit: when `/wf-close` is interrupted after it archived the spec and before it committed, `ticket.py` prints `closed`, so it does not resume. A repair needs a change of `ticket.py`, which is out of scope.
+- Chunk 1, review pass 1, Major: a message that the shell builds in `-m` (`"$(cat <file>)"`, `"$(git log -1 --format=%B)"`, `"$MSG"`) went on without being read, so a chunk could count as done after a pass
+  of change mode. Fixed in a follow-up commit: "Built message" and "Limits" under Interfaces.
+- Chunk 1, "Built message": the gate now reads the words after an unquoted `$(…)` too. Before, `--date $(date -I) -m "$MSG"` hid the `-m`. Arithmetic (`$((…))`) counts as something that the shell puts in.
+- Chunk 1, "Built message": a heredoc counts as typed only as a plain `cat` with that one redirection, so `cat - <<'EOF'` or a pipe after it is refused.
+- Chunk 1, "Built message": not seen failing: `test_a_literal_dollar_or_backtick_goes_on` (AC4), since these commits went on before. It failed against a copy of the gate that takes no heredoc as typed.

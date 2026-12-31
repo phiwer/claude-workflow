@@ -39,7 +39,9 @@ compares the files with the last pass. Commits that the developer makes outside 
   Also a message that the gate cannot read before the commit runs: `-F -`, a file that is not there, and a `Workflow:` line in
   `--trailer` or `$'…'`. The same holds for a message that git copies from another commit: `-C`, `-c`, `--reuse-message`,
   `--reedit-message`, `--fixup=amend:…` and `--fixup=reword:…`; only `--amend` with `-C HEAD` or `-c HEAD` is judged as an
-  `--amend` without a new message. Write the message to a file first, and give it with `-F <file>`. A `Workflow:` line cannot
+  `--amend` without a new message. And for a message in `-m` in which the shell puts something: `$(…)`, a backtick or a
+  variable. A heredoc (`-m "$(cat <<'EOF' … )"`) can be read, with `<<EOF` only when its text has none of these; so can a
+  literal `$` or backtick, in `'…'` or after `\`. Write the message to a file first, and give it with `-F <file>`. A `Workflow:` line cannot
   be added when no changed file needs a pass, for example with `--amend` or `--allow-empty`.
   Never work around a refusal: run what the message says, or ask the user.
 - **The config itself:** no run passes while `.claude/guardrails.json` is changed, so only the user can
@@ -48,8 +50,10 @@ compares the files with the last pass. Commits that the developer makes outside 
 
 **Limits.** The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
 `bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. It can miss a commit after a `cd` or `pushd` that
-fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. It does not see
-a `Workflow:` line with a shell variable in it (`chunk $N`). It lets a
+fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. In a command that
+cannot be split into words, it does not see that a message is built by the shell or copied from another commit. Nor does it see a
+message that git takes from `.git/MERGE_MSG` when the commit has no message option, for example after `git cherry-pick -n`, a variable in the value of `--trailer` or
+`--fixup` or in place of whole options (`git commit $ARGS`), or a `Workflow:` line spelled with escapes in `$'…'`. It lets a
 commit of only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
 can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` entry,
 `.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths

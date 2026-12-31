@@ -24,6 +24,8 @@ REDIRECT = re.compile(r"&>>|&>|<<<|<<-|<<|<>|<&|<|>>|>&|>\||>")
 WRITING = ("&>>", "&>", "<>", ">>", ">&", ">|", ">")
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=", re.A)
 SHELL_WORDS = {"{", "}", "!", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "time"}
+EXPANSION = re.compile(r"\$[\w@*#?$!{(\[-]", re.A)
+BUILT = "\uffff"  # stands in a word before each text that the shell puts there; no real text has it
 COMMIT_ON_ONE_LINE = re.compile(r"\bgit\b.*\bcommit\b")
 
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix",
@@ -49,29 +51,54 @@ class Refused(Exception):
 
 # --- the command ---------------------------------------------------------------------------
 
+class Heredoc:
+    """A heredoc: its end word, whether tabs are stripped, whether the end word has quotes, and, once its
+    text is read, whether the shell leaves that text as typed."""
+
+    def __init__(self, end_word, strip_tabs, quoted):
+        self.end_word = end_word
+        self.strip_tabs = strip_tabs
+        self.quoted = quoted
+        self.literal = False
+
+    def read(self, text):
+        self.literal = self.quoted or not re.search(EXPANSION.pattern + "|`", re.sub(r"\\[\\$`]", "", text), re.A)
+
+
 class Part:
-    """One simple command: its words, and whether it writes its output to a file."""
+    """One simple command: its words, its redirections (a Heredoc, or None for another one), and whether it
+    writes its output to a file."""
 
     def __init__(self):
         self.words = []
+        self.redirects = []
         self.writes = False
+
+
+def gives_typed_text(items):
+    """Whether these parts are only a `cat` of a heredoc that the shell leaves as typed."""
+    return len(items) == 1 and isinstance(items[0], Part) and items[0].words == ["cat"] and \
+        len(items[0].redirects) == 1 and items[0].redirects[0] is not None and items[0].redirects[0].literal
 
 
 class Splitter:
     """Splits a command as a shell does. `parts` gives Part objects, with "(" and ")" between them
-    where a subshell starts and ends. Heredocs and redirections are left out of the words."""
+    where a subshell starts and ends. Heredocs and redirections are left out of the words. BUILT marks
+    what the shell puts into a word."""
 
     def __init__(self, text):
         self.text = text
         self.pos = 0
-        self.heredocs = []  # (end word, whether tabs are stripped), until the line ends
+        self.heredocs = []  # Heredoc objects, until the line ends
 
     def parts(self, nested=False):
         """All parts up to the end, or when nested up to the bracket that closes `$(`."""
         text = self.text
         items = []
         part = Part()
+        inner = []  # the parts of each `$(…)` in the words of this part
         word = None  # list of strings while in a word
+        start = 0  # where that word starts
         redirect = None  # the operator whose target comes next
         depth = 0
 
@@ -81,13 +108,18 @@ class Splitter:
                 return
             value = "".join(word)
             word = None
+            heredoc = None
             if redirect is None:
                 part.words.append(value)
-            elif redirect in ("<<", "<<-"):
-                self.heredocs.append((value, redirect == "<<-"))
+                return
+            if redirect in ("<<", "<<-"):
+                quoted = re.search(r"['\"\\]", text[start:self.pos]) is not None
+                heredoc = Heredoc(value.replace(BUILT, ""), redirect == "<<-", quoted)
+                self.heredocs.append(heredoc)
             elif redirect in WRITING and value != "/dev/null" and \
                     not (redirect == ">&" and re.fullmatch(r"\d*-?", value)):
                 part.writes = True
+            part.redirects.append(heredoc)
             redirect = None
 
         def end_part():
@@ -97,6 +129,8 @@ class Splitter:
                 raise SplitError("a redirection without a target")
             if part.words or part.writes:
                 items.append(part)
+            items.extend(inner)
+            inner.clear()
             part = Part()
 
         while self.pos < len(text):
@@ -142,10 +176,17 @@ class Splitter:
                 end = text.find("\n", self.pos)
                 self.pos = len(text) if end < 0 else end
             else:
-                word = [] if word is None else word
+                if word is None:
+                    word, start = [], self.pos
                 if char == "`":
                     items += ["(", *Splitter(self.backticks()).parts(), ")"]
-                    word.append("``")
+                    word.append(BUILT + "``")
+                elif self.arithmetic():
+                    word.append(BUILT + "$(())")
+                elif text.startswith("$(", self.pos):
+                    self.pos += 2
+                    inner += ["(", *self.parts(nested=True), ")"]
+                    word.append(BUILT + "$()")
                 else:
                     word.append(self.piece(char))
         if nested:
@@ -171,15 +212,18 @@ class Splitter:
                 raise SplitError("an open quote")
             self.pos = found.end()
             return found.group()
-        if self.arithmetic():
-            return "$(())"
         if char == "\\":
             if self.pos + 1 >= len(text):
                 raise SplitError("a backslash at the end")
             self.pos += 2
             return text[self.pos - 1]
+        return self.plain(char)
+
+    def plain(self, char):
+        """This character, marked when it starts a variable."""
+        found = EXPANSION.match(self.text, self.pos)
         self.pos += 1
-        return char
+        return BUILT + char if found else char
 
     def arithmetic(self):
         """Skip `$((…))`, where << is no heredoc."""
@@ -205,16 +249,14 @@ class Splitter:
                 self.pos += 2
             elif char == "`":
                 self.backticks()
-                value.append("``")
+                value.append(BUILT + "``")
             elif self.arithmetic():
-                value.append("$(())")
+                value.append(BUILT + "$(())")
             elif text.startswith("$(", self.pos):
                 self.pos += 2
-                self.parts(nested=True)
-                value.append("$()")
+                value.append("$()" if gives_typed_text(self.parts(nested=True)) else BUILT + "$()")
             else:
-                value.append(char)
-                self.pos += 1
+                value.append(self.plain(char))
         raise SplitError("an open quote")
 
     def backticks(self):
@@ -227,21 +269,24 @@ class Splitter:
 
     def skip_heredocs(self, in_brackets):
         while self.heredocs:
-            end_word, strip_tabs = self.heredocs.pop(0)
-            start = self.pos
+            heredoc = self.heredocs.pop(0)
+            end_word = heredoc.end_word
+            begin = start = self.pos
             closed = None  # bash also ends a heredoc at `EOF)`
             while True:
                 if start >= len(self.text):
                     if closed is None:
                         raise SplitError("an open heredoc")
                     self.pos = closed
+                    heredoc.read(self.text[begin:closed])
                     break
                 end = self.text.find("\n", start)
                 end = len(self.text) if end < 0 else end
                 line = self.text[start:end]
-                line = line.lstrip("\t") if strip_tabs else line
+                line = line.lstrip("\t") if heredoc.strip_tabs else line
                 if line == end_word:
                     self.pos = min(end + 1, len(self.text))
+                    heredoc.read(self.text[begin:start])
                     break
                 if in_brackets and closed is None and line.startswith(end_word + ")"):
                     closed = end - len(line) + len(end_word)
@@ -533,6 +578,8 @@ def message_lines(rg, root, commit, command, amends):
                 raise unreadable()
             if name == "-m" or is_option(name, "--message"):
                 given = True
+                if BUILT in (value or ""):
+                    raise unreadable()
                 texts.append(value or "")
             elif name == "-F" or is_option(name, "--file"):
                 given = True

@@ -477,6 +477,44 @@ class WorkflowLineTests(GateCase):
                 self.refused(command, "-F <file>")
         self.goes_on("git commit -am x --trailer 'Reviewed-by: x'")
 
+    def test_a_message_that_the_shell_builds(self):  # AC4
+        self.message(self.LINE)
+        commands = (f'git commit -a -m "$(cat {self.MESSAGE})"', 'git commit -am "$(git log -1 --format=%B)"',
+                    'git commit -am "$MSG"', "git commit -am $MSG", 'git commit -a --message="${MSG}"',
+                    "git commit -a --mess=$MSG", 'git commit -am"$1"', "git commit -am `git log -1 --format=%B`",
+                    f'git commit -am "x `cat {self.MESSAGE}`"', f"git commit -am $(cat {self.MESSAGE})",
+                    'git commit -am "Workflow: T-1 chunk $N"', 'git commit -am "Workflow: T-1 chunk $((0 + 1))"',
+                    'git commit -am Title -m "$MSG"', 'git commit -am "$MSG" -m Title', "git commit -am '$5'\"$MSG\"",
+                    'git commit -a --date $(date -I) -m "$MSG"',
+                    'git commit -am "$(cat <<EOF\nTitle\n\n$MSG\nEOF\n)"',
+                    'git commit -am "$(cat <<EOF\nTitle\n\n`cat x`\nEOF\n)"',
+                    'git commit -am "$(cat <<EOF\nTitle \\\\$MSG\nEOF\n)"',
+                    "git commit -am \"$(cat <<'EOF'\nTitle\nEOF\n) $MSG\"",
+                    "git commit -am \"$(cat <<'EOF' | sed s/x/y/\nTitle\nEOF\n)\"",
+                    "git commit -am \"$(cat x - <<'EOF'\nTitle\nEOF\n)\"",
+                    "git commit -am \"$(cat <<'EOF' < x\nTitle\nEOF\n)\"",
+                    "git commit -am \"$(cat <<'EOF'\nTitle\nEOF\ncat x)\"")
+        self.assertIn("--change", self.refused(commands[0]))  # no pass: the refusal of before
+        for run in (lambda: self.chunk(1), self.passes):
+            run()
+            for command in commands:
+                self.refused(command, "-F <file>")
+        self.goes_on(f'git commit -m "$MSG" -- {DOC}')
+        self.git("checkout", "--", ".")  # nothing needs a pass
+        self.refused('git commit --allow-empty -m "$MSG"', "-F <file>")
+
+    def test_a_literal_dollar_or_backtick_goes_on(self):  # AC4
+        self.passes()
+        for command in ("git commit -am 'costs $5, `x` and $(y)'", 'git commit -am "costs \\$5 and \\`x\\`"',
+                        "git commit -am \\$MSG", 'git commit -am "5 $ or 5$"',
+                        "git commit -am \"$(cat <<'EOF'\nTitle\n\n$MSG `x` $(y)\nEOF\n)\"",
+                        "git commit -am \"$(cat <<-'EOF'\n\tTitle $MSG\n\tEOF\n)\"",
+                        'git commit -am "$(cat <<\\EOF\nTitle $MSG\nEOF\n)"',
+                        'git commit -am "$(cat <<EOF\nTitle \\$MSG \\`x\\` 5 $\nEOF\n)"',
+                        'git commit -am x --author "$WHO"', "git commit -a --date $(date -I) -m x",
+                        "git commit -am x && echo $MSG"):
+            self.goes_on(command)
+
     def test_a_message_of_another_commit(self):  # AC4
         commands = ("git commit -a -C HEAD", "git commit -aCHEAD", "git commit -a -c HEAD", "git commit -a -C ORIG_HEAD",
                     "git commit -a --reuse-message=HEAD", "git commit -a --reuse HEAD",
