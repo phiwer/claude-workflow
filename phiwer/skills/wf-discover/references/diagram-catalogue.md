@@ -1,6 +1,6 @@
 # Diagram catalogue
 
-The single source of diagram conventions for `/wf-discover`. The `diagrammer` agent reads the
+The single source of diagram conventions for `/wf-discover`, and for the C4 diagrams of `/wf-design`. The `diagrammer` agent reads the
 entry for the kind it was asked to draw and the shared style below, so that every diagram of a
 discovery reads as one set. A product manager must be able to follow the product-layer diagrams
 without knowing the code.
@@ -22,6 +22,11 @@ when the kind is drawn more than once in a discovery.
 | Interaction | `state-<entity>` | Mermaid stateDiagram | lifecycle of a key entity when the feature adds or changes states |
 | Engineering | `system-map` (**required**) | Mermaid flowchart; Graphviz when more than ~15 nodes | services/modules involved, coloured new / changed / unchanged, with dependencies |
 | Engineering | `data-flow` | Mermaid flowchart | where data originates, is transformed and stored |
+| C4, only for `/wf-design` | `c4-context` | Mermaid flowchart | C1: the system as one box, its users and the systems around it |
+| C4, only for `/wf-design` | `c4-container` | Mermaid flowchart | C2: the applications, services and stores inside the system |
+| C4, only for `/wf-design` | `c4-component` | Mermaid flowchart | C3: the components inside one container |
+
+The C4 kinds take their file names from the brief, without a date.
 
 The language is set by the session in the brief (`Language: mermaid | graphviz`). The
 diagrammer derives the extension from it (`mermaid` → `.mmd`, `graphviz` → `.dot`) and never
@@ -467,4 +472,116 @@ flowchart LR
     L1 ~~~ L2
   end
   Legend ~~~ Form
+```
+
+### C4 kinds (`c4-context`, `c4-container`, `c4-component`)
+
+Drawn as flowcharts, not with Mermaid's own C4 diagram types, whose layout is experimental and which
+don't take the colour code. Rules for all three:
+
+- **A box** has three lines: the name in bold, the type with the technology in square brackets
+  (`[Person]`, `[System]`, `[External system]`, `[Container: Spring Boot]`, `[Component: aggregate
+  root]`), and what it does in a few words. A person has rounded ends `([ ])`, a store is a cylinder
+  `[( )]`. Keep each line short, or the box gets too wide.
+- **An arrow** says what it carries, and how when that matters ("order placed, over NATS"). It points
+  from the one that starts the interaction.
+- **The boundary** of the level above is a subgraph: the system in C2, the container in C3. What is
+  outside the boundary stands outside the subgraph.
+- **One level per diagram.** No component in a C2, no database table in a C1.
+- The title starts with the level: "C2 Containers: refunds".
+
+C1, `c4-context`:
+
+```mermaid
+---
+title: "C1 System context: refunds"
+---
+flowchart TB
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  Customer(["<b>Customer</b><br/>[Person]<br/>Asks for a refund"]):::unchanged
+  Shop["<b>Shop</b><br/>[System]<br/>Sells and refunds orders"]:::changed
+  Pay["<b>Payment provider</b><br/>[External system]<br/>Moves the money"]:::unchanged
+
+  Customer -->|refund request| Shop
+  Shop -->|refund order| Pay
+
+  subgraph Legend
+    direction LR
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L2 ~~~ L3
+  end
+  Legend ~~~ Customer
+```
+
+C2, `c4-container`:
+
+```mermaid
+---
+title: "C2 Containers: refunds"
+---
+flowchart TB
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  Customer(["<b>Customer</b><br/>[Person]"]):::unchanged
+  subgraph Shop["Shop [System]"]
+    Web["<b>Web app</b><br/>[Container: React]<br/>Order pages"]:::changed
+    Orders["<b>Orders service</b><br/>[Container: Spring Boot]<br/>Orders and refunds"]:::changed
+    DB[("<b>Orders database</b><br/>[Container: PostgreSQL]")]:::changed
+  end
+  Pay["<b>Payment provider</b><br/>[External system]"]:::unchanged
+
+  Customer -->|asks for a refund| Web
+  Web -->|"POST /refunds"| Orders
+  Orders -->|orders, refunds| DB
+  Orders -->|refund order| Pay
+
+  subgraph Legend
+    direction LR
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L2 ~~~ L3
+  end
+  Legend ~~~ Customer
+```
+
+C3, `c4-component`, one per container that changes:
+
+```mermaid
+---
+title: "C3 Components: orders service"
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  Web["<b>Web app</b><br/>[Container: React]"]:::changed
+  subgraph Orders["Orders service [Container: Spring Boot]"]
+    Api["<b>RefundController</b><br/>[Component: REST adapter]"]:::new
+    App["<b>RequestRefund</b><br/>[Component: application service]<br/>One refund per transaction"]:::new
+    Refund["<b>Refund</b><br/>[Component: aggregate root]<br/>Refund rules and states"]:::new
+    Order["<b>Order</b><br/>[Component: aggregate root]<br/>Paid amount"]:::unchanged
+    Port["<b>PaymentPort</b><br/>[Component: port]"]:::changed
+  end
+  Pay["<b>Payment provider</b><br/>[External system]"]:::unchanged
+
+  Web -->|"POST /refunds"| Api
+  Api --> App
+  App -->|creates| Refund
+  App -->|reads the paid amount| Order
+  App -->|refund order| Port
+  Port -->|through the payment adapter| Pay
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L1 ~~~ L2 ~~~ L3
+  end
+  Legend ~~~ Web
 ```

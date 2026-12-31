@@ -40,6 +40,10 @@ a past session, for backfilling tickets recorded before the detail columns exist
 ledger of versions before 2.10 into per-ticket files, merging with any that already exist.
 It leaves the old file in place; delete it once the result looks right.
 
+A session can run several phases. Each API response belongs to the first ticket and phase that
+recorded it: --mode record remembers the message ids per session in token-session-<id>.json next
+to the context file, and later phases of that session leave them out.
+
 Best-effort: any missing file is treated as zero and never aborts the phase.
 """
 import argparse
@@ -71,9 +75,10 @@ def _find_main_transcript(cfg, sid):
     return None, None
 
 
-def _sum_file(path):
+def _sum_file(path, skip=frozenset()):
     """Token totals of one transcript. A response is written once per content block, each
-    line repeating the same usage, so it is counted once per message id."""
+    line repeating the same usage, so it is counted once per message id. Ids in `skip` are left
+    out."""
     totals = dict.fromkeys(USAGE_KEYS, 0)
     seen = set()
     try:
@@ -91,7 +96,7 @@ def _sum_file(path):
                     continue
                 usage = message.get("usage") or {}
                 msg_id = message.get("id")
-                if msg_id and msg_id in seen:
+                if msg_id and (msg_id in seen or msg_id in skip):
                     continue
                 seen.add(msg_id)
                 for key in USAGE_KEYS:
@@ -104,14 +109,52 @@ def _sum_file(path):
     return totals
 
 
-def _sum_files(paths):
+def _sum_files(paths, skip=frozenset()):
+    """Totals over the transcripts, and how many of them have anything outside `skip`."""
     agg = dict.fromkeys(USAGE_KEYS, 0)
+    count = 0
     for path in paths:
-        one = _sum_file(path)
+        one = _sum_file(path, skip)
+        if one["total"] or not skip:
+            count += 1
         for key in USAGE_KEYS:
             agg[key] += one[key]
     agg["total"] = sum(agg[k] for k in USAGE_KEYS)
-    return agg, len(paths)
+    return agg, count
+
+
+def _message_ids(path):
+    ids = set()
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    message = json.loads(line).get("message")
+                except (ValueError, AttributeError):
+                    continue
+                if isinstance(message, dict) and message.get("usage") and message.get("id"):
+                    ids.add(message["id"])
+    except (FileNotFoundError, IsADirectoryError):
+        pass
+    return ids
+
+
+def _session_file(context_path, sid):
+    return os.path.join(os.path.dirname(context_path) or ".", f"token-session-{sid}.json")
+
+
+def _save_session(path, owners):
+    """Write the ids of this session, and drop the files of sessions a month old: Claude Code
+    removes their transcripts after about that time."""
+    limit = datetime.datetime.now().timestamp() - 31 * 24 * 3600
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(owners, handle)
+        for old in glob.glob(os.path.join(os.path.dirname(path), "token-session-*.json")):
+            if os.path.getmtime(old) < limit:
+                os.remove(old)
+    except OSError as exc:
+        print(f"token-usage: could not write {path}: {exc}", file=sys.stderr)
 
 
 def _fmt(number):
@@ -204,7 +247,7 @@ def _extract_primary_model(path):
     return max(counts, key=counts.get) if counts else ""
 
 
-def _breakdown(path):
+def _breakdown(path, skip=frozenset()):
     """Tokens of one transcript grouped by (model, effort), counting each API response once.
     Returns ({(model, effort): {usage keys}}, outcome). `outcome` is the last Status/Verdict
     keyword the agent wrote (its report), or "". The transcript format is undocumented, so
@@ -230,7 +273,7 @@ def _breakdown(path):
                     outcome = found[-1]
                 usage = message.get("usage") or {}
                 msg_id = message.get("id")
-                if not usage or (msg_id and msg_id in seen):
+                if not usage or (msg_id and (msg_id in seen or msg_id in skip)):
                     continue
                 seen.add(msg_id)
                 effort = obj.get("effort")
@@ -251,15 +294,15 @@ def _agent_type(transcript_path):
     return meta.get("agentType") or "unknown"
 
 
-def _detail_rows(main_tx, sub_paths):
+def _detail_rows(main_tx, sub_paths, skip=frozenset()):
     """Ledger detail cells (scope .. cache_creation_tokens, preceded by model) for a session:
     a list of (model, scope, agent_type, effort, dispatches, outcomes, in, out, read, create)."""
     rows = []
-    for (model, effort), tokens in sorted(_breakdown(main_tx)[0].items()):
+    for (model, effort), tokens in sorted(_breakdown(main_tx, skip)[0].items()):
         rows.append((model, "main", "", effort, "", "") + tuple(tokens[k] for k in USAGE_KEYS))
     agents = {}
     for path in sub_paths:
-        groups, outcome = _breakdown(path)
+        groups, outcome = _breakdown(path, skip)
         agent_type = _agent_type(path)
         for (model, effort), tokens in groups.items():
             entry = agents.setdefault((agent_type, model, effort), {
@@ -356,9 +399,9 @@ def _split(args):
           f"{args.ledger_dir}; {args.ledger} left in place")
 
 
-def _ledger_detail(stamp, ticket, phase, user, main_tx, sub_paths):
+def _ledger_detail(stamp, ticket, phase, user, main_tx, sub_paths, skip=frozenset()):
     return [(stamp, ticket, phase, user, row[0], "", "", "", "") + row[1:]
-            for row in _detail_rows(main_tx, sub_paths)]
+            for row in _detail_rows(main_tx, sub_paths, skip)]
 
 
 def _load_context(path):
@@ -446,15 +489,22 @@ def _record(args, cfg, sid):
     if not main_tx:
         print("token-usage: session transcript not found; skipping", file=sys.stderr)
         return
-    main = _sum_file(main_tx)
     sub_paths = _subagent_transcripts(session_dir, sid)
-    sub, subcount = _sum_files(sub_paths)
+    data = _load_context(args.context)
+    owner = f"{args.ticket or data.get('featureId') or 'unknown'}/{args.phase}"
+    session_file = _session_file(args.context, sid)
+    owners = _load_context(session_file)
+    skip = {msg_id for msg_id, by in owners.items() if by != owner}
+    for path in [main_tx] + sub_paths:
+        for msg_id in _message_ids(path):
+            owners.setdefault(msg_id, owner)
+    main = _sum_file(main_tx, skip)
+    sub, subcount = _sum_files(sub_paths, skip)
     section, combined = _phase_section(main, sub, subcount)
 
     if args.artifact:
         _upsert(args.artifact, "## Token Usage", section)
 
-    data = _load_context(args.context)
     _merge_stray_contexts(args.context, data)
     usage = data.setdefault("tokenUsage", {})
     usage[args.phase] = {
@@ -465,6 +515,7 @@ def _record(args, cfg, sid):
     os.makedirs(os.path.dirname(args.context) or ".", exist_ok=True)
     with open(args.context, "w", encoding="utf-8") as handle:
         json.dump(data, handle, indent=2)
+    _save_session(session_file, owners)
     print(section)
 
     if args.ledger_dir:
@@ -476,7 +527,7 @@ def _record(args, cfg, sid):
             _ledger_file(args.ledger_dir, ticket),
             (stamp, ticket, args.phase, user, model,
              main["total"], sub["total"], subcount, combined["total"], "phase"),
-            *_ledger_detail(stamp, ticket, args.phase, user, main_tx, sub_paths))
+            *_ledger_detail(stamp, ticket, args.phase, user, main_tx, sub_paths, skip))
 
 
 def _total(args):

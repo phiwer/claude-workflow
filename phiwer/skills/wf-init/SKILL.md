@@ -59,7 +59,8 @@ Read as many of these as exist (use Glob and Read in parallel):
 - `requirements.txt` or `pyproject.toml` — Python stack
 - `go.mod` — Go
 - `Cargo.toml` — Rust
-- `CLAUDE.md` — Project-specific conventions and patterns
+- `CLAUDE.md` and `AGENTS.md` — Project-specific conventions and patterns. Where this skill reads `CLAUDE.md`, it
+  means both; when `CLAUDE.md` imports `AGENTS.md`, shared rules are written to `AGENTS.md`
 - `README.md` — High-level project description
 
 Also glob to confirm languages present:
@@ -291,7 +292,7 @@ from Step 1:
 
 Use AskUserQuestion, putting the recommended option first with "(Recommended)" after its label:
 - header: "Doc template"
-- question: "Which design doc template should /wf-design use? (A project template must keep the frontmatter, Gates, Alternatives, Implementation with Chunk progress, and As-built.)"
+- question: "Which design doc template should /wf-design use? (A project template must keep the frontmatter, Gates, Alternatives, Implementation with Chunk progress, and As-built. /wf-design adds Architecture decision and C4 diagrams if they are missing.)"
 - option: label="Default", description="Generic template for any project: problem, context, plan, alternatives, chunks, verification"
 - option: label="Frontend", description="Adds UI states, components, state and data flow, backend contract, routing and access, translations, accessibility"
 - option: label="DDD / hexagonal backend", description="Only for backends built with DDD and ports and adapters. Adds domain language, aggregates and invariants, transaction boundary, ports, failure semantics"
@@ -336,10 +337,23 @@ On yes:
      "version": 1,
      "maxAttempts": 3,
      "checks": [{"id": "{id}", "run": "{command}", "timeoutSec": {seconds}}],
-     "protectedPaths": ["CLAUDE.md", ".claude/rules/**"]
+     "protectedPaths": ["CLAUDE.md", "AGENTS.md", ".claude/rules/**", ".claude/checks/**"],
+     "growOnlyPaths": ["{globs of the test files}"]
    }
    ```
-4. Tell the user that guardrails become active once the file is committed, and that CI should
+   Add to `protectedPaths` what the project has of these: architecture tests and their config (such
+   as `**/archunit.properties` and `**/archunit_ignore_patterns.txt`), the ADR folder, and the build files. Put a
+   store of frozen violations in `shrinkOnlyPaths`. Show the user the paths before you write the file.
+4. **Docs check.** Offer it with the checks of item 2, as `docs`, first in the list: it keeps `AGENTS.md` short and
+   its links alive, checks the ADRs, and finds finished specs that were not archived. On yes, copy
+   `{SKILL_DIR}/../../scripts/check-docs.py` to `.claude/checks/check-docs.py` (CI has no plugin) and use
+   `python3 .claude/checks/check-docs.py`, with `--adr-dir <folder>` if the project has ADRs, and
+   `--spec-dir {specDir}` unless specs are deleted on close or kept out of git. Run it once. If it finds
+   problems, show them and let the user choose between fixing them now and leaving the check out for now:
+   with an old problem in it, every build would fail. Finished specs outside the archive are fixed with
+   `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" --all --spec-dir "{specDir}"`. Tell the user to commit
+   that as its own change, when no open branch still edits those specs.
+5. Tell the user that guardrails become active once the file is committed, and that CI should
    run the same commands and protect the same paths.
 
 Remember `guardrailChecks` (the number of checks written, or "not configured") for Step 7; in
@@ -356,6 +370,13 @@ Use AskUserQuestion:
 - option2: label="Share with the team", description="Agents, context and specs can be committed; only .claude/workflow/ is added to .gitignore"
 
 Set `localOnly` to `true` or `false`. Do not store it in `project-config.json`.
+
+**agy (optional).** Only when `command -v agy` succeeds and the config has no `agy` block: AskUserQuestion,
+header "agy", question "Let Google's Antigravity CLI review next to Claude? It sends your code and specs to
+Google, so your organization must allow that. It can only read." Options: "No (Recommended to start
+without)" and "Yes, alongside the code reviewer and the critic". On yes, write
+`"agy": {"roles": {"code-reviewer": "alongside", "critic": "alongside"}}` into the config; on no, leave
+the key out. Never ask when `agy` is not installed.
 
 #### Step 4J: Jira (last question of Step 4)
 
@@ -399,6 +420,7 @@ Write `.claude/workflow/project-config.json`:
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
   "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
   "worktreesEnabled": {true or false},
+  "agy": {the block, only if the user said yes; otherwise omit the key},
   "jira": {the block from Step 4J, in the schema of references/jira.md; omit the key if the user said no}
 }
 ```
@@ -566,17 +588,18 @@ Otherwise display:
 - /wf-clear-context     Clear workflow context to start fresh
 ```
 
-If `CLAUDE.md` was absent or under 100 lines during this run, also display:
+If neither `CLAUDE.md` nor `AGENTS.md` exists, or they name no build and test commands, also display:
 
 ```
-⚠️  CLAUDE.md missing or thin — agent context is generic
+⚠️  No project instructions for agents
 
 Agents were created with inferred tech-stack content rather than project-specific
-conventions. To get the most out of research and review, create a CLAUDE.md with at minimum:
+conventions. To get the most out of research and review, create an AGENTS.md (under 200 lines, only what
+an agent can't see from the code) and a CLAUDE.md whose first line is @AGENTS.md, with at minimum:
 
   - Build and test commands
-  - Project description and key architectural decisions
-  - Coding conventions and patterns to enforce
+  - One sentence on what the project is, and where its ADRs are
+  - Conventions that no linter or test enforces
 
 Then re-run /wf-init and select "Re-run full setup" to regenerate agents with
 project-specific context and refresh the .claude/context/ excerpts.

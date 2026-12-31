@@ -233,7 +233,7 @@ confusions). Cap: 2 rounds. Residue goes to Open questions, with the user's OK.
 If `roadmapFile` is set and the file exists, read it:
 - **IDs.** If it contains IDs matching `[A-Z]+-\d+` (case-insensitive; spec file names are lower
   case), the next free ID for a prefix is the highest number for that prefix found in the
-  roadmap file or in spec file names under `{specDir}/*/`, plus one, counting up per task.
+  roadmap file or in spec file names under `{specDir}/*/` and `{specDir}/archive/*/`, plus one, counting up per task.
   With several prefixes in the roadmap, ask the user which one. IDs are written upper case.
 - **No IDs**: entries are a title and description without an ID.
 - Show the exact entries, mimicking the file's existing entry format and placed where its other

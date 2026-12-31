@@ -82,8 +82,9 @@ def _expand(patterns):
         matches = sorted(glob.glob(pattern, recursive=True))
         for match in matches:
             norm = os.path.normpath(match).replace(os.sep, "/")
-            if os.path.isfile(match) and norm not in seen:
-                seen.add(norm)
+            real = os.path.realpath(match)
+            if os.path.isfile(match) and real not in seen:
+                seen.add(real)
                 paths.append(norm)
     return paths
 

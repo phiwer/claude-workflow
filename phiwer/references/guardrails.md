@@ -2,7 +2,7 @@
 
 Shared by `/wf-init`, `/wf-build` and `/wf-close`. A **guardrail** is a deterministic check with a
 pass or fail result, run by `phiwer/scripts/run-guardrails.py`. (The word "gate" stays reserved
-for the six planning gates.) The same working tree, config and check output always get the same
+for the seven planning gates.) The same working tree, config and check output always get the same
 verdict.
 
 ## When guardrails are active
@@ -37,8 +37,10 @@ The path is fixed (the script has no `--config` argument).
     {"id": "tests", "run": "./gradlew -q test", "timeoutSec": 1200}
   ],
   "ruleFiles": ["docs/adr/*.md"],
-  "protectedPaths": ["CLAUDE.md", ".claude/rules/**", "docs/adr/**", "architecture-tests/**"],
-  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"]
+  "protectedPaths": ["CLAUDE.md", "AGENTS.md", ".claude/rules/**", ".claude/checks/**", "docs/adr/**",
+                     "architecture-tests/**"],
+  "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"],
+  "growOnlyPaths": ["**/src/test/**"]
 }
 ```
 
@@ -53,6 +55,7 @@ The path is fixed (the script has no `--config` argument).
 | `maxAttempts` | no | integer ≥ 1; attempts per chunk, the first dispatch included | `3` |
 | `protectedPaths` | no | list of globs the implementer may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
+| `growOnlyPaths` | no | list of globs (tests) where files and lines may be added, but no existing line changed or removed | `[]` |
 | `ruleFiles` | no | list of globs; each matched file (an ADR) is one rule | `[]` |
 
 Anything else is an invalid config (script exit 2). Unknown keys are ignored.
@@ -63,7 +66,7 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   `CLAUDE_CODE_GIT_BASH_PATH` if set, else `bash` on `PATH`, else the platform shell. The
   report's `shell` field names the one used (`"platform"` for the last). With a bash shell,
   exit 126 or 127 means the command could not start: a script error, not a failure.
-- **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `ruleFiles` and File cells):
+- **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `growOnlyPaths`, `ruleFiles` and File cells):
   matched against the whole `/`-separated repo-relative path, anchored, case-sensitive;
   backslashes become `/`. `**/` is zero or more whole directories, any other `**` is any
   characters including `/`, `*` is any characters except `/`, `?` is one character except `/`,
@@ -80,6 +83,12 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   literal backticked token (no `*` or `?`). A glob token never authorizes. Preflight lists every
   such authorization so the user sees it.
 
+- **Existing tests.** A file matching `growOnlyPaths` may gain lines. Changing or removing a line that
+  was there at the base, or deleting or renaming the file, fails. The approved doc can allow it: a row
+  of the requested chunk that names the exact path and has the words `may change existing tests` in
+  its Change cell. A glob never allows it. It judges lines, not meaning: an added `@Disabled` passes,
+  so ban that with a check of its own. A file that is also shrink-only is judged as shrink-only.
+
 ## The script: `run-guardrails.py`
 
 Stdlib only; never edits, reverts, stages or commits. Always started from the repo (or worktree)
@@ -87,6 +96,7 @@ root. It deletes any file at `--report` at start, so a stale report is never rea
 
 ```
 python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k> --report <path>
+python3 run-guardrails.py --change --base <sha> [--allow <path>]... --report <path>
 python3 run-guardrails.py --all --report <path>
 python3 run-guardrails.py --preflight --doc <doc> --report <path>
 ```
@@ -100,15 +110,20 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
   3. The doc itself changed: `doc-edited`. The doc is then left out of steps 4–6.
   4. `protected`: a changed protected file that is not shrink-only and not authorized.
   5. `shrink-only`: an untracked file, a binary change, or any added line in a shrink-only file.
-     Deleting one passes.
+     Deleting one passes. `grow-only`: a removed or changed line, a binary change, or a deleted or
+     renamed file in a grow-only file, unless the doc allows it.
   6. `scope`: a changed file that matches no File-cell token of the chunk.
   7. Only if 3–6 found nothing: the checks.
   8. After the checks, the tree must be unchanged apart from shrink-only files (which are judged
      again as in step 5). A check that wrote into the tree is a script error
      (`check-changed-tree`); the maintainer fixes the check or its gitignore.
+- **`--change` mode**: for a small ticket, which has no design doc. Steps 1, 2, 4, 5, 7 and 8; there is no
+  scope. A protected file or an existing test may change only when `--allow` names its exact path, which
+  the user decides. The config itself can't be allowed.
 - **`--all` mode**: steps 7 and 8 only, at the end of the build.
 - **Preflight mode**: validates config and table, judges nothing, runs no check. Reports
-  `authorizedProtected` (`{chunk, path}` literal tokens matching `protectedPaths`), `warnings`
+  `authorizedProtected` (`{chunk, path}` literal tokens matching `protectedPaths`),
+  `authorizedRewrites` (grow-only files whose existing lines the doc lets a chunk change), `warnings`
   (`{chunk, path}` tokens with no `/`, no glob character and no such file in the repo root:
   usually an abbreviated path) and `dirtyFiles` (step 2's list).
 
@@ -129,7 +144,8 @@ error is exit 2 with no report.
 code stands). `result` is `pass`, `fail` or `error`. Chunk mode carries `doc`, `chunk`,
 `attempt`, `base`, `shell`, `changedFiles`, `authorizedProtected`, `failures` and `checksRun`.
 Failure kinds: `unexpected-commit` (`head`), `doc-edited`, `protected`, `scope` (`path`),
-`shrink-only` (`path`, `addedLines`, `null` for binary), `check` (`id`, `exit`, `timedOut`,
+`shrink-only` (`path`, `addedLines`, `null` for binary), `grow-only` (`path`, `removedLines`,
+`deleted`), `check` (`id`, `exit`, `timedOut`,
 `outputTail`: the last 150 lines, at most 12 000 characters). An error report has `error`, and
 for `check-changed-tree` also `changedByChecks` and `checksRun`. Only `seconds` varies between
 runs on the same tree.
@@ -138,109 +154,9 @@ runs on the same tree.
 `(preflight)`), up to 15 path-failure lines, the failing check with the tail of its output, and
 `report: <path>` last.
 
-## How the session runs the script
+## In a build
 
-- Report paths, all machine-local under `.claude/workflow/` (the worktree's when there is one):
-  `{TICKET}-guardrails-preflight.json`, `{TICKET}-guardrails-chunk-{n}.json` (overwritten by each
-  attempt), `{TICKET}-guardrails-fix-{m}.json`, `{TICKET}-guardrails-all.json`.
-- **Timeout.** Let `T` = the sum of all checks' `timeoutSec` + 60 s, from the config in `HEAD`.
-  If `T` ≤ 540, run chunk and `--all` mode in the foreground with the Bash `timeout` set to `T`
-  seconds; otherwise use `run_in_background` and wait for the completion notice without
-  polling. Preflight is always foreground.
-- **No report** at the report path (killed, crashed), or `error: "interrupted"`: handle as exit
-  2, and before running again make sure no check command from the config is still running.
-
-## Who edits the design doc
-
-With guardrails active, only the session edits the doc, and every edit it makes is committed at
-once: a doc-only commit (`git add -- <doc> && git commit -m "{TICKET} Update design doc" --
-<doc>`) or part of a chunk commit. The implementer never edits the doc; it reports deviations and
-doc gaps, and the session writes them into As-built. Before any edit of its own the session runs
-`git checkout HEAD -- <doc>` (when the doc exists in `HEAD`), discarding anything an implementer
-wrote there. The doc in `HEAD` is therefore always the agreed doc, and it is the only version
-the script reads.
-
-## Build policy (`/wf-build`)
-
-**Step 0, once per build session**, after entering the worktree:
-
-1. *Uncommitted design output.* If no chunk is ticked and `git status` shows nothing but the doc,
-   the ticket's token ledger file and the doc's assets folder (`{designDir}/{ticket-lower}-assets/`),
-   commit them together (`{TICKET} Add design doc`). In every other case where the doc differs
-   from `HEAD`, commit nothing: show `git diff -- <doc>` and let the user choose between
-   committing it and `git checkout HEAD -- <doc>`.
-2. *Drift.* A commit with the ticket prefix for an unticked chunk is shown to the user, not
-   ticked: no guardrail run covers it.
-3. *Preflight* before any dispatch. Exit 2 goes to the user; nothing is dispatched until fixed.
-   Show `authorizedProtected` as a notice and continue. With `warnings`, show them and ask
-   whether to fix the doc first or go on.
-4. *Clean tree.* If `dirtyFiles` is not empty, show it and ask: either the files are an
-   interrupted attempt of the next unticked chunk (see Resume) or they are unrelated and the user
-   commits, stashes or removes them first. Never decide this alone, never delete them.
-
-**Token ledger.** Every later ledger write (checkpoints, Step 3) is committed at once as
-`{TICKET} Record token usage`.
-
-**Per chunk:**
-
-```
-implementer DONE ──> run-guardrails (attempt k)
-                        │ exit 0 ──> review, commit, tick (as without guardrails)
-                        │ exit 1, k < maxAttempts ──> new implementer, brief adds
-                        │                             "Guardrails: <report path>", k+1
-                        │ exit 1, k = maxAttempts ──> PARKED: no commit, escalate to the user
-                        │ exit 1 with unexpected-commit ──> PARKED at once, never retried
-                        │ exit 2 ──> handled like BLOCKED
-implementer STOPPED / BLOCKED ──> as without guardrails, never retried automatically
-```
-
-- **Sequential only.** Chunks are dispatched one at a time, whatever the chunk notes say, so a
-  failure always belongs to one chunk.
-- **Base.** Before every implementer dispatch (first, retry, redispatch) record
-  `git rev-parse HEAD` as the base for the run that follows. Commit nothing between recording a
-  base and the run. The chunk's uncommitted files stay in the tree across attempts.
-- **Order after a pass.** Review; if the session makes a small fix, run the script again with the
-  same base; only then the session's doc edits (As-built, the tick) and the chunk commit. A pass
-  is valid only for the tree it ran on; a failing re-run counts as a failed attempt.
-- **`doc-edited`.** Run `git checkout HEAD -- <doc>`. If that was the only failure, run again with
-  the same attempt number and no dispatch; otherwise handle the other failures as usual.
-- **Attempt number.** `k` = 1 + the number of exit-1 runs for this chunk (a `doc-edited`-only
-  re-run not counted). STOPPED, BLOCKED and exit 2 do not change it. Whenever the chunk's latest
-  report is a `fail`, the next brief carries the `Guardrails:` line.
-- **Retry.** Keeps the working tree; the new implementer fixes forward. The brief gains exactly
-  one line, `Guardrails: <report path>`, and nothing else (not the previous report).
-- **Exit 2.** No retry, no commit. Post the `escalation-{n}-{k}` Jira comment if Jira is active,
-  show the summary, resolve the cause with the user, then run again with the same attempt
-  number. It does not count against `maxAttempts`.
-- **Parked** (last attempt failed, or `unexpected-commit`). Post the `escalation-{n}-{k}` Jira
-  comment if Jira is active, show the summary, stop work on this chunk and all later ones. The
-  user fixes by hand, changes the doc, or changes the guardrail (a human edit). When the user
-  says it is resolved: delete the report, record a new base, run once more as attempt 1; commit
-  only on a pass, and tick with `(attempts: parked)`.
-- **Escalation key.** `k` in `escalation-{n}-{k}` counts every escalation of chunk `n`: STOPPED,
-  BLOCKED, parked and exit 2 alike (number of `escalation-{n}-*` keys in `jira.commented`, plus
-  one).
-- **Tick.** `- [x] Chunk n: … (attempts: k)` with the attempt number of the passing run.
-- **Resume.** After Step 0 the tree is clean or the user said its files belong to an interrupted
-  attempt of the next chunk:
-  - Clean tree: delete any stale report, start at attempt 1.
-  - Interrupted, no report: record `HEAD` as base, run on the tree as it is, as attempt 1.
-  - Interrupted with a report: if `HEAD` differs from the report's `base` and
-    `git diff --name-only <report base> HEAD` lists anything but the doc, park as for an
-    unexpected commit. Otherwise the base is `HEAD`; `fail` → retry with the next attempt
-    number (parked if that exceeds `maxAttempts`); `pass` or `error` → run again with the same
-    attempt number.
-- **Review fixes** (Step 2 item 3), numbered `m` = 1, 2, …: a doc-only commit of the As-built
-  entry first, then record `HEAD` as base, make the fix, run chunk mode with `--chunk all` and
-  report `{TICKET}-guardrails-fix-{m}.json` before committing it. Same retry, park and exit-2
-  rules, attempts starting at 1 per fix; a retry is an implementer with the fix's chunk plus the
-  `Guardrails:` line. A parked fix stays uncommitted: no further fixes, no second review pass,
-  continue with items 6 and 7 and list it among the residual items. Review fixes post no
-  escalation comment.
-- **End of build.** Run `--all` first, then the CLAUDE.md test and static-analysis commands,
-  leaving out only a command whose text equals a check's `run`. The build review line ends with
-  `; guardrails: PASS; attempts: 1=1, 2=3` or `; guardrails: FAIL <check id>; attempts: …`
-  (`n=parked` for a parked-and-resolved chunk).
+How `/wf-build` uses the script is in `guardrails-build.md`.
 
 ## Rule ids and coverage
 

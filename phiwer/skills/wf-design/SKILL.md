@@ -51,6 +51,8 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
   Jira branch follows `{SKILL_DIR}/../../references/jira.md` (read it once, when the first Jira
   branch runs): sections `Tool loading`, `Failure policy`, `Transition by name`, `Comments`,
   `Milestone keys`, `Ticket state`. Only this session calls Jira; subagents never do.
+- `agy` = unset. Optional: roles that run on the Antigravity CLI, see
+  `{SKILL_DIR}/../../references/agy.md`. Unset means that nothing in this skill uses it.
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
   feature slug, with dated snapshots); read only, see Step 1.
 
@@ -65,7 +67,8 @@ ticket, `{specDir}/token-ledger/{TICKET}.csv`, so parallel branches never edit t
 Versions before 2.5 wrote specs to a flat `designDir`
 (default `docs/design`); `{legacyDocDir}` = the config's `designDir` if set, else
 `docs/design`. A spec still there is found and worked on in place; `/wf-init` moves the
-finished ones and `/wf-close` moves a ticket's spec when it closes.
+finished ones. `/wf-close` moves every finished spec to `{specDir}/archive/{prefix}/`, so what is outside
+the archive is still open.
 
 Resolve `designTemplate` to an absolute path `{templatePath}` now, before any worktree:
 - A bundled name (`default`, `frontend`, `ddd-hexagonal`) →
@@ -89,11 +92,12 @@ override) the user's description.
 ## Step 1: Resume or start
 
 - If a doc for this ticket exists (`docPath` in the context file, else glob
-  `{specDir}/{prefix}/{ticket-lower}-*.md`, else `{legacyDocDir}/{ticket-lower}-*.md`), read it and the files it references, then tell the user in a few sentences
+  `{specDir}/{prefix}/{ticket-lower}-*.md`, else `{legacyDocDir}/{ticket-lower}-*.md`, else `{specDir}/archive/{prefix}/{ticket-lower}-*.md`), read it and the files it references, then tell the user in a few sentences
   where things stand: status, which gates are met, what is open. If `worktreePath` is set in
   the context and you are not in it, `EnterWorktree` it first. Continue from there.
 - If the doc is `approved` or `built`, say so and point at `/wf-build` or `/wf-close` instead
-  of re-planning, unless the user wants to reopen the design (then set `status: draft`).
+  of re-planning, unless the user wants to reopen the design (then set `status: draft`; if it is in the archive, first move it
+  back with `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`).
 - Otherwise, start at Step 2.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
@@ -112,11 +116,27 @@ small work; that is how a process gets abandoned.
 For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
 and why (if Jira is active, also post a one-line comment on what will change; see Comments in
 `jira.md`), then implement
-directly in this session, following CLAUDE.md and `.claude/rules/`, with tests. Stop using this
-skill's remaining steps. If Jira is active, finish by commenting a short summary (`Design:`
-label, 2 lines at most) and transitioning to `statuses.inReview` (no `/wf-close` runs for small tickets); Jira
-state is session-only, nothing is written to a context file. Escalate to medium if the change
-turns out bigger than it looked.
+directly in this session, following CLAUDE.md and `.claude/rules/`, with tests: write the test of
+new or fixed behaviour first and see it fail. Escalate to medium if the change turns out bigger than it
+looked. Then finish it here, and use none of this skill's other steps:
+
+1. **Check it.** If `git cat-file -e HEAD:.claude/guardrails.json` succeeds, guardrails apply. Before you
+   change anything, note `git rev-parse HEAD` as the base and ask the user about files that are changed
+   already. After the change, from the repo root:
+   ```bash
+   python3 "{SKILL_DIR}/../../scripts/run-guardrails.py" --change --base {base} --report ".claude/workflow/{TICKET}-guardrails.json"
+   ```
+   Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the
+   background. Fix what fails, three runs at most, then ask the user. A protected file or an existing test
+   that has to change is the user's decision: ask, and add `--allow <path>` for each one they accept. Without
+   guardrails, run the test and static-analysis commands in CLAUDE.md.
+2. **Commit** after a pass, by the project's commit rules. On the default branch, ask first whether to
+   create a branch, as in "Commit the design" in Step 3.
+3. **Pull request:** follow `{SKILL_DIR}/../../references/pull-request.md`. "Why" and "What" come from this
+   conversation.
+4. **Jira**, if active: comment a short summary (`Design:` label, 2 lines at most) with the pull request's
+   link, if any. Move the ticket to `statuses.inReview`, unless the user chose "Not now" for the pull request.
+   No `/wf-close` runs for small tickets. Jira state is session-only; nothing is written to a context file.
 
 ## Step 2b: Jira ticket
 
@@ -175,14 +195,33 @@ For medium and large:
    (you can no longer correct the file yourself):
    `! sed -i 's|<predicted>|<actual>|' .claude/workflow/{TICKET}-context.json`
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
-   headings and frontmatter only, `status: draft`.
+   headings and frontmatter only, `status: draft`. Read `references/writing-a-spec.md` first: the
+   sections are predefined, and the spec has a word limit. If a project template lacks one of the
+   sections that are always there, add it as in `references/templates/default.md`.
 4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
    every label, arrow and annotation into the doc's Context section. Chat images don't survive
    the session; the transcription is what the Goldfish and implementer will see.
 
 Update the doc whenever a decision is made, an assumption is settled or an alternative is
-rejected, and bump `updated:`. A decision that lives only in the conversation is lost at
+rejected: fold it into the text that is there, don't append. Bump `updated:`. A decision that lives only in the conversation is lost at
 compaction. The test: if this session died now, could a fresh one resume from the doc?
+
+**Commit the design.** This session commits what it writes: on approval (Step 8), and as a draft
+before you suggest going on in a fresh session.
+
+1. If `git check-ignore -q -- "{doc path}"` succeeds, the project keeps specs out of git. Commit
+   nothing and say so in one line.
+2. Before the first commit, if the current branch is the default branch, ask (AskUserQuestion):
+   create a branch for the ticket (recommended, named by the project's rules, else `{ticket-lower}`)
+   or commit on this one.
+3. Commit only the ticket's own files, those that exist: the doc, its assets folder
+   `{specDir}/{prefix}/{ticket-lower}-assets/` and `{specDir}/token-ledger/{TICKET}.csv`.
+   ```bash
+   git add -- <paths> && git commit -m "<message>" -- <paths>
+   ```
+   Message: `{TICKET} Draft design` or `{TICKET} Approve design`, adapted to the project's commit
+   rules. If nothing changed, there is no commit. If a hook refuses it, show the error and let the user
+   decide. Never push.
 
 ## Step 4: Plan toward the gates
 
@@ -201,12 +240,19 @@ How to behave while planning:
 - **Propose the first design yourself**, in prose and block diagrams, with short pseudocode
   only where it clarifies. Your first draft reveals whether you have understood the problem;
   reacting to the user's design would hide your blind spots.
+- **Settle where it lives, with the user.** Once the problem is clear and you know the code, and before
+  any file plan, read `references/architecture-decision.md`, check the ADRs as it says, and ask the user: extend what exists, or
+  add a new aggregate, component, feature package or service? The user decides (gate 7).
+- **Draw the change in C4.** After that decision, read `references/c4.md` and have the diagrammer draw
+  C1, C2 and C3 of the design change for the doc.
+- **Search for the impact.** Search the repo for every name that is removed, renamed or redefined:
+  code, tests, configuration, docs. Each mention is in a chunk, or has a reason under Impact to stay.
 - **Don't guess about the system.** If you are unsure how something works, say so and either
   read the code or dispatch the researcher. Wrong beliefs about the system at this stage turn
   into wrong code later. Unverified load-bearing claims go in Assumptions, marked as such.
 - **Read the history.** Earlier specs say why the code is the way it is. Find the ones for the
   area you are changing: tickets in `git log --format=%s -- <files>` for the files in Context,
-  then their specs under `{specDir}/*/` (and `{legacyDocDir}`), plus a grep of `{specDir}` for
+  then their specs under `{specDir}/archive/*/` and `{specDir}/*/` (and `{legacyDocDir}`), plus a grep of `{specDir}` for
   those paths. Read them as history, not as the current truth: a `built` spec's As-built
   overrides its Plan, the code wins when they disagree, and a `superseded` spec only matters
   for the `superseded-by` link it points to. List the ones you relied on under Earlier specs in
@@ -218,7 +264,7 @@ How to behave while planning:
   `CLAUDE.md` or `.claude/rules/*.md`. If it can't be, that is a decision for the user, recorded
   in the doc.
 - **Chunk for review.** Cut the Implementation table into chunks that each form one logical,
-  reviewable change (one commit) and can be verified on their own. Tests live in the same chunk
+  reviewable change (one commit) and can be verified on their own, and name the criteria each serves. Tests live in the same chunk
   as the code they cover.
 - **Jira: `design-chosen`.** If Jira is active, once gates 3 and 4 are met post `design-chosen`
   (the approach and one line per rejected alternative). Skip if already in `jira.commented`; after posting, record the key there.
@@ -226,7 +272,8 @@ How to behave while planning:
 ## Step 5: Dispatch subagents
 
 Subagent reports land back in this context, so keep briefs precise and demand compact output.
-The plugin ships these agents as `phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`.
+The plugin ships these agents as `phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic` and
+`phiwer:diagrammer` (briefed as in `references/c4.md`).
 
 **researcher**: for questions about the existing system or external facts. For a
 domain-specific question, a project agent from `.claude/agents/` (e.g. a DDD or security
@@ -272,6 +319,12 @@ and drop findings that have no concrete failure scenario.
 was not clean, then record the key in `jira.commented`. `n` is one global counter across goldfish and critic rounds. The subagents never
 call Jira; post from the verdict they report.
 
+**agy.** If the config's `agy.roles` lists an agent you are about to dispatch, read `agy.md` (Step 0) and
+follow it for that role.
+
+Before the first round, run the check in `references/writing-a-spec.md`. After every round, cut the spec
+back under its limit.
+
 Run the goldfish first; there is no point critiquing a doc that cannot be understood. Loop:
 fix the doc, spawn a *new* goldfish or critic (never reuse one; it is no longer a goldfish),
 and stop when the goldfish's guess-list is empty or trivial and the critics return no blocker
@@ -282,13 +335,15 @@ and hand the residue to the user instead of looping again.
 
 Critic findings are input to the user's judgment, not instructions. Present them grouped by
 severity with your own recommendation for each: accept, reject with reason, or needs the
-user's call. Record accepted changes in the doc and rejected ones under Alternatives or Open
-questions. Expect a fair share of findings to be noise; filtering is the point.
+user's call. Record accepted changes in the doc, and a rejected one as one line under Alternatives
+if someone would raise it again. Expect a fair share of findings to be noise; filtering is the point.
 
 ## Step 7: Approval
 
-Only the user approves. When all gates for the tier are met, summarize the design in a few
-lines (problem, chosen approach, chunk list) and ask for approval via AskUserQuestion. On
+Only the user approves. Run the check in `references/writing-a-spec.md`: problems are fixed first, and a
+warning about length goes to the user with what you propose to cut or split. When all gates for the tier are met, summarize the design in a few
+lines (problem, architecture decision, chosen approach, chunk list, and every existing test, architecture test, rule or build
+file that the chunks will change) and ask for approval via AskUserQuestion. On
 approval, set `status: approved` in the frontmatter and tick the gates.
 
 **Jira, on approval.** If Jira is active, offer once a second refresh of the ticket's description
@@ -316,8 +371,9 @@ in review: security, privacy or money paths, data migrations, concurrency. Recor
    fi
    ```
    Also do this before suggesting the user continue planning in a fresh session.
-2. Display:
-   > Design approved: `{doc path}`
+2. Commit the approved design, the ledger row included ("Commit the design" in Step 3).
+3. Display:
+   > Design approved: `{doc path}`, committed as `{sha}` on `{branch}` (or: not committed, and why)
    >
    > **Next**: start a new session and run `/wf-build {TICKET}`. It works from the doc alone.
 

@@ -598,6 +598,134 @@ class AllModeTests(RepoCase):
             self.assertIsNone(report, args)
 
 
+class GrowOnlyTests(RepoCase):
+
+    def setUp(self):
+        super().setUp()
+        self.write("test/t.py", "assert one\nassert two\n")
+        self.write("test/u.py", "assert u\n")
+        self.set_config(config(growOnlyPaths=["test/**"]))
+        self.set_rows(DEFAULT_ROWS + [(1, "`test/t.py`"), (1, "`test/new.py`")])
+
+    def allow(self, chunk=1, cell="`test/t.py`"):
+        text = doc_text(DEFAULT_ROWS + [(1, "`test/t.py`"), (1, "`test/new.py`")])
+        row = f"| {chunk} | {cell} | New rule. May change existing tests | why |\n"
+        self.write(DOC, text.replace("\n\n### Chunk progress", "\n" + row + "\n### Chunk progress"))
+        self.commit()
+
+    def failure(self):
+        code, out, report = self.chunk()
+        self.assertEqual(code, 1, out)
+        return report["failures"], out
+
+    def test_new_file_and_added_lines_pass(self):
+        self.write("test/t.py", "assert one\nassert more\nassert two\n")
+        self.write("test/new.py", "assert new\n")
+        self.assertEqual(self.chunk()[0], 0)
+        self.git("add", "-A")
+        self.assertEqual(self.chunk()[0], 0)
+
+    def test_changed_line_fails(self):
+        self.write("test/t.py", "assert one\nassert True\n")
+        failures, out = self.failure()
+        self.assertEqual(failures, [{"kind": "grow-only", "path": "test/t.py", "deleted": False,
+                                     "removedLines": 1}])
+        self.assertIn("grow-only: test/t.py (-1 lines)", out)
+
+    def test_deleted_file_fails(self):
+        self.remove("test/t.py")
+        failures, out = self.failure()
+        self.assertTrue(failures[0]["deleted"])
+        self.assertIn("grow-only: test/t.py (deleted)", out)
+
+    def test_rename_fails(self):
+        self.git("mv", "test/t.py", "test/new.py")
+        self.assertEqual([(f["kind"], f["path"]) for f in self.failure()[0]],
+                         [("grow-only", "test/t.py")])
+
+    def test_removed_from_index_and_rewritten_fails(self):
+        self.git("rm", "-q", "--cached", "test/t.py")
+        self.write("test/t.py", "assert True\n")
+        self.assertEqual(self.failure()[0][0]["kind"], "grow-only")
+
+    def test_binary_fails(self):
+        with open(os.path.join(self.repo, "test/t.py"), "wb") as handle:
+            handle.write(b"\0\1")
+        self.assertIsNone(self.failure()[0][0]["removedLines"])
+
+    def test_mark_in_the_doc_allows_it(self):
+        self.allow()
+        self.write("test/t.py", "assert True\n")
+        self.assertEqual(self.chunk()[0], 0)
+        self.assertEqual(self.chunk("all")[0], 0)
+
+    def test_mark_of_another_chunk_or_a_glob_does_not(self):
+        for args in ({"chunk": 2}, {"cell": "`test/*.py`"}):
+            self.allow(**args)
+            self.write("test/t.py", "assert True\n")
+            self.assertEqual(self.failure()[0][0]["kind"], "grow-only")
+            self.git("checkout", "--", "test/t.py")
+
+    def test_unlisted_test_still_fails_scope(self):
+        self.write("test/u.py", "assert u\nassert v\n")
+        self.assertEqual([f["kind"] for f in self.failure()[0]], ["scope"])
+
+    def test_preflight_lists_the_marked_files(self):
+        self.allow()
+        _, out, report = self.run_script(["--preflight", "--doc", DOC])
+        self.assertEqual(report["authorizedRewrites"], [{"chunk": 1, "path": "test/t.py"}])
+        self.assertIn("existing tests may change: chunk 1: test/t.py", out)
+
+
+class ChangeModeTests(RepoCase):
+    """A small ticket: no design doc."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("test/t.py", "assert one\n")
+        self.write("rules/r.md", "rule\n")
+        self.set_config(config([{"id": "ok", "run": "test ! -e broken"}], growOnlyPaths=["test/**"],
+                               protectedPaths=["rules/**"]))
+
+    def change(self, *extra, base=None):
+        return self.run_script(["--change", "--base", base or self.head()] + list(extra))
+
+    def test_any_file_may_change(self):
+        self.write("src/a.py", "a = 2\n")
+        self.write("test/t.py", "assert one\nassert two\n")
+        code, out, report = self.change()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("guardrails: PASS (change)"))
+        self.assertEqual(report["changedFiles"], ["src/a.py", "test/t.py"])
+
+    def test_protected_and_existing_tests(self):
+        self.write("test/t.py", "assert True\n")
+        self.write("rules/r.md", "no rule\n")
+        code, _, report = self.change()
+        self.assertEqual((code, self.kinds(report)),
+                         (1, [("protected", "rules/r.md"), ("grow-only", "test/t.py")]))
+        self.assertEqual(report["checksRun"], [])
+        self.assertEqual(self.change("--allow", "test/t.py")[0], 1)
+        self.assertEqual(self.change("--allow", "test/t.py", "--allow", "rules/r.md")[0], 0)
+
+    def test_config_cannot_be_allowed(self):
+        base = self.head()
+        self.set_config(config(), commit=False)
+        self.assertEqual(self.change("--allow", ".claude/guardrails.json", base=base)[0], 1)
+
+    def test_failing_check_and_commit(self):
+        base = self.head()
+        self.write("broken", "x\n")
+        self.assertEqual(self.kinds(self.change()[2]), [("check", "ok")])
+        self.commit()
+        self.assertEqual(self.change(base=base)[2]["failures"][0]["kind"], "unexpected-commit")
+
+    def test_usage(self):
+        for args in (["--change"], ["--change", "--base", "HEAD", "--doc", DOC],
+                     ["--all", "--allow", "x"]):
+            self.assertEqual(self.run_script(args)[0], 2)
+
+
 class PreflightTests(RepoCase):
 
     def test_20_preflight(self):

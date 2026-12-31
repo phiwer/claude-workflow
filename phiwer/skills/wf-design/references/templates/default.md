@@ -1,14 +1,11 @@
 # Design doc template: default
 
-The plugin's generic template, for any kind of project. It is used when `designTemplate` in
-`.claude/workflow/project-config.json` is unset or `default`. The other bundled templates
-(`frontend`, `ddd-hexagonal`) and project templates add sections, but must keep the frontmatter
-fields, Gates, Alternatives, Implementation (table and chunk progress) and As-built, because
-/wf-design, /wf-build and /wf-close depend on them.
+For any kind of project. Used when `designTemplate` in `.claude/workflow/project-config.json` is unset
+or `default`. The other bundled templates have the same sections and add their own.
 
-Copy the block below into `{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. Create it with
-headings only at the start of planning and fill it in as decisions are made. Write for a reader
-with no access to the planning conversation.
+Copy the block below into `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` and follow
+`../writing-a-spec.md`: how to keep it short, which sections may go, and the check it must pass.
+The comments say what a section holds; delete each one when you fill the section in.
 
 ````markdown
 ---
@@ -24,63 +21,95 @@ updated: <YYYY-MM-DD>
 
 # <Feature name>
 
+## Problem
+<!-- 3 to 5 sentences. The business need, not the solution. -->
+- **Who and what:** <who needs what, and what goes wrong for them today>
+- **Why now:** <reason>
+- **Outcome:** <what is different for them afterwards, and how we will see it>
+
+## Context
+<!-- How it works today, only what a reader needs for this change.  Name code, don't describe it. -->
+
+Discovery: <path, or none>. Earlier specs: <`<TICKET>` (`<path>`): superseded by this | changed: what | still holds; or none>
+
+### Assumptions
+- A1: <claim>. <Verified in `<file>` | accepted; if wrong: what happens>
+
+## Architecture decision
+<!-- The user decides where the new behaviour lives, before the file plan is written. -->
+- **Placement:** <extend `<existing owner>` | new component in `<module>` | new module | new service>
+- **Responsibility:** <what the owner is responsible for after this change, in one sentence>
+- **Because:** <reason>
+- **Rejected placement:** <the strongest other option, and why it lost>
+- **Expected sizes:** <what can grow: typical and largest number, and what happens at the largest>
+- **ADRs:** <`path`: the rule that binds this change; delete the line if none does>
+- **Decided by:** <name>, <YYYY-MM-DD>
+
+## C4 diagrams
+<!-- Green is new, amber changed, grey unchanged, dashed red removed. One line above each: what changes. -->
+
+### C1 System context
+
+### C2 Containers
+
+### C3 Components
+
+## Plan
+<!-- The approach in a few short paragraphs. A sequence diagram only where the order of calls matters. -->
+
+### Alternatives
+- <option>: lost because <reason>
+
+## Interfaces
+<!-- Optional. Only what is new or changed: signatures, endpoints, events, stored formats, and the OpenAPI or
+     AsyncAPI file that changes.
+     Give a sample of each output or message that someone else reads. Name existing code to reuse. -->
+
+## Rollout
+<!-- Required for large, else optional. Leave out a line that does not apply. -->
+- **Order and migration:** <what is deployed or migrated first, and is the old version safe meanwhile>
+- **Switch:** <feature flag, who turns it on>
+- **Way back:** <how to undo it, and what happens to data written since>
+- **Watch:** <the log, metric or alert that shows it works or fails>
+
+## Acceptance criteria
+<!-- One observable behaviour each, with concrete values. Edge cases and failures are criteria too, so
+     each has a test. Write (manual) and how to look when no test can judge it. -->
+- AC1: When <situation>, <what> shall <result>. Test: `<test class or file>`
+- AC2: <edge case or failure>: <what happens>. Test: `<...>`
+- Default: <what happens to any input or failure not listed>
+- Unchanged: <what must keep working>
+
+## Boundaries
+- **Impact:** <each name that is removed, renamed or redefined: where it is used, and chunk n or why it stays>
+- **Out of scope:** <what a helpful implementer might add and should not>
+- **Stop if:** <what would show that the plan is wrong>
+
+## Implementation
+<!-- One chunk is one reviewable commit that passes on its own, tests included. A File cell has the full
+     path of every file, in backticks. Write `may change existing tests` in the Change cell where that
+     is needed. -->
+
+| Chunk | File | Change | For |
+|-------|------|--------|-----|
+| 1 | `path/to/file` | <concrete change> | AC1, AC2 |
+
+Chunk notes: <dependencies, and which can run in parallel>
+
+### Chunk progress
+- [ ] Chunk 1: <one-line name>
+
+## Open questions
+None
+
 ## Gates
 - [ ] 1. Problem stated and agreed
 - [ ] 2. Assumptions challenged
 - [ ] 3. First design proposed by Claude, argued to a choice
 - [ ] 4. Alternatives recorded
-- [ ] 5. File-level plan and acceptance criteria
+- [ ] 5. File-level plan and acceptance criteria, spec check passes
 - [ ] 6. Goldfish clean (large: critic clean too)
-
-## Problem
-3–5 plain sentences: what is wrong or missing, for whom, and why it matters now.
-
-## Context
-How the relevant parts of the system work today, with file references
-(`path/to/file.ext:line` where useful). Only what a reader needs to understand this change.
-
-Discovery this comes from: <path to the snapshot> (or none)
-
-Earlier specs this builds on, with what each still says that matters here:
-- `<TICKET>` (`<path>`): <what it decided>. <superseded by this | changed: <what> | still holds>
-
-## Assumptions
-- <assumption>: verified in `<file>` / accepted risk / removed
-
-## Plan
-Jargon-light description of the approach and how the pieces fit together.
-Block diagram if it helps (ASCII or Mermaid).
-
-## Alternatives
-### <Option>
-What it was, and why it lost.
-
-## Implementation
-Every file created or changed, grouped into chunks. A chunk is a unit one implementer can
-complete and verify on its own; later chunks may depend on earlier ones.
-Each File cell holds the full repo-relative path of every file the chunk creates, changes or
-deletes, each in backticks, test files included; no abbreviations such as `.../x.md`.
-
-| Chunk | File | Change | Why |
-|-------|------|--------|-----|
-| 1 | `path/to/file` | <concrete change> | <reason> |
-
-Chunk notes: dependencies between chunks, and which (if any) can run in parallel.
-
-### Chunk progress
-Ticked by /wf-build after each chunk is reviewed and committed; this is how a new session
-knows where to resume.
-- [ ] Chunk 1: <one-line name>
-
-## Verification
-- Tests to add or change
-- Behaviour to observe
-- What must not change (compatibility, performance, existing callers)
-
-## Open questions
-- <question> (owner, if not the user)
+- [ ] 7. Architecture decision made by the user
 
 ## As-built
-Filled in after implementation: deviations from the plan and why, and anything a future
-reader would otherwise be misled by.
 ````

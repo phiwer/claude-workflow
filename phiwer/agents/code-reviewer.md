@@ -16,7 +16,7 @@ given; if it is a scoped range (a re-check after fixes), do not re-review code o
 
 ## Build the rule rubric first
 
-Read `CLAUDE.md` (and nested `**/CLAUDE.md`), **every file matching `.claude/rules/*.md`**, and
+Read `CLAUDE.md` (and nested `**/CLAUDE.md`) with the files it imports, such as `AGENTS.md`, **every file matching `.claude/rules/*.md`**, and
 any `.claude/agents/*.md` "Constitution Alignment" sections. Extract every enforceable rule
 (coding conventions, architecture, test rules, naming, numbered/agreed rules). Those are
 authoritative. Label project-rule breaches by rule; you may also flag universal code smells,
@@ -33,13 +33,15 @@ particular at what the check plausibly does not cover.
 
 1. **Against the design doc:** does the code do what the doc says? Files changed that the
    plan did not list, or listed files left untouched? Deviations not recorded in As-built?
+   Does the new behaviour live where the Architecture decision section puts it, and does that owner
+   still have the one responsibility stated there? The rules in its ADRs line are binding.
 2. **Against the project rules:** every rubric rule that applies to the changed files,
    production and test code alike.
 3. **Correctness:** edge cases, error handling, null and empty inputs, concurrency, resource
    cleanup, off-by-one and boundary conditions.
 4. **Contracts:** changes to public interfaces, serialized formats, database schemas or
    behaviour that existing callers rely on.
-5. **Tests:** do the tests exercise the Verification section of the doc? Would they fail if
+5. **Tests:** does each acceptance criterion (Verification in older docs) have a test that shows it? Look hardest at tests listed as `not seen failing` in As-built. Would it fail if
    the feature were broken?
 
 ## Calibration
