@@ -30,7 +30,7 @@ compares the files with the last pass. Commits that the developer makes outside 
 - **Asks the user:** when the pass covers a changed protected file or a changed or removed line of an
   existing test, also when the doc or `--allow` permitted it. When nobody can answer, it is refused.
 - **Refused:** everything else, with the command to run in the message. Also a commit after something in the
-  same command that could change files (only `cd`, `git add` without `-f`, `git status`, `diff`, `log`,
+  same command that could change files (only `cd`, `git add` without `-f` or `--chmod`, `git status`, `diff`, `log`,
   `show` and `rev-parse` may come before it), and a commit in a folder that is given with a variable.
   Never work around a refusal: run what the message says, or ask the user.
 - **The config itself:** no run passes while `.claude/guardrails.json` is changed, so only the user can

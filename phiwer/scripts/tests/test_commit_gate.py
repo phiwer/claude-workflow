@@ -308,7 +308,8 @@ class CommandTests(GateCase):
                     "git add -f ignored.txt && git commit -m x", "git add -Af && git commit -m x",
                     "git add --force ignored.txt && git commit -m x", "git commit -m x && git commit -m y",
                     "git show HEAD:a > src/a.txt && git commit -a", "git log >> f; git commit -a",
-                    "git status &> f && git commit -a", "git diff --output=f && git commit -a")
+                    "git status &> f && git commit -a", "git diff --output=f && git commit -a",
+                    "git add --chmod=+x src/a.txt && git commit -m x", "git add --ch +x src/a.txt && git commit -m x")
         for command in commands:
             self.refused(command, OWN_COMMAND)
         self.write("src/a.txt", "b\n")
@@ -349,6 +350,10 @@ class CommandTests(GateCase):
         self.refused("cd ~/repo && git commit", cwd="/")
         self.goes_on("cd .. && git commit")
         self.goes_on("cd nowhere && git commit")
+        self.refused("pushd repo && git commit", OWN_COMMAND, cwd=self.tmp)
+        self.goes_on("pushd / && git commit")
+        self.refused("pushd / && popd && git commit", "path in full")
+        self.refused("pushd && git commit", "path in full")
         # A folder change in a subshell ends with it.
         self.refused("(cd .. && git status) && git commit")
         self.refused("git add $(cd .. && git status); git commit")

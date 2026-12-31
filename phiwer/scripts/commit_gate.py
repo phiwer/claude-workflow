@@ -316,8 +316,9 @@ def is_harmless(part):
     name, args = words[at:at + 1], words[at + 1:]
     if name == ["add"]:
         options = args[:args.index("--")] if "--" in args else args
-        # An ignored file is in no digest, so `git add -f` could commit it unseen.
-        return not any(re.match(r"-[^-]*f|--f", option) for option in options)
+        # An ignored file is in no digest, so `git add -f` could commit it unseen. `--chmod` changes
+        # only what is staged, which the digest does not see either.
+        return not any(re.match(r"-[^-]*f|--f|--c", option) for option in options)
     return bool(name) and name[0] in READING and \
         not any(a == "--output" or a.startswith("--output=") for a in args)
 
@@ -353,6 +354,9 @@ def find_commits(command, cwd):
         if words[:1] == ["cd"]:
             target = cd_target(words[1:])
             folder, previous = (previous if target == "-" else move(folder, target)), folder
+        elif words[:1] in (["pushd"], ["popd"]):
+            known = words[0] == "pushd" and len(words) == 2 and words[1][:1] not in ("+", "-")
+            folder, previous = (move(folder, words[1]) if known else None), folder
         harmless = harmless and is_harmless(item)
     return commits
 

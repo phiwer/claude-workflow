@@ -204,11 +204,11 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - **What counts as a commit.** The command is split into words as a shell does, and, outside quotes, at `&&`, `||`, `;`, `|`, `&`, brackets and line ends, into
   parts. Heredocs are taken out before that, with their body, also inside `"$(cat <<'EOF' … )"`; then the other redirections. A part is a commit when it has the word `git`, then only options of git (with their values), then `commit`.
   With more than one commit, each is judged by itself, and one refusal refuses the command. An earlier commit is not harmless for a later one.
-- **Its folder** follows from `cwd`, each `cd <dir>` before it and `-C`; `~` is expanded. `$` or a backtick in it is the case of AC10. A folder that does not exist is
+- **Its folder** follows from `cwd`, each `cd <dir>` or `pushd <dir>` before it and `-C`; `~` is expanded. After `popd` or another form of `pushd` it is not known, as in AC10. `$` or a backtick in it is the case of AC10. A folder that does not exist is
   outside a repo. `--git-dir`, `--work-tree` and `GIT_DIR` are ignored.
 - **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. Such a folder is free only if every changed
   file in it is, and only when everything before the commit is harmless, since an earlier part could still change a file in it. One with a glob, `$`, a backtick or a leading `:` is not free. Rule 2 does not apply when a path stands before `--`, or with `--include` or `-i`, also in a group such as `-im`.
-- **Before the commit** these parts are harmless: `cd`, and `git` with `add` (not with `-f` or `--force`, also in a group such as `-Af`, because an ignored file is in no digest), `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
+- **Before the commit** these parts are harmless: `cd`, and `git` with `add` (not with `-f` or `--force`, also in a group such as `-Af`, because an ignored file is in no digest, and not with `--chmod`, which changes only what is staged), `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
   that redirects to a file other than `/dev/null` is not. What comes after the commit does not matter.
 - Question, on standard output with exit 0: `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "<text with the paths>"}}`.
 - Refusal, on standard error; `<path>` and `<HEAD>` are filled in:
@@ -240,7 +240,7 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - AC7: `git commit -m x`, `git add -A && git commit -m x`, `git add -A` and `git commit -m x` on two lines, `git -C sub commit`,
   `git -c a.b=c commit`, `A=1 git commit`, `env git commit` and `(git commit)` count as commits. `git log --grep commit`, `git show` and
   `echo "git commit"` do not. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a`, `git add -f ignored.txt && git commit -m x` and `git commit -m x && git commit -m y` shall be
+- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a`, `git add -f ignored.txt && git commit -m x`, `git add --chmod=+x src/a.txt && git commit -m x` and `git commit -m x && git commit -m y` shall be
   refused. With a valid record, `git commit -m x && git log -1` and `git status 2>&1 && git commit -m x` shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC9: A command that cannot be split into words, such as one with an unclosed quote, counts as a commit when it has `git` and later
   `commit` on one line. Only rules 1, 4, 5, 6 and 7 judge it, in the folder `cwd`. Test: `phiwer/scripts/tests/test_commit_gate.py`
@@ -263,7 +263,7 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - **Impact:** `Stated limit` in `phiwer/references/guardrails.md`: chunk 2. No name goes away. The Guardrails section of `README.md`: chunk 2.
 - **Out of scope:** the scope of a chunk: a pass of change mode has none, so chunks and review fixes use chunk mode only, and the session and the
   review look at the files. A build whose doc is not free, such as one in `docs/design` from before 2.5: ticking it after the pass makes the pass invalid,
-  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; a git alias such as `git ci`; a commit inside double quotes, as in `echo "$(git commit …)"`; `cd missing; git commit`, where the
+  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; a git alias such as `git ci`; a commit inside double quotes, as in `echo "$(git commit …)"`; `cd missing; git commit` (also with `||`), where the
   shell stays in the old folder; a redirect on the commit itself, as in `git commit -a > src/a.txt`; pushes; `claude --bare`,
   which runs no hooks (found in WF-3). A commit of only
   part of the files that passed, or of an older staged version, goes on: the checks at the end of the build and CI judge the result. The
@@ -310,3 +310,6 @@ Chunk notes: 2 needs 1.
 - Chunk 2: `wf-close` Step 1 also says to run and commit a fix before Step 2 edits the doc, because chunk mode fails on a changed doc.
 - Chunk 2: before a doc outside `specDir` is moved, other changed files are settled or stashed, because the change-mode run judges those too.
 - Chunk 2: accepted gap: `/wf-design` can resume a draft in `docs/design`, which is not free. Its commit is refused until change mode passes; the refusal gives the command, the skill does not.
+- Review pass 1 was CLEAN. Two minor findings are fixed: `git add --chmod` is not harmless, and `pushd` changes the folder.
+- Review pass 1, accepted: a new untracked git repo inside the project makes a pass invalid after a separate `git add`; it fails safe. An earlier
+  record that cannot be removed gives only a warning; it counts only if the files are again exactly those that passed.
