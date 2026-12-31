@@ -227,7 +227,7 @@ give the failed check or the question, the options and its own choice.
 - **Reused message:** `-C`, `-c`, `--reuse-message` and `--reedit-message` are refused with the same request, also without a line and after any pass, since git would copy the
   lines of another commit. So are `--fixup=amend:…` and `--fixup=reword:…`. Only `--amend` with `-C HEAD` or `-c HEAD` goes on to the rule under Amend. The exceptions for a merge and for free paths come first, as for every message.
 - **Order:** without a valid pass, the refusal of today comes before all of these. **Limits:** in a command that cannot be split into words, a built or reused message is not seen. A commit without a message option can take its text, and a
-  line in it, from `.git/MERGE_MSG`, for example after `git cherry-pick -n`. Nor is a variable seen in `--trailer`, in `--fixup` or in place of whole options, nor a line spelled with escapes in `$'…'`.
+  line in it, from `.git/MERGE_MSG`, for example after `git cherry-pick -n`. Nor is a variable seen in `--trailer`, in `--fixup` or in place of whole options, nor a line spelled with escapes in `$'…'`, completed by a heredoc's text or split by a backslash at the end of a line.
 
 Otherwise it refuses:
 ```
@@ -364,3 +364,4 @@ None
 - Chunk 1, "Built message": the gate now reads the words after an unquoted `$(…)` too. Before, `--date $(date -I) -m "$MSG"` hid the `-m`. Arithmetic (`$((…))`) counts as something that the shell puts in.
 - Chunk 1, "Built message": a heredoc counts as typed only as a plain `cat` with that one redirection, so `cat - <<'EOF'` or a pipe after it is refused.
 - Chunk 1, "Built message": not seen failing: `test_a_literal_dollar_or_backtick_goes_on` (AC4), since these commits went on before. It failed against a copy of the gate that takes no heredoc as typed.
+- Chunk 1, review pass 2 (CLEAN), Minor, left as limits: a `Workflow:` line completed by the text of a heredoc, and a line or variable split by a backslash at the end of a line. Each needs an unnatural spelling.

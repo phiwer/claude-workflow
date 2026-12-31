@@ -53,7 +53,8 @@ compares the files with the last pass. Commits that the developer makes outside 
 fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. In a command that
 cannot be split into words, it does not see that a message is built by the shell or copied from another commit. Nor does it see a
 message that git takes from `.git/MERGE_MSG` when the commit has no message option, for example after `git cherry-pick -n`, a variable in the value of `--trailer` or
-`--fixup` or in place of whole options (`git commit $ARGS`), or a `Workflow:` line spelled with escapes in `$'…'`. It lets a
+`--fixup` or in place of whole options (`git commit $ARGS`), a `Workflow:` line spelled with escapes in `$'…'`,
+one that is only complete with the text of a heredoc (`chunk $(cat <<'EOF' … )`), or a line or variable that a backslash at the end of a line splits. It lets a
 commit of only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
 can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` entry,
 `.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
