@@ -209,7 +209,8 @@ committing.
      Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the background.
      If it fails, fix it or ask the user. The hook asks the user once more about the protected files. If
      `.claude/guardrails.json` itself has changed, no run passes: the user commits it first, outside Claude.
-3. **Pull request.** Follow `{SKILL_DIR}/../../references/pull-request.md`.
+3. **Pull request.** Follow `{SKILL_DIR}/../../references/pull-request.md`. If one was opened during the design, its
+   description is replaced and the draft marked ready, on the user's yes.
 4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview` (`Transition by name`). If the user chose "Not now" for the pull request, leave the status and
    say so: nobody can review it yet.

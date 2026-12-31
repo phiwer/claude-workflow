@@ -1,7 +1,8 @@
 # Pull request
 
-Used by `/wf-close`, and by `/wf-design` after a small change. The user decides: pushing and opening a
-pull request are visible to others.
+Used by `/wf-close`, and by `/wf-design` after a small change. `/wf-design` also uses it for a medium or large
+design, with the differences under "During the design". The user decides: pushing and opening a pull request are
+visible to others.
 
 1. **Is there something to open?** Skip this file, and say why in one line, when there is no remote or
    when the work is on the default branch.
@@ -23,10 +24,38 @@ pull request are visible to others.
    ```bash
    gh pr create --base <default branch> --title "<title>" --body-file ".claude/workflow/{TICKET}-pr.md"
    ```
-   with `--draft` for a draft. If the branch has a pull request already (`gh pr view --json url`), pushing was
-   enough: give its link. On another host, or without `gh`, use the project's own tool if `CLAUDE.md` names
+   with `--draft` for a draft. If the branch has an open pull request already, see "The branch has one already". On
+   another host, or without `gh`, use the project's own tool if `CLAUDE.md` names
    one; otherwise push, and give the user the text and the link that the push printed.
 5. A refused push or a failed command: show the error and stop here. Never force, never change the remote
    or the sign-in.
 
-Result: `opened <url>`, `pushed` (the user opens it), `not now` or `nothing to open`. Never merge it.
+Result: `opened <url>`, `updated <url>`, `pushed` (the user opens it), `not now` or `nothing to open`. Never merge it.
+
+## During the design
+
+The pull request lets others comment on a design before it is approved. Follow the items above, but:
+
+- **Text:** only "Why", "What" (what will change, and where it will live), "Look closely at" (the decisions that
+  need a second opinion) and "Spec". Start with the line "Design only: the code follows on this branch." Then add the
+  diagrams.
+- **Diagrams:** copy them with the script, never by hand. They don't count towards the 200 words.
+  ```bash
+  python3 "{SKILL_DIR}/../../scripts/c4-section.py" "{doc path}" >> ".claude/workflow/{TICKET}-pr.md"
+  ```
+  If it fails, show the error and leave the diagrams out.
+- **Always a draft,** so that nobody merges a design without its code. The options are "Push and open as draft" and
+  "Not now". Say in the question that a yes also covers pushing later commits of this design to it.
+
+## The branch has one already
+
+`gh pr view --json url,state,isDraft,body` shows it. One whose `state` is not `OPEN` does not count: open a new one.
+
+- **During the design:** push. If the diagrams or the text have changed, write the text again and update the
+  description with `gh pr edit --body-file ".claude/workflow/{TICKET}-pr.md"`.
+- **When the work is done** (`/wf-close`, or a small change): the description may still be the one from the design.
+  Write the text of item 2. If the present description has the section "C4 diagrams", add the diagrams again with the
+  script above, from the spec where it is now. Keep what a person has added to the description. In item 3 say that
+  the description is replaced, and offer "Push, update and mark ready", "Push and update" and "Not now"; leave out
+  the first when it is not a draft. On yes: `git push`, `gh pr edit --title "<title>" --body-file
+  ".claude/workflow/{TICKET}-pr.md"`, and for the first option `gh pr ready`.

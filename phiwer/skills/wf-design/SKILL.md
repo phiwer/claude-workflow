@@ -180,7 +180,7 @@ before you suggest going on in a fresh session.
    ```
    Message: `{TICKET} Draft design` or `{TICKET} Approve design`, adapted to the project's commit
    rules. If nothing changed, there is no commit. If a hook refuses it, show the error and let the user
-   decide. Never push.
+   decide. Never push, except for the design's pull request (Step 7) and on the user's yes.
 
 ## Step 4: Plan toward the gates
 
@@ -293,7 +293,16 @@ if someone would raise it again. Expect a fair share of findings to be noise; fi
 ## Step 7: Approval
 
 Only the user approves. Run the check in `references/writing-a-spec.md`: problems are fixed first, and a
-warning about length goes to the user with what you propose to cut or split. When all gates for the tier are met, summarize the design in a few
+warning about length goes to the user with what you propose to cut or split.
+
+**Pull request for the design.** Before you ask for approval, offer once to let others see the design: a draft pull
+request with the C4 diagrams in its description. If the branch has an open one already, don't offer: read its comments,
+and update it if the design has changed. First commit the draft ("Commit the design" in Step 3), then follow
+"During the design" in `{SKILL_DIR}/../../references/pull-request.md`. If it was opened, ask the user whether to wait
+for comments or go on to the approval. If they wait, record the token usage (Step 8, item 1), commit and push it, and
+stop: `/wf-design {TICKET}` goes on from the draft. Comments on the pull request are input for the user's judgment, as in Step 6.
+
+When all gates for the tier are met, summarize the design in a few
 lines (problem, architecture decision, chosen approach, chunk list, and every existing test, architecture test, rule or build
 file that the chunks will change) and ask for approval via AskUserQuestion. On
 approval, set `status: approved` in the frontmatter and tick the gates.
@@ -322,7 +331,8 @@ active and the ticket needs it, offer a better title or description (`Offers` in
    fi
    ```
    Also do this before suggesting the user continue planning in a fresh session, and commit the ledger with the draft.
-2. Commit the approved design, the ledger row included ("Commit the design" in Step 3).
+2. Commit the approved design, the ledger row included ("Commit the design" in Step 3). If the design has an open pull
+   request, push the commit to it ("The branch has one already" in `pull-request.md`).
 3. Display:
    > Design approved: `{doc path}`, committed as `{sha}` on `{branch}` (or: not committed, and why)
    >
