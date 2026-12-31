@@ -188,8 +188,8 @@ A protected file or an existing test that the approved doc names needs no questi
 - `commit_gate.py` reads the hook's JSON from standard input and uses `cwd` and `tool_input.command`. It loads `run-guardrails.py` with
   `importlib`, as the tests do, because of the hyphen.
 - `free_paths(root) -> (spec_dir, roadmap_file | None)` in `run-guardrails.py`: from `.claude/workflow/project-config.json` in the worktree, else in the
-  main checkout (the parent of `git rev-parse --git-common-dir`), else `docs/specs` and none. A file that exists but lacks a key, or is not valid JSON, gives
-  the defaults. So does a value that is empty, absolute, the repo root or outside it.
+  main checkout (the parent of `git rev-parse --git-common-dir`), else `docs/specs` and none. The first file that exists
+  counts alone. Each key falls back to its own default when it is missing, empty, absolute, the repo root or outside it; invalid JSON gives both defaults.
 - `commit_state(root) -> str | None` in `run-guardrails.py`, used by both scripts: a digest over `HEAD` and the path, content and executable
   bit of each file from `changed_files` that is not free; `None` if there is no such file. The run takes it after the checks. It does not
   depend on what is staged, so `git add` after a pass changes nothing.
@@ -197,10 +197,11 @@ A protected file or an existing test that the approved doc names needs no questi
   `{"version": 1, "state": "<digest>", "mode": "chunk", "allowed": []}`. `allowed` holds the `--allow` paths that would have failed without it.
   No record is written when the state is `None`. If writing fails, the run warns on standard error and leaves none; its exit code stays.
 - **What counts as a commit.** The command is split into words as a shell does, and, outside quotes, at `&&`, `||`, `;`, `|`, `&`, brackets and line ends, into
-  parts. Redirections are taken out first. A part is a commit when it has the word `git`, then only options of git (with their values), then `commit`.
+  parts. Redirections are taken out first, a heredoc with its body. A part is a commit when it has the word `git`, then only options of git (with their values), then `commit`.
+  With more than one commit, each is judged by itself, and one refusal refuses the command. An earlier commit is not harmless for a later one.
 - **Its folder** follows from `cwd`, each `cd <dir>` before it and `-C`; `~` is expanded. `$` or a backtick in it is the case of AC10. A folder that does not exist is
   outside a repo. `--git-dir`, `--work-tree` and `GIT_DIR` are ignored.
-- **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. One with a glob or a leading `:` is not free.
+- **Paths after `--`** are taken from that folder. A path is free when it is the roadmap file, or `specDir` or something below it. One with a glob, `$`, a backtick or a leading `:` is not free.
   With `-i` or `--include`, rule 2 does not apply.
 - **Before the commit** these parts are harmless: `cd`, and `git` with `add`, `status`, `diff`, `log`, `show` or `rev-parse`, also after `NAME=value`. A part
   that redirects to a file other than `/dev/null` is not. What comes after the commit does not matter.
@@ -232,7 +233,7 @@ A protected file or an existing test that the approved doc names needs no questi
 - AC7: `git commit -m x`, `git add -A && git commit -m x`, `git add -A` and `git commit -m x` on two lines, `git -C sub commit`,
   `git -c a.b=c commit`, `A=1 git commit`, `env git commit` and `(git commit)` count as commits. `git log --grep commit`, `git show` and
   `echo "git commit"` do not. Test: `phiwer/scripts/tests/test_commit_gate.py`
-- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a` and two commits in one command shall be
+- AC8: With a valid record, and also with a clean tree, `sed -i s/a/b/ f && git commit -a`, `git stash pop && git commit -a` and `git commit -m x && git commit -m y` shall be
   refused. With a valid record, `git commit -m x && git log -1` and `git status 2>&1 && git commit -m x` shall exit 0. Test: `phiwer/scripts/tests/test_commit_gate.py`
 - AC9: A command that cannot be split into words, such as a heredoc with an apostrophe in the message, counts as a commit when it has `git` and later
   `commit` on one line. Only rules 1, 4, 5, 6 and 7 judge it, in the folder `cwd`. Test: `phiwer/scripts/tests/test_commit_gate.py`
@@ -248,7 +249,8 @@ A protected file or an existing test that the approved doc names needs no questi
 
 ## Boundaries
 - **Impact:** `Stated limit` in `phiwer/references/guardrails.md`: chunk 2. No name goes away. The Guardrails section of `README.md`: chunk 2.
-- **Out of scope:** commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; pushes; `claude --bare`,
+- **Out of scope:** a build whose doc is not under `specDir`, such as `docs/design` from before 2.5: ticking it after the pass makes the pass invalid,
+  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; pushes; `claude --bare`,
   which runs no hooks (found in WF-3). A commit of only
   part of the files that passed, or of an older staged version, goes on: the checks at the end of the build and CI judge the result. The
   README says so, and that CI stays the authority.
@@ -262,9 +264,9 @@ A protected file or an existing test that the approved doc names needs no questi
 | 1 | `phiwer/scripts/tests/test_run_guardrails.py` | Tests of the record and of `free_paths` | AC11, AC12 |
 | 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | The gate, and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC13 |
 | 1 | `phiwer/hooks/hooks.json`, `phiwer/scripts/tests/test_plugin.py` | The hook, and a test of its file | AC14 |
-| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; name the paths when only the doc or the ledger is committed; commit in a command of its own | AC15 |
+| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved; name the paths when only the doc or the ledger is committed; commit in a command of its own | AC15 |
 | 2 | `phiwer/skills/wf-design/SKILL.md` | Small tickets: with guardrails, a commit needs the pass of change mode; `--allow` leads to a question at the commit | AC15 |
-| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7: commit the close-out first, naming only its free paths. Everything else (rule changes, links that `archive-spec.py` corrected elsewhere, a spec moved from `docs/design`) goes in a second commit after change mode, with `--allow` for each file the user approved | AC15 |
+| 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7, only with guardrails: commit the close-out first, naming only its free paths, a deleted or moved spec included. All the rest (rule changes, links that `archive-spec.py` corrected elsewhere) goes in one second commit after change mode, with `--allow` for each file the user approved | AC15 |
 | 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; version 5.9.0 | AC15 |
 
 Chunk notes: 2 needs 1.
