@@ -2,15 +2,8 @@
 name: wf-design
 description: Design-first planning (Elephant-Goldfish). The default entry point for any ticket - one live session co-designs with the user and keeps a design doc as the source of truth, while fresh-context subagents research the codebase, test that the doc stands on its own (goldfish), and critique it. Ends with an approved doc that /wf-build implements chunk by chunk. Use when the user wants to plan, design or scope a change, says "let's plan", "design doc", "before we code", or resumes a doc in the design directory.
 argument-hint: [TICKET-ID] [what the change should do]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
-model: opus
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, EnterWorktree, ToolSearch
 ---
-
-<!--
-Model: Opus, deliberately. Planning is the low-volume, high-judgment side of a ticket; the
-high-volume side (implementation) runs in /wf-build in a separate session. Do not let
-this session run the build: that is how an Opus context ends up paying for diffs and test output.
--->
 
 # Design a change (Elephant-Goldfish)
 
@@ -130,7 +123,8 @@ looked. Then finish it here, and use none of this skill's other steps:
    background. Fix what fails, three runs at most, then ask the user. A protected file or an existing test
    that has to change is the user's decision: ask, and add `--allow <path>` for each one they accept. Without
    guardrails, run the test and static-analysis commands in CLAUDE.md.
-2. **Commit** after a pass, by the project's commit rules. On the default branch, ask first whether to
+2. **Commit** after a pass, by the project's commit rules. If `roadmapFile` is set and the file has an entry for
+   the ticket, mark it complete in the same commit. On the default branch, ask first whether to
    create a branch, as in "Commit the design" in Step 3.
 3. **Pull request:** follow `{SKILL_DIR}/../../references/pull-request.md`. "Why" and "What" come from this
    conversation.

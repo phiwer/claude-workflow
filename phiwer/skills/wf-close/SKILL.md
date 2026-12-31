@@ -2,8 +2,7 @@
 name: wf-close
 description: Close a ticket built with /wf-build - verify it against the design doc's acceptance criteria, make the doc match what was actually built (As-built, status built), write a short retrospective into the doc, feed project-general lessons into CLAUDE.md / .claude/rules, and record the token totals. /wf-build runs it by itself after a clean build; use the command when that did not happen or was interrupted.
 argument-hint: [TICKET-ID or doc path]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
-model: sonnet
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, EnterWorktree, ToolSearch
 ---
 
 # Close a design-first ticket

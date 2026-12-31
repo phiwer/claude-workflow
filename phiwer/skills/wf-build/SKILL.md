@@ -2,8 +2,7 @@
 name: wf-build
 description: Implement an approved /wf-design doc chunk by chunk. Runs in a fresh session, resumes from the doc alone, dispatches one fresh implementer subagent per chunk, reviews and commits each chunk, ends with a capped rule-compliance review, and closes the ticket when the result is clean. Use after /wf-design approval, or to resume a build that was interrupted.
 argument-hint: [TICKET-ID or doc path]
-allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Task, AskUserQuestion, EnterWorktree, ToolSearch
-model: sonnet
+allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, EnterWorktree, ToolSearch
 ---
 
 # Build an approved design
