@@ -176,7 +176,7 @@ An existing working copy without a config, such as a fresh clone, is a first run
 rule and the permission rules. It asks: "Keep everything" or "Change something". "Keep everything" writes nothing at all. Otherwise it asks only the
 questions for what the user names, and adds the ignore or permission rules only when they are named. All other keys stay as they are, unknown ones too.
 A roadmap file named here may be any file in the repository. When `project-config.json` is not valid JSON, the skill shows the error and stops.
-When `specDir` changes and `guardrails.json` has a `--spec-dir`, the last message names that line for the user to edit by hand.
+In every run, when `guardrails.json` has a `--spec-dir` that differs from the chosen `specDir`, the last message names that line for the user to edit by hand.
 
 **Without a question** in a first run, and named in the last message:
 - `.claude/workflow/` goes into `.gitignore`, unless `git check-ignore -q .claude/workflow/project-config.json` succeeds. (Without the file
