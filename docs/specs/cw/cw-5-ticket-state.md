@@ -243,7 +243,7 @@ Each test builds a temporary repo. All are in `phiwer/scripts/tests/test_ticket.
 Chunk notes: one chunk. No new version of the plugin.
 
 ### Chunk progress
-- [ ] Chunk 1: Print where a ticket stands
+- [x] Chunk 1: Print where a ticket stands
 
 ## Open questions
 None
@@ -258,3 +258,11 @@ None
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Chunk 1: in a submodule, `git worktree list` names the git folder and not the working tree. The script asks git for the working tree
+  there; without that it would print `none`. With `git init --separate-git-dir` git cannot tell it: `unclear` with git's message.
+- Chunk 1: a worktree folder that is there but has no `.git` (deleted and made again) is skipped like a deleted one.
+- Chunk 1: only the first argument is read as the ID; more arguments are ignored.
+- Chunk 1: tests beyond the criteria: the whole output, a merged build, an archived copy, `specDir`, a branch without commits, names
+  that are not ASCII, a submodule, nothing written.
+- Chunk 1: a chunk that is ticked in Chunk progress but missing from the table is ignored; `check-spec.py` reports it.
+- Chunk 1: a `draft` or `approved` doc in the archive gets the state of its status, as the table of states says.
