@@ -18,6 +18,10 @@ and that is the point: the document must stand on its own.
    one pass, with no chance to ask questions. Check that each chunk is self-contained enough
    to implement and verify on its own.
 
+A detail that the implementer can settle alone (a private name, a helper, the wording of a log line) is
+not a gap. The doc has a word limit: report only guesses where a wrong answer would change behaviour, an
+interface or the structure.
+
 Do not critique the design choices; a separate reviewer does that. Your job is whether the
 doc is understandable and sufficient, not whether it is right.
 

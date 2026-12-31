@@ -3,12 +3,13 @@
 
 Reads `.claude/guardrails.json` and the design doc's Implementation table from a commit (never
 from the working tree), judges the uncommitted change in the working tree (doc untouched,
-protected paths, shrink-only paths, scope) and runs the configured check commands. The same
+protected paths, shrink-only and grow-only paths, scope) and runs the configured check commands. The same
 tree, config and check output always give the same verdict.
 
 Usage:
     python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> \
         --attempt <k> --report <path>
+    python3 run-guardrails.py --change --base <sha> [--allow <path>]... --report <path>
     python3 run-guardrails.py --all --report <path>
     python3 run-guardrails.py --preflight --doc <doc> --report <path>
 
@@ -40,7 +41,9 @@ TAIL_CHARS = 12000
 SUMMARY_MAX_LINES = 30
 SUMMARY_MAX_PATH_LINES = 15
 NOT_STARTED_TAIL = 20
-FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "scope", "check"]
+FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "grow-only",
+                 "scope", "check"]
+REWRITE_MARK = "may change existing tests"
 
 
 class GuardrailError(Exception):
@@ -224,6 +227,7 @@ def load_config(root, rev):
         "maxAttempts": max_attempts,
         "protectedPaths": _string_list(config, "protectedPaths"),
         "shrinkOnlyPaths": _string_list(config, "shrinkOnlyPaths"),
+        "growOnlyPaths": _string_list(config, "growOnlyPaths"),
         "ruleFiles": _string_list(config, "ruleFiles"),
     }
 
@@ -258,6 +262,17 @@ def _invalid_token(token):
 def parse_implementation_table(text):
     """Rows of the Implementation table as [(chunk, [token, ...]), ...]. Raises GuardrailError
     on a missing table, a bad Chunk cell, a File cell without a token or an invalid token."""
+    return [(chunk, tokens) for chunk, tokens, _ in _table_rows(text)]
+
+
+def parse_rewrites(text):
+    """{(chunk, path)} for the files whose existing lines may change or go although they match
+    growOnlyPaths: literal paths in rows that carry REWRITE_MARK after the File cell."""
+    return {(chunk, token) for chunk, tokens, rest in _table_rows(text)
+            if REWRITE_MARK in rest.lower() for token in tokens if _is_literal(token)}
+
+
+def _table_rows(text):
     lines = text.splitlines()
     start = None
     for index, line in enumerate(lines):
@@ -300,7 +315,7 @@ def parse_implementation_table(text):
             if reason:
                 raise GuardrailError(f"Implementation table: chunk {int(cells[0])}: invalid "
                                      f"token '{token}' ({reason})")
-        rows.append((int(cells[0]), tokens))
+        rows.append((int(cells[0]), tokens, " | ".join(cells[2:])))
     return rows
 
 
@@ -428,6 +443,36 @@ def _count_lines(full):
         return None
 
 
+def _numstat(root, path):
+    """(added, removed) lines of a tracked path against HEAD, or None for a binary change."""
+    out = git_text(["diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "HEAD",
+                    "--", f":(literal){path}"], root)
+    added = removed = 0
+    for line in out.splitlines():
+        first, second = line.split("\t", 2)[:2]
+        if first == "-":
+            return None
+        added += int(first)
+        removed += int(second)
+    return added, removed
+
+
+def grow_only_failures(root, files, grow_only, shrink_only, rewrites):
+    """A new file and added lines pass. A deleted (or renamed) file, a removed or changed line and
+    a binary change fail, unless the doc lets that file's existing lines change."""
+    failures = []
+    for path in sorted(files):
+        if path in rewrites or not any(glob_match(g, path) for g in grow_only) \
+                or any(glob_match(g, path) for g in shrink_only):
+            continue
+        # A new file gives (0, 0). One taken out of the index and written again gives its old lines.
+        counts = _numstat(root, path)
+        if files[path] == "D" or counts is None or counts[1] > 0:
+            failures.append({"kind": "grow-only", "path": path, "deleted": files[path] == "D",
+                             "removedLines": None if counts is None else counts[1]})
+    return failures
+
+
 def shrink_only_failures(root, files, shrink_only):
     failures = []
     for path in sorted(files):
@@ -440,23 +485,14 @@ def shrink_only_failures(root, files, shrink_only):
             failures.append({"kind": "shrink-only", "path": path,
                              "addedLines": _count_lines(os.path.join(root, path))})
             continue
-        out = git_text(["diff", "--numstat", "--no-renames", "HEAD", "--", path], root)
-        added = 0
-        binary = False
-        for line in out.splitlines():
-            first = line.split("\t", 1)[0]
-            if first == "-":
-                binary = True
-            elif first.isdigit():
-                added += int(first)
-        if binary:
-            failures.append({"kind": "shrink-only", "path": path, "addedLines": None})
-        elif added > 0:
-            failures.append({"kind": "shrink-only", "path": path, "addedLines": added})
+        counts = _numstat(root, path)
+        if counts is None or counts[0] > 0:
+            failures.append({"kind": "shrink-only", "path": path,
+                             "addedLines": None if counts is None else counts[0]})
     return failures
 
 
-def judge_paths(root, files, doc, rows, chunk, config):
+def judge_paths(root, files, doc, rows, chunk, config, rewrites):
     """Steps 3-6. Returns (failures, authorized_protected)."""
     failures = []
     authorized = []
@@ -478,6 +514,8 @@ def judge_paths(root, files, doc, rows, chunk, config):
             else:
                 failures.append({"kind": "protected", "path": path})
     failures.extend(shrink_only_failures(root, judged, shrink_only))
+    allowed = {path for number, path in rewrites if chunk == "all" or number == chunk}
+    failures.extend(grow_only_failures(root, judged, config["growOnlyPaths"], shrink_only, allowed))
     for path in sorted(judged):
         if any(glob_match(g, path) for g in shrink_only):
             continue
@@ -508,7 +546,7 @@ def write_report(path, report):
 def _label(mode, chunk, attempt):
     if mode == "chunk":
         return f"(chunk {chunk}, attempt {attempt})"
-    return "(all)" if mode == "all" else "(preflight)"
+    return f"({mode})"
 
 
 def _seconds_text(value):
@@ -531,6 +569,8 @@ def summary_lines(report, report_path, label, timeouts):
     elif report["mode"] == "preflight":
         groups = ([f"authorized protected: chunk {e['chunk']}: {e['path']}"
                    for e in report["authorizedProtected"]]
+                  + [f"existing tests may change: chunk {e['chunk']}: {e['path']}"
+                     for e in report["authorizedRewrites"]]
                   + [f"warning: chunk {e['chunk']}: {e['path']} names no file in the repo root"
                      for e in report["warnings"]]
                   + [f"dirty: {p}" for p in report["dirtyFiles"]])
@@ -552,6 +592,11 @@ def summary_lines(report, report_path, label, timeouts):
                 added = failure["addedLines"]
                 extra = "binary or undecodable" if added is None else f"+{added} lines"
                 path_lines.append(f"shrink-only: {failure['path']} ({extra})")
+            elif kind == "grow-only":
+                removed = failure["removedLines"]
+                extra = ("deleted" if failure["deleted"] else "binary" if removed is None
+                         else f"-{removed} lines")
+                path_lines.append(f"grow-only: {failure['path']} ({extra})")
             else:
                 path_lines.append(f"{kind}: {failure['path']}")
         if len(path_lines) > SUMMARY_MAX_PATH_LINES:
@@ -584,7 +629,8 @@ def run_chunk_mode(args, root, doc, report):
         raise GuardrailError(f"--base {args.base} is not a commit")
     base_full = resolved.stdout.decode("ascii", "replace").strip()
     config = load_config(root, base_full)
-    rows = parse_implementation_table(show_from_commit(root, base_full, doc, "doc"))
+    doc_text = show_from_commit(root, base_full, doc, "doc")
+    rows = parse_implementation_table(doc_text)
     if args.chunk != "all" and not any(number == args.chunk for number, _ in rows):
         raise GuardrailError(f"Implementation table has no rows for chunk {args.chunk}")
     shell = select_shell()
@@ -598,7 +644,39 @@ def run_chunk_mode(args, root, doc, report):
         return config
     files = changed_files(root)
     report["changedFiles"] = sorted(files)
-    failures, authorized = judge_paths(root, files, doc, rows, args.chunk, config)
+    failures, authorized = judge_paths(root, files, doc, rows, args.chunk, config,
+                                       parse_rewrites(doc_text))
+    report["authorizedProtected"] = sorted(authorized)
+    if not failures:
+        checks_run, failures = run_checks(config, root, shell)
+        report["checksRun"] = checks_run
+    report["failures"] = sort_failures(failures)
+    report["result"] = "fail" if failures else "pass"
+    return config
+
+
+def run_change_mode(args, root, report):
+    """A change without a design doc: like chunk mode, but nothing says which files belong to it, so
+    there is no scope. Only --allow lets a protected file or an existing test change."""
+    resolved = git(["rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}"], root, check=False)
+    if resolved.returncode != 0:
+        raise GuardrailError(f"--base {args.base} is not a commit")
+    base_full = resolved.stdout.decode("ascii", "replace").strip()
+    config = load_config(root, base_full)
+    shell = select_shell()
+    report.update({"base": base_full, "shell": shell, "result": "pass", "changedFiles": [],
+                   "authorizedProtected": [], "failures": [], "checksRun": []})
+    head = git_text(["rev-parse", "HEAD"], root)
+    if head != base_full:
+        report["result"] = "fail"
+        report["failures"] = [{"kind": "unexpected-commit", "head": head}]
+        return config
+    files = changed_files(root)
+    report["changedFiles"] = sorted(files)
+    allow = args.allow or []
+    failures, authorized = judge_paths(root, files, None, [(0, allow)], "all", config,
+                                       {(0, path) for path in allow})
+    failures = [f for f in failures if f["kind"] != "scope"]
     report["authorizedProtected"] = sorted(authorized)
     if not failures:
         checks_run, failures = run_checks(config, root, shell)
@@ -621,7 +699,8 @@ def run_all_mode(root, report):
 
 def run_preflight_mode(root, doc, report):
     config = load_config(root, "HEAD")
-    rows = parse_implementation_table(show_from_commit(root, "HEAD", doc, "doc"))
+    doc_text = show_from_commit(root, "HEAD", doc, "doc")
+    rows = parse_implementation_table(doc_text)
     authorized = set()
     warnings = set()
     for number, tokens in rows:
@@ -634,6 +713,9 @@ def run_preflight_mode(root, doc, report):
     report.update({
         "doc": doc, "result": "pass",
         "authorizedProtected": [{"chunk": c, "path": p} for c, p in sorted(authorized)],
+        "authorizedRewrites": [
+            {"chunk": c, "path": p} for c, p in sorted(parse_rewrites(doc_text))
+            if any(glob_match(g, p) for g in config["growOnlyPaths"])],
         "warnings": [{"chunk": c, "path": p} for c, p in sorted(warnings)],
         "dirtyFiles": sorted(changed_files(root)),
     })
@@ -661,14 +743,25 @@ def parse_args(argv):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--chunk", type=_chunk_arg, help="chunk number, or 'all' for every chunk's rows")
     mode.add_argument("--all", action="store_true", help="run only the checks")
+    mode.add_argument("--change", action="store_true",
+                      help="judge the uncommitted change of a small ticket, which has no design doc")
     mode.add_argument("--preflight", action="store_true",
                       help="validate config and table, list authorized protected paths and dirty files")
     parser.add_argument("--doc", help="design doc path")
     parser.add_argument("--base", help="commit recorded before the implementer dispatch")
     parser.add_argument("--attempt", type=_positive_int, help="attempt number, copied into the report")
+    parser.add_argument("--allow", action="append", metavar="PATH",
+                        help="with --change: a protected file or existing test that the user lets change")
     parser.add_argument("--report", required=True, help="JSON report path")
     args = parser.parse_args(argv)
-    if args.chunk is not None:
+    if args.allow and not args.change:
+        parser.error("--allow needs --change")
+    if args.change:
+        if args.base is None:
+            parser.error("--change requires --base")
+        if args.doc is not None or args.attempt is not None:
+            parser.error("--change takes no --doc or --attempt")
+    elif args.chunk is not None:
         missing = [name for name in ("doc", "base", "attempt") if getattr(args, name) is None]
         if missing:
             parser.error("--chunk requires " + ", ".join("--" + m for m in missing))
@@ -692,7 +785,8 @@ def _on_signal(signum, frame):
 
 def main(argv=None):
     args = parse_args(argv)
-    mode = "chunk" if args.chunk is not None else "all" if args.all else "preflight"
+    mode = ("chunk" if args.chunk is not None else "change" if args.change else "all" if args.all
+            else "preflight")
     start_dir = os.getcwd()
     report_path = os.path.join(start_dir, args.report)
     try:
@@ -720,6 +814,8 @@ def main(argv=None):
             doc = rel.replace(os.sep, "/")
         if mode == "chunk":
             config = run_chunk_mode(args, root, doc, report)
+        elif mode == "change":
+            config = run_change_mode(args, root, report)
         elif mode == "all":
             config = run_all_mode(root, report)
         else:

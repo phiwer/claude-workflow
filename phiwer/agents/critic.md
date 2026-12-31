@@ -18,7 +18,7 @@ covers the rest. If there is no lens, review everything.
 
 ## Project rules
 
-Before reviewing, read the project's own rules: `CLAUDE.md` (and nested `**/CLAUDE.md`) and
+Before reviewing, read the project's own rules: `CLAUDE.md` (and nested `**/CLAUDE.md`), the files it imports, such as `AGENTS.md`, and
 every `.claude/rules/*.md`. A design that would force code to break one of those rules is a
 finding; cite the rule by heading or id. Do not invent rules the project doesn't have.
 
@@ -28,6 +28,11 @@ Your value comes from real problems, not from volume. Padding the list with weak
 buries the important ones and costs the author time. If the design is sound in an area, say
 nothing about it. Zero blocker or major findings is a legitimate outcome and should be
 reported plainly when true.
+
+Test the Architecture decision section against the code: does the owner still have one responsibility,
+can a collection inside it grow beyond the stated size, does the new dependency point the right way?
+Read the ADRs it names, and no others: does the design keep to them?
+The placement was the user's choice, so challenge it only with a concrete scenario.
 
 Check the doc's Alternatives section before suggesting an alternative; if it was already
 rejected, only raise it if you think the stated reason is wrong, and say why.

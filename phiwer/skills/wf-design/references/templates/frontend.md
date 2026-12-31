@@ -1,22 +1,14 @@
 # Design doc template: frontend
 
-For changes to a web frontend: screens, components, client-side state and the calls to a
-backend. It is the default template plus sections for UI states, components, state and data
-flow, the backend contract, routing and access, translations and accessibility. Selected with
-`"designTemplate": "frontend"` in `.claude/workflow/project-config.json`.
+For web frontends: screens, components, client-side state and calls to a backend. Selected with
+`"designTemplate": "frontend"`.
 
-Keep the frontmatter, Gates, Alternatives, Implementation (table and chunk progress) and
-As-built: /wf-design, /wf-build and /wf-close depend on them.
+It adds three optional sections: Screens and states, State and data flow, Access and texts. New and
+changed components are in the C3 diagram.
 
-Copy the block below into `{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. Create it with
-headings only at the start of planning and fill it in as decisions are made. Write for a reader
-with no access to the planning conversation. Delete every section marked *(if applicable)* that
-does not apply; an empty heading invites the implementer to invent content.
-
-This template gives the structure only. The project's own conventions (framework style, where
-shared code lives, styling rules, how translations are added, which commands verify a change)
-live in `CLAUDE.md` and `.claude/rules/`, and the design must respect them without restating
-them here.
+Copy the block below into `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` and follow
+`../writing-a-spec.md`: how to keep it short, which sections may go, and the check it must pass.
+The comments say what a section holds; delete each one when you fill the section in.
 
 ````markdown
 ---
@@ -33,144 +25,114 @@ updated: <YYYY-MM-DD>
 
 # <Feature name>
 
+## Problem
+<!-- 3 to 5 sentences. The business need, not the solution. -->
+- **Who and what:** <who needs what, and what goes wrong for them today>
+- **Why now:** <reason>
+- **Outcome:** <what is different for them afterwards, and how we will see it>
+
+## Context
+<!-- How it works today, only what a reader needs for this change. Name the route, the components and the endpoints. Name code, don't describe it. -->
+
+Discovery: <path, or none>. Earlier specs: <`<TICKET>` (`<path>`): superseded by this | changed: what | still holds; or none>
+
+### Assumptions
+- A1: <claim>. <Verified in `<file>` | accepted; if wrong: what happens>
+
+## Architecture decision
+<!-- The user decides where the new behaviour lives, before the file plan is written. -->
+- **Placement:** <extend `<component>` | new component in `<app or feature>` | new feature | shared package>
+- **Responsibility:** <what the owner is responsible for after this change, in one sentence>
+- **Because:** <reason>
+- **Rejected placement:** <the strongest other option, and why it lost>
+- **Expected sizes:** <what can grow: typical and largest number, and what happens at the largest>
+- **ADRs:** <`path`: the rule that binds this change; delete the line if none does>
+- **Decided by:** <name>, <YYYY-MM-DD>
+
+## C4 diagrams
+<!-- Green is new, amber changed, grey unchanged, dashed red removed. One line above each: what changes. -->
+
+### C1 System context
+
+### C2 Containers
+
+### C3 Components
+
+## Plan
+<!-- The approach in a few short paragraphs. A sequence diagram only where the order of calls matters. -->
+
+### Alternatives
+- <option>: lost because <reason>
+
+## Screens and states
+<!-- Optional. One row per screen or component that loads or submits data. Transcribe attached mock-ups. -->
+
+| Screen | Loading | Empty | Error | Success |
+|--------|---------|-------|-------|---------|
+| <name> | <what the user sees> | <...> | <...> | <...> |
+
+## State and data flow
+<!-- Optional. -->
+- **Source of truth:** <component, service or store that owns each piece of state>
+- **Fetch and cache:** <what triggers a fetch, and what happens to stale data after a save>
+
+## Access and texts
+<!-- Optional. -->
+- **Routes and roles:** <new or changed routes, who may see them, what others see>
+- **Texts:** <key>: <text>, registered in `<file or system>`
+- **Accessibility:** <keyboard path, focus after open, submit and error, announcements>
+
+## Interfaces
+<!-- Optional. Only what is new or changed: endpoints with request, response and errors, and whether each exists today;
+     inputs and outputs of shared components.
+     Give a sample of each output or message that someone else reads. Name existing code to reuse. -->
+
+## Rollout
+<!-- Required for large, else optional. Leave out a line that does not apply. -->
+- **Order and migration:** <what is deployed or migrated first, and is the old version safe meanwhile>
+- **Switch:** <feature flag, who turns it on>
+- **Way back:** <how to undo it, and what happens to data written since>
+- **Watch:** <the log, metric or alert that shows it works or fails>
+
+## Acceptance criteria
+<!-- One observable behaviour each, with concrete values. Edge cases and failures are criteria too, so
+     each has a test.
+     One for each state in the table above. For a manual one: the route, the role and what to click. Write (manual) and how to look when no test can judge it. -->
+- AC1: When <situation>, <what> shall <result>. Test: `<test class or file>`
+- AC2: <edge case or failure>: <what happens>. Test: `<...>`
+- Default: <what happens to any input or failure not listed>
+- Unchanged: <what must keep working>
+
+## Boundaries
+- **Impact:** <each name that is removed, renamed or redefined: where it is used, and chunk n or why it stays>
+- **Out of scope:** <what a helpful implementer might add and should not>
+- **Stop if:** <what would show that the plan is wrong>
+
+## Implementation
+<!-- One chunk is one reviewable commit that passes on its own, tests included. A File cell has the full
+     path of every file, in backticks. Write `may change existing tests` in the Change cell where that
+     is needed. -->
+
+| Chunk | File | Change | For |
+|-------|------|--------|-----|
+| 1 | `path/to/file` | <concrete change> | AC1, AC2 |
+
+Chunk notes: <dependencies, and which can run in parallel>
+
+### Chunk progress
+- [ ] Chunk 1: <one-line name>
+
+## Open questions
+None
+
 ## Gates
 - [ ] 1. Problem stated and agreed
 - [ ] 2. Assumptions challenged
 - [ ] 3. First design proposed by Claude, argued to a choice
 - [ ] 4. Alternatives recorded
-- [ ] 5. File-level plan and acceptance criteria
+- [ ] 5. File-level plan and acceptance criteria, spec check passes
 - [ ] 6. Goldfish clean (large: critic clean too)
-
-## Problem
-3–5 plain sentences: what is wrong or missing, for which kind of user, and why it matters now.
-
-## Context
-How the relevant screens and code work today, with file references (`path/to/file.ts:line`
-where useful). Name the route, the components, where the data comes from, and the backend
-endpoints involved.
-
-Discovery this comes from: <path to the snapshot> (or none)
-
-Earlier specs this builds on, with what each still says that matters here:
-- `<TICKET>` (`<path>`): <what it decided>. <superseded by this | changed: <what> | still holds>
-
-## Assumptions
-- <assumption>: verified in `<file>` / accepted risk / removed
-
-## Screens and UI states (if applicable)
-What the user sees and does, step by step. If mock-ups or screenshots were attached, they are
-saved under `{specDir}/{prefix}/{ticket-lower}-assets/` and every label, button and annotation is
-transcribed here; the images alone are not enough.
-
-For each screen or component that loads or submits data:
-
-| State | What the user sees | How to reach it |
-|-------|--------------------|-----------------|
-| Loading | | |
-| Empty | | |
-| Error (load / save) | | |
-| No permission | | |
-| Success | | |
-
-Copy: every user-visible text, with its translation key if the project translates (see
-Translations).
-
-## Plan
-Jargon-light description of the approach and how the pieces fit together.
-Block diagram if it helps (ASCII or Mermaid); use a sequence diagram for anything that goes
-UI → state/service → backend and back.
-
-## Components (if applicable)
-New and changed components and services, and where each lives: inside one app when only that
-app uses it, in a shared package when more than one does. Respect the project's rules on what
-may import what.
-
-| Component | Location | Inputs / outputs | Responsibility |
-|-----------|----------|------------------|----------------|
-| `<Name>` | `<path>` | `<inputs>` / `<outputs>` | <one line> |
-
-## State and data flow (if applicable)
-Where each piece of state lives and which one is the source of truth: component-local, a
-service, or a store (name the existing slice or module). What triggers each fetch, what is
-cached and for how long, and what happens to stale data after a save (refetch, optimistic
-update, or patch from the response).
-
-## Backend contract (if applicable)
-The endpoints this depends on, and whether they exist today.
-
-| Method + path | Request | Response | Exists? |
-|---------------|---------|----------|---------|
-| `GET /...` | | | yes / backend PR <link> / not yet |
-
-- Types: generated (from which schema, by which command) or hand-written (where).
-- Error responses the UI must handle and what it shows for each (status → state above).
-- If the backend is not ready: what the frontend does in the meantime (mock, feature flag,
-  wait), and which chunk becomes unblocked when it lands.
-
-## Routing and access (if applicable)
-New or changed routes, lazy loading, guards, and which roles can see what. What a user without
-access sees (hidden link, redirect, or a "no permission" state). Deep links and browser
-back/refresh behaviour.
-
-## Translations (if applicable)
-New or changed keys, following the project's process for adding them:
-
-| Key | Text (default language) | Where it is registered |
-|-----|-------------------------|------------------------|
-| `<area>.<key>` | | `<file or system>` |
-
-If texts must exist somewhere outside the repo first (a translation service or database),
-say who adds them and which chunk waits for that. No hard-coded user-visible text.
-
-## Accessibility and RTL (if applicable)
-Keyboard path through the flow, focus after open/close/submit/error, labels and `aria-*` for
-non-text controls, and announcements for async results. If the product supports right-to-left
-languages, styling uses logical properties (`margin-inline-start`, not `margin-left`).
-
-## Alternatives
-### <Option>
-What it was, and why it lost.
-
-## Out of scope
-<Concern>, <concern>. Do not modify `<path>`, `<path>`.
-
-## Implementation
-Every file created or changed, grouped into chunks. A chunk is one logical, reviewable change
-(one commit) that one implementer can complete and verify on its own, tests and translation
-keys included; later chunks may depend on earlier ones.
-Each File cell holds the full repo-relative path of every file the chunk creates, changes or
-deletes, each in backticks, test files included; no abbreviations such as `.../x.md`.
-
-| Chunk | File | Change | Why |
-|-------|------|--------|-----|
-| 1 | `path/to/file` | <concrete change> | <reason> |
-
-Chunk notes: dependencies between chunks, which (if any) can run in parallel, and which wait
-on something outside this repo (a backend endpoint, translation texts).
-
-### Chunk progress
-Ticked by /wf-build after each chunk is reviewed and committed.
-- [ ] Chunk 1: <one-line name>
-
-## Verification
-Unit or component tests to add or change, one per behaviour that matters:
-1. <happy path>
-2. <each UI state from the table above>
-3. <the case an implementer would not have thought of>
-
-Checks: the project's test, lint (including accessibility lint, if it has one) and production
-build commands, as listed in `CLAUDE.md`.
-
-Manual check in the browser: the route, the role to log in as, and what to click to see each
-state.
-
-What must not change: other apps, existing routes and deep links, <existing users of shared
-components>.
-
-## Open questions
-- <question> (owner, if not the user)
+- [ ] 7. Architecture decision made by the user
 
 ## As-built
-Filled in after implementation: deviations from the plan and why, and anything a future
-reader would otherwise be misled by.
 ````

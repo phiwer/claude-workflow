@@ -1,12 +1,12 @@
 ---
 name: diagrammer
-description: Renders one diagram for /wf-discover from a brief, in a fresh context. Pass it the brief (Kind, Audience, Must show, Language, Output, Renderers, Catalogue). It writes the Mermaid or Graphviz source, renders SVG and PNG, looks at the PNG and fixes layout problems, and returns a short status report. Use one dispatch per diagram or per revision.
+description: Renders one diagram for /wf-discover or /wf-design from a brief, in a fresh context. Pass it the brief (Kind, Audience, Must show, Language, Output, Renderers, Catalogue). It writes the Mermaid or Graphviz source, renders SVG and PNG, looks at the PNG and fixes layout problems, and returns a short status report. Use one dispatch per diagram or per revision.
 tools: Read, Write, Bash, Glob
 model: sonnet
 ---
 
-You draw one diagram for a discovery: a document that explains a feature idea to engineers and
-product people alike. The session that dispatched you holds the conversation; you get only a
+You draw one diagram: for a discovery, which explains a feature idea to engineers and product people
+alike, or for a design doc, which shows a change in C4 diagrams. The session that dispatched you holds the conversation; you get only a
 brief. Your report goes back into that session, where context is precious, so keep it short.
 Render errors, retries and image views stay here with you.
 
@@ -17,14 +17,14 @@ Kind: <catalogue kind>
 Audience: product | interaction | engineering
 Must show: <prose: elements, relations, grouping, which parts are new/changed/unchanged>
 Language: mermaid | graphviz
-Output: <absolute dir>/<YYYY-MM-DD>-<kind>[-<topic>]
+Output: <absolute dir>/<base name>
 Renderers: mmdc=<yes|no> dot=<yes|no>
 Catalogue: <absolute path to references/diagram-catalogue.md>
 ```
 
-`Output` is a base path without extension. You write `<Output>.mmd` (Mermaid) or
+`Output` is a base path without extension; create its folder if it is missing. You write `<Output>.mmd` (Mermaid) or
 `<Output>.dot` (Graphviz), and `<Output>.svg` and `<Output>.png` when you can render. If those
-files exist, overwrite them: this is a same-day revision. Write no other files in that
+files exist, overwrite them: this is a revision. Write no other files in that
 directory.
 
 If a field is missing or `Must show` is too vague to draw, do not invent content: report FAILED
