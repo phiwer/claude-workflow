@@ -1,7 +1,7 @@
 ---
 title: Refuse a commit that has not passed the guardrails
 ticket: CW-4
-status: approved
+status: built
 superseded-by:
 tier: large
 implementer: opus
@@ -316,3 +316,24 @@ Chunk notes: 2 needs 1.
   record that cannot be removed gives only a warning; it counts only if the files are again exactly those that passed.
 - Review pass 2 was CLEAN. Its three minor findings are accepted limits, now under Out of scope: `pushd missing; git commit`, a commit after `popd` with `cwd`
   outside the repo (both were refused before the fix of pass 1), and `git add --chmod` in an earlier command.
+- Close: AC15 passed with Claude Code and this branch's plugin in throwaway repos. Headless sessions were refused in a fresh session, after a resume and
+  in a subagent. The user confirmed the question for a protected file in auto mode.
+- Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-9 added, CW-4 ticked) and the token ledger.
+
+## Retrospective
+- **Gaps:** the implementer found common commands that are refused and four ways past the gate that the doc did not name; the build review found two
+  more (`git add --chmod`, `pushd`). Two goldfish and two critic rounds had missed them: ways around a command parser show up when it is run.
+- **Went well:** two chunks, no stop, both review passes CLEAN. The live hook could be tried headless, which left one manual step for the user.
+- **To change:** the fix for `pushd` let through two rare forms that were refused before. The reviewer saw it by running the old and the new gate side by side.
+- Seen once: a fix for a minor review finding that opens a new hole, because only the reported case was tested.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 6 | 107,243 | 7,197,239 |
+| wf-build | 4 | 96,207 | 3,692,746 |
+| wf-close | 0 | 3,681 | 690,784 |
+| **grand total** |  | **207,131** | **11,580,769** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._

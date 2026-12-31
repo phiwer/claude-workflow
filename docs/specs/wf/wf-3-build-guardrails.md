@@ -1071,6 +1071,8 @@ reader would otherwise be misled by.
   the test names to cases 1-26 and the chunk 2 list; the Windows kill path is excluded by the
   doc); the chunk 2-4 greps, the frontmatter check, version 2.13.0 and "existing scripts
   unchanged" were re-run at close and pass.
+- Changed by CW-4 (docs/specs/archive/cw/cw-4-commit-gate.md): the stated limit that the session can skip the script is gone; a hook refuses a commit
+  without a pass.
 
 ## Retrospective
 - **Doc gaps found at build:** the plan placed the `/wf-build` Step 0 guardrail work "after the
