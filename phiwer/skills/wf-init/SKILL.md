@@ -43,8 +43,7 @@ reads it and, on a verified setup, adds only the `jira` key.
 - Set a flag `replaceAgents=true` if user selects "Re-run full setup"
 - Set a flag `upgradeOnly=true` if user selects "Upgrade agents to current template". In that
   case **skip Steps 1, 2 and 3** (no stack detection, no agent proposal, no generation — the
-  agent roster is whatever the project already has) and run Step 3U instead, then Step 4b,
-  then continue from Step 5. Leave `project-config.json` untouched, with one exception: if it
+  agent roster is whatever the project already has) and run Step 3U instead, then continue from Step 5. Leave `project-config.json` untouched, with one exception: if it
   exists and has no `jira` block, offer Step 4J once (a first question "Use Jira?"; on no, change
   nothing) and, on a verified setup, add only the `jira` block to the config.
 
@@ -267,16 +266,6 @@ one at the repo root: `ROADMAP.md`, `BACKLOG.md`, `TODO.md`.
   "Yes, use {file} (Recommended)" and "No, tickets live in an issue tracker". Set
   `roadmapFile` only on yes.
 
-Then ask whether specs are kept after a ticket closes:
-
-Use AskUserQuestion:
-- header: "Keep specs?"
-- question: "Should /wf-close keep a ticket's spec in the repo, or delete it once the ticket is closed? Deleting suits repos that don't want specs at all; the retrospective and rule updates are still harvested first, and git history keeps the file."
-- option1: label="Keep specs (Recommended)", description="The spec stays in {specDir} as history; later /wf-design sessions read it"
-- option2: label="Delete on close", description="/wf-close deletes the spec (and its assets folder) after harvesting it; only the token ledger remains"
-
-Set `deleteSpecOnClose` to `true` only for "Delete on close"; otherwise omit the key.
-
 Then ask about the design doc template:
 
 The plugin bundles three templates (in `/wf-design`'s `references/templates/`). Recommend one
@@ -311,16 +300,16 @@ Set `worktreesEnabled` to `true` or `false` accordingly.
 
 Then ask about guardrails (full setup only; this step is skipped in `upgradeOnly` mode, and
 existing projects add the file by hand from the README example). Guardrails are deterministic
-checks that `/wf-build` runs on every chunk before it commits; the rules are in
+checks that every chunk of `/wf-build` has to pass before its implementer commits it; the rules are in
 `{SKILL_DIR}/../../references/guardrails.md` (read it first if the user says yes).
 
 If `.claude/guardrails.json` already exists, do not ask: say it exists, leave it untouched and
 count its `checks` for Step 7.
 Otherwise use AskUserQuestion:
 - header: "Guardrails?"
-- question: "Run deterministic guardrails on every chunk in /wf-build? A committed .claude/guardrails.json lists check commands (compile, architecture tests, tests) and protected paths. /wf-build runs them after each implementer, retries a failing chunk up to maxAttempts times and does not commit it until they pass. Chunks are then built one at a time."
+- question: "Run deterministic guardrails on every chunk in /wf-build? A committed .claude/guardrails.json lists check commands (compile, architecture tests, tests) and protected paths. The implementer of a chunk runs them, repairs what fails, and commits the chunk only after a pass; after maxAttempts failed runs it stops and you decide."
 - option1: label="Yes — write .claude/guardrails.json", description="Shared with the team; active once committed"
-- option2: label="No — skip", description="No guardrails; /wf-build reviews and commits as before"
+- option2: label="No — skip", description="No guardrails; the implementer runs the project's tests before it commits"
 
 On yes:
 1. Propose the checks: from the test and static-analysis commands in `CLAUDE.md` and the build
@@ -347,7 +336,7 @@ On yes:
    its links alive, checks the ADRs, and finds finished specs that were not archived. On yes, copy
    `{SKILL_DIR}/../../scripts/check-docs.py` to `.claude/checks/check-docs.py` (CI has no plugin) and use
    `python3 .claude/checks/check-docs.py`, with `--adr-dir <folder>` if the project has ADRs, and
-   `--spec-dir {specDir}` unless specs are deleted on close or kept out of git. Run it once. If it finds
+   `--spec-dir {specDir}`. Run it once. If it finds
    problems, show them and let the user choose between fixing them now and leaving the check out for now:
    with an old problem in it, every build would fail. Finished specs outside the archive are fixed with
    `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" --all --spec-dir "{specDir}"`. Tell the user to commit
@@ -365,7 +354,7 @@ Then ask whether the workflow files are shared with the team:
 Use AskUserQuestion:
 - header: "Share files?"
 - question: "Should the workflow files be committed for your teammates, or stay local to your clone? Agents in `.claude/agents/` load in every Claude Code session in the repo, so committing them adds them for everyone."
-- option1: label="Local only (Recommended when colleagues don't use this workflow)", description="Hide agents, context excerpts, config, specs and a project template via .git/info/exclude (per clone, no shared file touched). Nothing shows in git status."
+- option1: label="Local only (Recommended when colleagues don't use this workflow)", description="Hide agents, context excerpts, config, discoveries and a project template via .git/info/exclude (per clone, no shared file touched). Specs and the token ledger are still committed: the workflow reads a ticket's state from them."
 - option2: label="Share with the team", description="Agents, context and specs can be committed; only .claude/workflow/ is added to .gitignore"
 
 Set `localOnly` to `true` or `false`. Do not store it in `project-config.json`.
@@ -421,7 +410,6 @@ Write `.claude/workflow/project-config.json`:
   "specDir": "{specDir}",
   "designTemplate": "{default | frontend | ddd-hexagonal | path}",
   "roadmapFile": "{path, only if the user chose one; otherwise omit the key}",
-  "deleteSpecOnClose": {true, only if the user chose it; otherwise omit the key},
   "worktreesEnabled": {true or false},
   "agy": {the block, only if the user said yes; otherwise omit the key},
   "jira": {the block from Step 4J, in the schema of references/jira.md; omit the key if the user said no}
@@ -429,7 +417,7 @@ Write `.claude/workflow/project-config.json`:
 ```
 
 Then keep the right files out of git. `.claude/workflow/` holds machine-local config
-(`project-config.json`) and transient per-feature state (`{FEATURE-ID}-context.json`), so it is
+(`project-config.json`) and transient files of the tickets in flight, so it is
 never shared. Run `git rev-parse --is-inside-work-tree 2>/dev/null` first; if it does not print
 `true`, skip this.
 
@@ -443,40 +431,14 @@ never shared. Run `git rev-parse --is-inside-work-tree 2>/dev/null` first; if it
 (`git rev-parse --git-path info/exclude`; it is per clone and never pushed), skipping lines
 already present:
 - `.claude/workflow/`, `.claude/agents/`, `.claude/context/`
-- `{specDir}/` (and, if `{specDir}` is a path inside the repo, nothing else for specs)
 - `{discoveryDir}/` (`discoveryDir` from the config, default `docs/discovery/`), where
   `/wf-discover` writes its docs and diagrams
 - the project template's path, if `designTemplate` is a path inside the repo
+Never add `{specDir}/`: specs and the token ledger have to be committed.
 Then run `git status --short` and tell the user what is still visible. Exclude rules do not
 hide files that are already tracked, so report any workflow file git already tracks instead of
 claiming it is hidden. Also tell the user the agents still load in their own sessions in this
 repo; only teammates are unaffected.
-
-### Step 4b: Move specs to the per-prefix layout
-
-Before 2.5, specs went into a flat `designDir` (default `docs/design`). Now each lives in
-`{specDir}/{prefix}/`, where `{prefix}` is the ticket ID's part before the first `-`,
-lowercased (`TRA-1544` → `tra`). Runs in every mode, including the agent upgrade.
-
-1. `{legacyDocDir}` = the config's `designDir` if set, else `docs/design`. If it does not
-   exist, or is the same folder as `{specDir}`, skip this step.
-2. Specs are the `{legacyDocDir}/*.md` files whose frontmatter has a `ticket:`. Leave every
-   other file (templates, notes) where it is, and list them for the user.
-3. Leave specs of tickets still in flight: those with a context file in (`{GIT_MAIN_ROOT}` =
-   `git worktree list 2>/dev/null | head -1 | awk '{print $1}'`)
-   `{GIT_MAIN_ROOT}/.claude/workflow/` or `{GIT_MAIN_ROOT}/.claude/worktrees/*/.claude/workflow/`.
-   `/wf-close` moves each one when its ticket closes.
-4. If any specs remain to move, use AskUserQuestion:
-   - header: "Move specs"
-   - question: "Found {n} specs in {legacyDocDir}. Move them to {specDir}/<ticket prefix>/, e.g.
-     {specDir}/tra/tra-1544-short-name.md? ({m} in-flight tickets stay until /wf-close.)"
-   - option1: label="Move them (Recommended)", description="git mv for tracked files, mv for untracked ones, including each ticket's -assets folder. Nothing is committed."
-   - option2: label="Leave them", description="They are still found where they are; /wf-init asks again next time"
-5. On "Move them": move each spec and its `{ticket-lower}-assets/` folder to
-   `{specDir}/{prefix}/`, with `git mv` if tracked, else `mv`. Then find links to the old
-   paths in Markdown files (`CLAUDE.md`, `.claude/rules/`, other specs; relative links too,
-   searching by file name) and update them. Do not commit; list what moved and which links
-   changed, and tell the user to commit it as its own change.
 
 ### Step 5: Write Skill Permissions
 
@@ -492,7 +454,6 @@ each of these entries to the `allow` array if not already present:
 "Skill(wf-design)"
 "Skill(wf-build)"
 "Skill(wf-close)"
-"Skill(wf-clear-context)"
 ```
 
 If a `jira` block with `enabled: true` was saved in Step 4J, also add `"mcp__{server}"` (matches every tool of that
@@ -575,20 +536,17 @@ Otherwise display:
 - Discovery directory: {discoveryDir, default docs/discovery}
 - Design doc template: {designTemplate}
 - Roadmap file: {roadmapFile, or "none"}
-- Specs on close: {deleted by /wf-close | kept}
 - Jira: {enabled via {mcpServer}, project {projectKey} | disabled | not used}
 - Guardrails: {configured (.claude/guardrails.json, {N} checks; active once committed) | not configured}
 - Token ledger: {specDir}/token-ledger/{TICKET}.csv (created on the first /wf-design — commit it like
   any other file; it's the only durable, structured, cross-feature record of what each phase
-  cost and who ran it, unlike the per-feature context.json which is gitignored and deleted by
-  /wf-close)
+  cost and who ran it)
 
 ### Available commands
 - /wf-discover          Explore and communicate an idea with diagrams, ending in tasks (optional, before /wf-design)
 - /wf-design            Plan a ticket (default) — design doc, goldfish test, critic, your approval
 - /wf-build             Implement the approved doc chunk by chunk (fresh session)
 - /wf-close             Verify against the doc, as-built, retrospective, rule updates, token totals
-- /wf-clear-context     Clear workflow context to start fresh
 ```
 
 If neither `CLAUDE.md` nor `AGENTS.md` exists, or they name no build and test commands, also display:

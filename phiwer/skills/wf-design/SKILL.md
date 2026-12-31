@@ -27,6 +27,13 @@ images. Treat the description as the primary definition of the work. If no ticke
 ask for one (it names the doc, the worktree, the ledger row and the commit prefix). With
 `jira.enabled` (Step 0), don't ask here: Step 2b does, after it has offered to create a ticket.
 
+Where the ticket stands:
+
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`
+
+If it says `none given`, run `python3 "{SKILL_DIR}/../../scripts/ticket.py" {TICKET}` as soon as you have the ID, and act on
+that (Step 1).
+
 ## Step 0: Config
 
 Read `.claude/workflow/project-config.json` (defaults if absent):
@@ -34,8 +41,6 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `designTemplate` = `default`
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
   an issue tracker. Unset means no roadmap is read.
-- `deleteSpecOnClose` = `false`. When `true`, `/wf-close` deletes the ticket's spec once it has
-  harvested it, for projects that don't keep specs in the repo.
 - `worktreesEnabled` = `false`
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
@@ -45,18 +50,15 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
   feature slug, with dated snapshots); read only, see Step 1.
 
-Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`. The
-context file is `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`.
+Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`.
+A worktree may have no `project-config.json`: then read the one in `{GIT_MAIN_ROOT}`.
 
 **Spec layout.** Specs (the design docs this skill writes) are grouped by ticket prefix, so
 each team's specs share a folder: `{prefix}` is the ticket ID's part before the first `-`,
 lowercased (`TRA-1544` → `tra`), and the spec is
 `{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file per
 ticket, `{specDir}/token-ledger/{TICKET}.csv`, so parallel branches never edit the same file.
-Versions before 2.5 wrote specs to a flat `designDir`
-(default `docs/design`); `{legacyDocDir}` = the config's `designDir` if set, else
-`docs/design`. A spec still there is found and worked on in place; `/wf-init` moves the
-finished ones. `/wf-close` moves every finished spec to `{specDir}/archive/{prefix}/`, so what is outside
+`/wf-close` moves every finished spec to `{specDir}/archive/{prefix}/`, so what is outside
 the archive is still open.
 
 Resolve `designTemplate` to an absolute path `{templatePath}` now, before any worktree:
@@ -69,27 +71,27 @@ Resolve `designTemplate` to an absolute path `{templatePath}` now, before any wo
 - If the file does not exist, tell the user which path was missing and use the `default`
   template.
 
-**Worktree isolation.** Once a session has called `EnterWorktree`, Claude Code refuses every
-write outside that worktree — including to `{GIT_MAIN_ROOT}`. Both the Write tool and a Bash
-heredoc are blocked. So the context file must be written *before* entering a worktree (Step 3),
-and any later update from inside one falls back to the worktree's own
-`.claude/workflow/{TICKET}-context.json`. Readers therefore check both locations.
-
 If `roadmapFile` is set, the file exists and it has an entry for the ticket, use it to supplement (never
 override) the user's description.
 
 ## Step 1: Resume or start
 
-- If a doc for this ticket exists (`docPath` in the context file, else glob
-  `{specDir}/{prefix}/{ticket-lower}-*.md`, else `{legacyDocDir}/{ticket-lower}-*.md`, else `{specDir}/archive/{prefix}/{ticket-lower}-*.md`), read it and the files it references, then tell the user in a few sentences
-  where things stand: status, which gates are met, what is open. If `worktreePath` is set in
-  the context and you are not in it, `EnterWorktree` it first. Continue from there. The ticket is not moved in
-  Jira; Step 7 checks whether there is one.
-- If the doc is `approved` or `built`, say so and point at `/wf-build` or `/wf-close` instead
-  of re-planning, unless the user wants to reopen the design (then set `status: draft`; if it is in the archive, first move it
-  back with `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`).
-  With `jira.enabled`, a reopened design also does the check and the move of Step 2b now (its items 2 and 3).
-- Otherwise, start at Step 2.
+Act on the `state` that `ticket.py` printed. If `worktree:` is not the current one, first enter it (`EnterWorktree` with
+its path); if that is refused, ask the user to start the session there, and stop.
+
+- **`none`:** start at Step 2.
+- **`draft`:** read the doc and the files it references, then tell the user in a few sentences where things
+  stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
+- **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, do
+  "Reopen" below. On no, name the command under `next` and stop.
+- **Anything else** (`unclear`): show the lines and `next`, and stop.
+
+**Reopen.** If the doc is in the archive, first move it back with
+`python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`. Set `status: draft`.
+With `jira.enabled`, also do the check and the move of Step 2b now (its items 2 and 3).
+Chunks that are done stay in the doc as they are. New work gets new chunk numbers, never one that is ticked or has a
+commit (`ticket.py` shows both), since such a chunk counts as done. When you add a chunk, change the start of each
+`- Build review:` line to `- Earlier build review:`, so that the build reviews again.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -148,32 +150,11 @@ they are in the config (`Tool loading` in `jira.md`).
 
 For medium and large:
 
-1. **Write the context file first, before any `EnterWorktree`**, at the absolute path
-   `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json` from Step 0. This ordering is the
-   whole point: after `EnterWorktree` the write is refused, and a relative
-   `.claude/workflow/` path would land inside the worktree. `/wf-build` and `/wf-close` look
-   in `{GIT_MAIN_ROOT}` first, and this phase's token usage is recorded against this file.
-
-   If `worktreesEnabled`, fill `worktreePath` and `branchName` with the values
-   `EnterWorktree` is about to produce for name `{ticket-lower}`:
-   `{GIT_MAIN_ROOT}/.claude/worktrees/{ticket-lower}` and branch `worktree-{ticket-lower}`.
-   Otherwise leave both out.
-   ```json
-   {
-     "featureId": "{TICKET}",
-     "docPath": "{doc path, relative to repo root}",
-     "specDir": "{specDir}",
-     "tier": "medium | large",
-     "lastPhase": "wf-design",
-     "worktreePath": "{if any}",
-     "branchName": "{if any}"
-   }
-   ```
+1. **Specs have to be committed**, because the state of a ticket is in its commits. If
+   `git check-ignore -q -- "{specDir}/{prefix}/{ticket-lower}-{short-name}.md"` succeeds, stop: say so, and show the rule that
+   ignores it (`git check-ignore -v -- <the same path>` names the file and the line). The user removes it; then go on.
 2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
-   born on the feature branch. Read back the path and branch, and compare them with what you
-   predicted in step 1. If either differs, say so to the user and give them the one-line fix
-   (you can no longer correct the file yourself):
-   `! sed -i 's|<predicted>|<actual>|' .claude/workflow/{TICKET}-context.json`
+   born on the feature branch.
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
    headings and frontmatter only, `status: draft`. Read `references/writing-a-spec.md` first: the
    sections are predefined, and the spec has a word limit. If a project template lacks one of the
@@ -189,12 +170,10 @@ compaction. The test: if this session died now, could a fresh one resume from th
 **Commit the design.** This session commits what it writes: on approval (Step 8), and as a draft
 before you suggest going on in a fresh session.
 
-1. If `git check-ignore -q -- "{doc path}"` succeeds, the project keeps specs out of git. Commit
-   nothing and say so in one line.
-2. Before the first commit, if the current branch is the default branch, ask (AskUserQuestion):
+1. Before the first commit, if the current branch is the default branch, ask (AskUserQuestion):
    create a branch for the ticket (recommended, named by the project's rules, else `{ticket-lower}`)
    or commit on this one.
-3. Commit only the ticket's own files, those that exist: the doc, its assets folder
+2. Commit only the ticket's own files, those that exist: the doc, its assets folder
    `{specDir}/{prefix}/{ticket-lower}-assets/` and `{specDir}/token-ledger/{TICKET}.csv`.
    ```bash
    git add -- <paths> && git commit -m "<message>" -- <paths>
@@ -232,7 +211,7 @@ How to behave while planning:
   into wrong code later. Unverified load-bearing claims go in Assumptions, marked as such.
 - **Read the history.** Earlier specs say why the code is the way it is. Find the ones for the
   area you are changing: tickets in `git log --format=%s -- <files>` for the files in Context,
-  then their specs under `{specDir}/archive/*/` and `{specDir}/*/` (and `{legacyDocDir}`), plus a grep of `{specDir}` for
+  then their specs under `{specDir}/archive/*/` and `{specDir}/*/`, plus a grep of `{specDir}` for
   those paths. Read them as history, not as the current truth: a `built` spec's As-built
   overrides its Plan, the code wins when they disagree, and a `superseded` spec only matters
   for the `superseded-by` link it points to. List the ones you relied on under Earlier specs in
@@ -332,8 +311,8 @@ active and the ticket needs it, offer a better title or description (`Offers` in
 
 ## Step 8: Record and hand off
 
-1. Record token usage. Use phase key `wf-design`, or `wf-design-s2`, `-s3`… if the context
-   file's `tokenUsage` already has a `wf-design*` entry (resumed planning):
+1. Record token usage. `{phase-key}` is `wf-design` when no row of `{specDir}/token-ledger/{TICKET}.csv` in this worktree
+   has it in the `phase` column, else the next number (`wf-design-s2`, `-s3`), also for a second recording in one session:
    ```bash
    TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
    if [ -f "$TU" ]; then
@@ -342,7 +321,7 @@ active and the ticket needs it, offer a better title or description (`Offers` in
      echo "token-usage: script not found, skipping (best-effort)"
    fi
    ```
-   Also do this before suggesting the user continue planning in a fresh session.
+   Also do this before suggesting the user continue planning in a fresh session, and commit the ledger with the draft.
 2. Commit the approved design, the ledger row included ("Commit the design" in Step 3).
 3. Display:
    > Design approved: `{doc path}`, committed as `{sha}` on `{branch}` (or: not committed, and why)

@@ -323,7 +323,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 ### Chunk progress
 - [x] Chunk 1: The gate knows which chunk a pass was for
 - [x] Chunk 2: Implementers commit their chunk
-- [ ] Chunk 3: The context file belongs to the token script
+- [x] Chunk 3: The context file belongs to the token script
 
 ## Open questions
 None
@@ -348,3 +348,11 @@ None
 - Chunk 2: `/wf-build` checks "exactly one commit" by requiring that the only parent of `HEAD` is the commit noted before the dispatch.
 - Chunk 2: the guardrails run `--all` at the end goes to the subagent that runs the project's tests, so that its output stays out of the session.
 - Chunk 2: when something stays open, `/wf-build` ends with `/wf-build {TICKET}` instead of `/wf-close`, to match the table of states.
+- Chunk 3: when `/wf-close` reviews, a subagent runs the tests and the result is written as a new `- Build review:` line, as in `/wf-build`, so that an interrupted close does not review again.
+- Chunk 3: after an implementer fixed small gaps, `/wf-close` reviews and tests that one commit once; what is still open is the user's decision.
+- Chunk 3: when `/wf-close` offers to remove the worktree, it says first whether the branch is merged, and advises to keep the worktree while it is not.
+- Chunk 3: `/wf-close` also ticks a chunk that is committed but not ticked, and takes over the lines of its commit message.
+- Chunk 3: the later steps of `/wf-discover` have a number one lower, because its Step 2 (the context file) is gone.
+- Chunk 3: not seen failing: `test_what_a_skill_names_exists` (AC13): every name existed before too. It failed against a `/wf-close` with a wrong script name, and with a wrong agent name.
+- Chunk 3: `/wf-build` (chunk 2) read `project-config.json` only in the current worktree, which usually lacks that ignored file. It now falls back to the main checkout, like the other skills.
+- Known limit: when `/wf-close` is interrupted after it archived the spec and before it committed, `ticket.py` prints `closed`, so it does not resume. A repair needs a change of `ticket.py`, which is out of scope.

@@ -23,8 +23,8 @@ Where the ticket stands:
 
 1. **Worktree.** If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
    refused, ask the user to start the session there, and stop.
-2. Read `specDir` in `.claude/workflow/project-config.json` (default `docs/specs`), and the doc.
-   `GIT_MAIN_ROOT` = `git worktree list | head -1 | awk '{print $1}'`.
+2. `GIT_MAIN_ROOT` = `git worktree list | head -1 | awk '{print $1}'`. Read `specDir` (default `docs/specs`) in
+   `.claude/workflow/project-config.json`, or in that of `{GIT_MAIN_ROOT}` when the worktree has none, and the doc.
 3. **A chunk that is `done` with a commit but not ticked in the doc:** an interruption. Do "Into the doc" (Step 1) for it.
 4. **Act on `state`:**
 

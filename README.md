@@ -27,6 +27,22 @@ Skills are namespaced as `/phiwer:wf-init`, `/phiwer:wf-design`, etc.
 The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
 removed in 2.0.0. It is still available at the git tag `v1-final`.
 
+### Coming from 5.x
+
+In 6.0.0 an implementer checks and commits its own chunk, and `/wf-build` only directs. The skills read where a
+ticket stands from its spec and its commits, not from a context file.
+
+- **Close open tickets first.** To go back, install 5.9.0: it reads the ticks in the spec, so a half-built ticket can go
+  on there.
+- **Specs have to be committed.** `deleteSpecOnClose` is gone, and so is hiding specs from git. If `/wf-init` once hid them
+  ("Local only"), remove the line with your spec folder from `.git/info/exclude`. The token ledger is in that
+  folder, so it becomes visible too.
+- **Specs in `docs/design`** (from before 2.5) are no longer found, and `designDir` and `archiveDir` are ignored. Move them
+  to `docs/specs/<ticket prefix>/` with 5.9.0 first, or by hand.
+- **`/wf-clear-context` is gone.** There is no saved state left to clear.
+- **`/wf-build` and `/wf-close` take a ticket ID**, no longer the path of a spec.
+- **Chunks are always built one at a time**, also without guardrails.
+
 ### Coming from 3.x or 4.x
 
 5.0.0 goes back to the workflow of 2.13.0, where every phase is a skill: `/wf-design`, `/wf-build` and
@@ -74,7 +90,7 @@ excerpts are regenerated, as they are on any run.
 ### What to commit vs. ignore
 
 - **Commit** `.claude/agents/` and `.claude/context/` — the domain agents are project-shared, so the whole team gets the same specialists.
-- **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and transient per-feature state (`{FEATURE-ID}-context.json`) that should not be shared. Add this to your project's `.gitignore`:
+- **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and temporary files of open tickets, such as reports and token counts, that should not be shared. Add this to your project's `.gitignore`:
 
   ```gitignore
   .claude/workflow/
@@ -90,7 +106,7 @@ excerpts are regenerated, as they are on any run.
 |---|---|---|
 | `/phiwer:wf-discover` | `claude --model opus` | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
 | `/phiwer:wf-design` | `claude --model opus` | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), gets your approval and commits the design. |
-| `/phiwer:wf-build` | `claude --model sonnet` | New session. Resumes from the doc, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), reviews and commits each chunk (when [guardrails](#guardrails) are configured, only after its deterministic checks pass, with bounded retries), handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**). Before that review it merges `main` into the branch. If all is clean, it closes the ticket. |
+| `/phiwer:wf-build` | `claude --model sonnet` | New session. Resumes from the doc and the commits, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), which checks and commits its chunk (when [guardrails](#guardrails) are configured, only after they pass, with bounded retries), makes sure that each chunk is one commit, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**), whose findings a fresh implementer fixes. Before that review it merges `main` into the branch. If all is clean, it closes the ticket. |
 | `/phiwer:wf-close` | `claude --model sonnet` | Runs by itself after a clean build; the command is there for when it did not. Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals, and offers to push and open a pull request. |
 
 The skills do not set a model: Claude Code would apply it to one turn only, so the session's model decides.
@@ -142,13 +158,6 @@ keeps its discoveries, one subfolder per feature slug. `/wf-design` reads a disc
 when a ticket's description or roadmap entry references it. `/wf-init` does not ask about it;
 set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 
-`deleteSpecOnClose` is optional and `false` by default. Set it to `true` (`"deleteSpecOnClose": true`)
-for repos that don't want specs kept: `/wf-close` still verifies, writes As-built and the
-retrospective and updates the rules, then deletes the ticket's spec and its assets folder in the
-close-out commit and prints As-built and Retrospective in the chat. Only the token ledger
-remains (the all-phases total is not written into the deleted doc). Rule citations tagged with
-the ticket then point at a spec that only git history holds. `/wf-init` asks about it.
-
 `designTemplate` picks the design doc template. Three are bundled:
 
 | Name | For |
@@ -185,7 +194,7 @@ detected stack.
 ### Guardrails
 
 Optional. Guardrails are deterministic checks (compile, architecture tests, unit tests) that
-`/wf-build` runs on every chunk before it commits, so the same code always gets the same pass
+every chunk of `/wf-build` has to pass before its implementer commits it, so the same code always gets the same pass
 or fail instead of a language model's judgment. They live in `.claude/guardrails.json`, which,
 unlike `project-config.json`, is **committed** and shared with the team. Without that file in
 `HEAD`, every skill behaves exactly as before. `/wf-init` offers to write a skeleton in full
@@ -222,7 +231,7 @@ ignored.
 | `checks[].run` | yes | non-empty string: the command, run from the repo (or worktree) root | |
 | `checks[].timeoutSec` | no | number > 0; when it passes, the check is killed and fails | `600` |
 | `checks[].rules` | no | list of strings: the rules this check enforces (see Rule coverage) | `[]` |
-| `maxAttempts` | no | integer ≥ 1: attempts per chunk, the first dispatch included | `3` |
+| `maxAttempts` | no | integer ≥ 1: how many runs of one implementer may fail before it stops and asks; a new implementer counts from 1 again | `3` |
 | `protectedPaths` | no | list of globs: files the implementer may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs: baselines of tolerated violations (such as ArchUnit's freeze store); lines may be removed, never added | `[]` |
 | `growOnlyPaths` | no | list of globs: tests. New files and added lines pass; changing or removing an existing line, or deleting a file, fails unless the design doc allows it | `[]` |
@@ -249,7 +258,7 @@ ignored.
   failure. Shrink-only files are exempt. Files under `.claude/workflow/` and
   `.claude/worktrees/` are never judged.
 
-**The script** is `phiwer/scripts/run-guardrails.py` (stdlib Python). `/wf-build` runs it for
+**The script** is `phiwer/scripts/run-guardrails.py` (stdlib Python). The implementer and `/wf-build` run it for
 you; you can also run it by hand from the repo root. It never edits, reverts, stages or commits
 anything; it only records a pass for the commit gate. It reads the config and the design doc from
 commits, never from the working tree, so an implementer cannot change its own verdict. The config
@@ -279,23 +288,27 @@ verdict (missing or invalid config, bad Implementation table, git error, a check
 start or that changed the tree, interrupted). Stdout is a summary of at most 30 lines; the
 details are in the report. The full rules are in `phiwer/references/guardrails.md`.
 
-**In `/wf-build`.** With guardrails active, chunks are built one at a time. First a preflight run
+**In `/wf-build`.** First a preflight run
 checks the config and the Implementation table, and shows which protected files and existing tests
-the doc allows the build to change. After each implementer reports DONE the checks run:
+the doc allows the build to change. Then the implementer of each chunk runs the checks itself:
 
-- **Pass:** the chunk is reviewed and committed; its tick records the attempts, e.g. `(attempts: 2)`.
-- **Fail:** a new implementer fixes forward from the report, up to `maxAttempts` attempts (default 3).
-- **Anything else** (the last attempt failed, the implementer committed, or the script could give no
-  verdict): nothing is committed, and the build stops and asks you.
+- **Pass:** it commits the chunk, with the line `Workflow: <TICKET> chunk <n>` in the message. `/wf-build` ticks the
+  chunk with the attempts it took, e.g. `(attempts: 2)`.
+- **Fail:** it repairs what the report names and runs them again, up to `maxAttempts` runs (default 3).
+- **Anything else** (the last run failed, a protected file has to change, or the script could give no
+  verdict): it commits nothing, and the build asks you.
 
-The implementer does not edit the design doc while guardrails are active; it reports deviations
-and the build session records them. At the end of the build the checks run once more, next to
-the test commands in `CLAUDE.md`.
+Without guardrails, the implementer runs the project's tests instead, with the same limit of 3. It never edits the design
+doc: deviations and gaps are lines in its commit message, and the build session copies them into the doc. At the end of
+the build the checks run once more, next to the test commands in `CLAUDE.md`.
 
 **The commit gate.** A hook of the plugin runs before each git command of Claude. In a repo with guardrails
 in `HEAD`, it refuses a `git commit` unless the files are exactly the ones that passed the last run, also in
 a subagent and after you resume a session. Your own commits outside Claude are not affected.
 
+- **The pass has to fit the message.** A commit with the line `Workflow: <TICKET> chunk <n>` needs a pass for that chunk, and one
+  with `Workflow: <TICKET> fix` (a review fix) a pass with `--chunk all`. A message that the gate can't read, or that git copies from
+  another commit (`-C`), is refused.
 - **No pass needed:** the files under `specDir` and the `roadmapFile`, when only those have changed or when the
   commit names only those, unless the config protects them. Also the commit that ends a merge.
 - **You are asked** at the commit when it changes a protected file or an existing test, also when the design doc
@@ -436,10 +449,6 @@ the code wins when they disagree), and when a later ticket replaces one, `/wf-cl
 ticket sets it to `superseded` with `superseded-by: <TICKET>`. A ticket that changes part of
 an earlier spec adds a "Changed by" line to its As-built instead.
 
-Before 2.5, specs went into a flat `designDir` (default `docs/design`). They are still found
-there; `/wf-init` offers to move the finished ones, and `/wf-close` moves an in-flight ticket's
-spec when it closes.
-
 ### AGENTS.md, CLAUDE.md and ADRs
 
 Keep shared rules in `AGENTS.md`, and start `CLAUDE.md` with the line `@AGENTS.md`. `/wf-close` then writes rules
@@ -507,17 +516,16 @@ tasks when the idea is dropped. Its token usage goes to
 
 With `worktreesEnabled: true`, `/wf-design` enters a native worktree (`EnterWorktree`) for the
 ticket before creating the doc, so the doc is born on the feature branch; `/wf-build` and
-`/wf-close` re-enter it from the path recorded in the context file. The context file always
-lives in the main checkout (`git worktree list` locates it), so several tickets can be in
-flight at once without overwriting each other.
+`/wf-close` find the doc in whichever worktree has the newest commits of the ticket, and enter that one. So several
+tickets can be in flight at once. `/wf-close` offers to remove the worktree.
 
 ---
 
 ## Token usage
 
 Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
-usage — main session **plus every subagent it spawned** — into the context file and a row in
-`{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
+usage — main session **plus every subagent it spawned** — into a temporary file in
+`.claude/workflow/`, which `/wf-close` deletes, and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
 role. `/wf-close` writes an all-phases total into the doc and a final `ALL_PHASES_TOTAL`
@@ -535,17 +543,13 @@ whose phases shared a session.
 
 ## Session cost & hygiene
 
-Design and build run in separate sessions so the Opus context never pays for diffs and test
-output. Two habits handle the rest, because **cache-read on a large accumulated context is the
+Design and build run in separate sessions, and implementers check and commit their own chunks, so neither session pays
+for the diffs of chunks and the output of their tests. Two habits handle the rest, because **cache-read on a large accumulated context is the
 dominant cost driver** (far more than generation):
 
 - **Start a fresh session when a build gets long.** `/wf-build` suggests this every 3–4
-  chunks; it resumes from the doc and git history.
+  chunks; it resumes from the doc and the commits.
 - **`/clear` between unrelated ad-hoc tasks**, so you're not re-reading the previous task's
   transcript.
 
 Run `/usage` to see this directly.
-
----
-
-**`/phiwer:wf-clear-context`** — clears saved workflow context for a ticket. Design docs are untouched.

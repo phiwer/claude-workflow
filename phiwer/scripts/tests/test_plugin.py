@@ -185,5 +185,59 @@ class BuildTest(unittest.TestCase):
                 self.assertNotIn("parallel", read(path))
 
 
+class RemovedPartsTest(unittest.TestCase):
+    """The skills start from ticket.py, and the context file belongs to the token script."""
+
+    MARKDOWN = sorted(glob.glob(os.path.join(PLUGIN, "**/*.md"), recursive=True))
+
+    def test_the_removed_names_are_gone(self):
+        self.assertFalse(os.path.exists(os.path.join(PLUGIN, "skills/wf-clear-context")))
+        gone = ("wf-clear-context", "deleteSpecOnClose", "designDir", "legacyDocDir", "archiveDir", "worktreePath",
+                "docPath")
+        self.assertTrue(self.MARKDOWN)
+        for path in self.MARKDOWN:
+            text = read(path)
+            with self.subTest(path):
+                self.assertEqual([], [name for name in gone if name in text])
+
+    def test_only_the_token_script_uses_the_context_file(self):
+        for path in self.MARKDOWN:
+            others = [line for line in read(path).splitlines() if "-context.json" in line
+                      and not re.search(r'(record-token-usage\.py"|"\$TU") .*--context ', line)]
+            with self.subTest(path):
+                if path.endswith("wf-close/SKILL.md"):
+                    items = re.split(r"^(?=\d+\. |#)", read(path), flags=re.M)
+                    deleting = "".join(item for item in items if re.match(r"\d+\. Delete ", item))
+                    self.assertTrue(others, "/wf-close does not delete the file")
+                    others = [line for line in others if line not in deleting.splitlines()]
+                self.assertEqual([], others)
+
+    def test_design_and_close_start_from_the_state_of_the_ticket(self):
+        for skill in ("wf-design", "wf-close"):
+            with self.subTest(skill):
+                self.assertIn('!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`',
+                              read("skills", skill, "SKILL.md").splitlines())
+
+    def test_close_runs_the_script_itself_when_the_build_reads_it(self):
+        # A `!` line does not run in a file that is only read.
+        self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*\{SKILL_DIR\}/\.\./\.\./scripts/ticket\.py")
+
+    def test_what_a_skill_names_exists(self):
+        found = 0
+        for path in SKILLS:
+            text = read(path)
+            roots = {"{SKILL_DIR}": os.path.dirname(path), "${CLAUDE_PLUGIN_ROOT}": PLUGIN}
+            files = re.findall(r"(\{SKILL_DIR\}|\$\{CLAUDE_PLUGIN_ROOT\})(/[\w./-]*[\w/-])", text)
+            names = re.findall(r"\bphiwer:([a-z][a-z-]*[a-z])", text)
+            found += len(files) + len(names)
+            with self.subTest(path):
+                self.assertEqual([], [root + rest for root, rest in files if not os.path.exists(roots[root] + rest)])
+                self.assertEqual([], [name for name in names
+                                      if not os.path.isfile(os.path.join(PLUGIN, "agents", name + ".md"))
+                                      and not os.path.isfile(os.path.join(PLUGIN, "skills", name, "SKILL.md"))])
+        self.assertGreater(found, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

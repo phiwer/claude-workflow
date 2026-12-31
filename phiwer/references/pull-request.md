@@ -14,7 +14,7 @@ pull request are visible to others.
    - **Look closely at:** the one or two places where a human eye helps most: deviations from As-built,
      existing tests or protected files that changed, a test that nobody saw fail.
    - **Way back:** from Rollout, if the spec has it.
-   - **Spec:** its path. Leave this out when the spec is deleted on close or git ignores it.
+   - **Spec:** its path. A small ticket has none.
    State only what happened. A check that was not run is listed as not run.
 3. **Ask** (AskUserQuestion, header "Pull request"). Show the title (`{TICKET} <spec title>`, or by the
    project's rules), the target branch and the text. Options: "Push and open it", "Push and open as
