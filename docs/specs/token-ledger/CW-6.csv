@@ -8,3 +8,6 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2026-12-31T15:11:41+00:00,CW-6,wf-build,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,74,19493,4170422,143140
 2026-12-31T15:11:41+00:00,CW-6,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,2,CLEAN:1,26,20737,520999,154286
 2026-12-31T15:11:41+00:00,CW-6,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:implementer,medium,6,DONE:5,102,98978,3064484,485410
+2026-12-31T15:57:28+00:00,CW-6,wf-close,Philip Werner,claude-opus-5-6,921992,0,0,921992,phase,,,,,,,,
+2026-12-31T15:57:28+00:00,CW-6,wf-close,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,10,6091,898646,17245
+2026-12-31T15:57:28+00:00,CW-6,ALL_PHASES_TOTAL,Philip Werner,,,,,18398995,phase,,,,,,,,

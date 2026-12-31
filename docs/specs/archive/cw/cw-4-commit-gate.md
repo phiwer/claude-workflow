@@ -319,6 +319,7 @@ Chunk notes: 2 needs 1.
 - Close: AC15 passed with Claude Code and this branch's plugin in throwaway repos. Headless sessions were refused in a fresh session, after a resume and
   in a subagent. The user confirmed the question for a protected file in auto mode.
 - Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-9 added, CW-4 ticked) and the token ledger.
+- Changed by CW-6 (`docs/specs/archive/cw/cw-6-implementers-commit.md`): the gate also compares the `Workflow:` lines of the message with the chunk that the pass was for, and refuses a message that it cannot read. The move of docs from before 2.5 is gone.
 
 ## Retrospective
 - **Gaps:** the implementer found common commands that are refused and four ways past the gate that the doc did not name; the build review found two

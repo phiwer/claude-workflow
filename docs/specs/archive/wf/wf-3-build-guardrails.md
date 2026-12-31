@@ -1073,6 +1073,7 @@ reader would otherwise be misled by.
   unchanged" were re-run at close and pass.
 - Changed by CW-4 (docs/specs/archive/cw/cw-4-commit-gate.md): the stated limit that the session can skip the script is gone; a hook refuses a commit
   without a pass.
+- Changed by CW-6 (`docs/specs/archive/cw/cw-6-implementers-commit.md`): the implementer runs the guardrails, repairs what fails in its own context and commits the chunk; `/wf-build` no longer does.
 
 ## Retrospective
 - **Doc gaps found at build:** the plan placed the `/wf-build` Step 0 guardrail work "after the

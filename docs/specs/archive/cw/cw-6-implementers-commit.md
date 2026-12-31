@@ -1,7 +1,7 @@
 ---
 title: Let implementers commit their own chunk
 ticket: CW-6
-status: approved
+status: built
 superseded-by:
 tier: large
 implementer: opus
@@ -330,7 +330,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - Build review: CLEAN after 2 pass(es) on 0363b0972abdc2b5ddc1de1e7d936235e2e7d235..1c6300d0034fcb02c6568023f10049cc02798f6e; unittest (202 tests), check-docs.py, check-spec.py green; main: not checked: git fetch was refused by the remote, not behind the local origin/main
 
 ## Open questions
-None
+- AC14 and AC15 are not done. The user accepted on 2026-12-31 to close the ticket without them and to do both later. Until AC15 is judged, 6.0.0 is not released (Rollout).
 
 ## Gates
 - [x] 1. Problem stated and agreed
@@ -366,3 +366,26 @@ None
 - Chunk 1, "Built message": a heredoc counts as typed only as a plain `cat` with that one redirection, so `cat - <<'EOF'` or a pipe after it is refused.
 - Chunk 1, "Built message": not seen failing: `test_a_literal_dollar_or_backtick_goes_on` (AC4), since these commits went on before. It failed against a copy of the gate that takes no heredoc as typed.
 - Chunk 1, review pass 2 (CLEAN), Minor, left as limits: a `Workflow:` line completed by the text of a heredoc, and a line or variable split by a backslash at the end of a line. Each needs an unnatural spelling.
+- Close: AC1 to AC13, AC16 and AC17 have passing tests. Those of AC7 to AC13 check the text of the prompts, not that an agent follows it. No live build with this version was made.
+- Close: `git fetch` was refused, so `origin/main` could not be checked. The local `main` was merged after the review; it brought only the CW-10 entry in `ROADMAP.md`.
+- Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-6 ticked) and the token ledger.
+
+## Retrospective
+- **Gaps:** the doc listed where the gate looks for a message, but not every way in which git gets one. The first implementer found `-C`, the build review `-m "$(cat <file>)"`, and
+  the fix and its review seven rarer forms, now limits. Two goldfish and two critic rounds had missed them.
+- **Went well:** no chunk stopped, and the second review pass was CLEAN. Implementers reported gaps instead of settling them silently.
+- **To change:** the session had half of the build's tokens, since it still read every diff. That is what this ticket changes; AC15 has to show the effect.
+- Rule candidate, seen in CW-4 too: ways around the commit gate are found only when it is run, not when its design is read. Proposed as a test, not as text: one that goes through the options of
+  `git commit -h` and fails for an option that the gate does not know.
+- Seen once: a doc edit and the dispatch that depends on it were sent together. The edit was refused, so the implementer started from the old doc and had to be stopped.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 6 | 118,029 | 8,798,852 |
+| wf-build | 8 | 139,208 | 8,678,151 |
+| wf-close | 0 | 6,091 | 921,992 |
+| **grand total** |  | **263,328** | **18,398,995** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
