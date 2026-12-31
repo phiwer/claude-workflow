@@ -8,7 +8,7 @@ Only the session itself calls Jira; subagents never do. Nothing about Jira is st
 
 ## Config schema
 
-`/wf-init` adds a `jira` block to `project-config.json`:
+`/wf-init` adds a `jira` block to `project-config.json`; how it finds the values is in `jira-setup.md`:
 
 ```json
 "jira": {

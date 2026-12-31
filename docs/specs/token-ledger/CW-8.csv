@@ -1,0 +1,23 @@
+timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total,scope,agent_type,effort,dispatches,outcomes,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens
+2026-12-31T20:19:04+00:00,CW-8,wf-design,Philip Werner,claude-opus-5-6,4016417,1696308,6,5712725,phase,,,,,,,,
+2026-12-31T20:19:04+00:00,CW-8,wf-design,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,52,27681,3669022,319662
+2026-12-31T20:19:04+00:00,CW-8,wf-design,Philip Werner,claude-haiku-5-5,,,,,subagent,claude-code-guide,medium,1,,10,4785,127577,44200
+2026-12-31T20:19:04+00:00,CW-8,wf-design,Philip Werner,claude-opus-5-6,,,,,subagent,general-purpose,medium,2,,18,14880,394600,190846
+2026-12-31T20:19:04+00:00,CW-8,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,general-purpose,medium,2,,24,11912,529908,182583
+2026-12-31T20:19:04+00:00,CW-8,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:diagrammer,medium,1,,14,3258,153168,38525
+2026-12-31T20:33:07+00:00,CW-8,wf-build,Philip Werner,claude-opus-5-6,997379,953755,3,1951134,phase,,,,,,,,
+2026-12-31T20:33:07+00:00,CW-8,wf-build,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,28,5235,931684,60432
+2026-12-31T20:33:07+00:00,CW-8,wf-build,Philip Werner,claude-sonnet-5-6,,,,,subagent,general-purpose,medium,1,,10,2308,144455,41313
+2026-12-31T20:33:07+00:00,CW-8,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,,10,6136,145888,65427
+2026-12-31T20:33:07+00:00,CW-8,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:implementer,medium,1,DONE:1,16,16838,425796,105558
+2026-12-31T21:04:13+00:00,CW-8,wf-build-s2,Philip Werner,claude-opus-5-6,1361273,385593,3,1746866,phase,,,,,,,,
+2026-12-31T21:04:13+00:00,CW-8,wf-build-s2,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,30,5876,1336939,18428
+2026-12-31T21:04:13+00:00,CW-8,wf-build-s2,Philip Werner,claude-sonnet-5-6,,,,,subagent,general-purpose,medium,1,,6,1256,65030,36749
+2026-12-31T21:04:13+00:00,CW-8,wf-build-s2,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,,6,3441,32814,30554
+2026-12-31T21:04:13+00:00,CW-8,wf-build-s2,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:implementer,medium,1,DONE:1,14,3668,174759,37296
+2026-12-31T21:14:54+00:00,CW-8,wf-close,Philip Werner,claude-opus-5-6,2562470,272012,3,2834482,phase,,,,,,,,
+2026-12-31T21:14:54+00:00,CW-8,wf-close,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,40,16332,2496236,49862
+2026-12-31T21:14:54+00:00,CW-8,wf-close,Philip Werner,claude-sonnet-5-6,,,,,subagent,general-purpose,medium,1,,4,1261,29482,36679
+2026-12-31T21:14:54+00:00,CW-8,wf-close,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,,6,2603,30048,30230
+2026-12-31T21:14:54+00:00,CW-8,wf-close,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:implementer,medium,1,DONE:1,10,3264,102474,35951
+2026-12-31T21:14:54+00:00,CW-8,ALL_PHASES_TOTAL,Philip Werner,,,,,12245207,phase,,,,,,,,

@@ -334,5 +334,100 @@ class RemovedPartsTest(unittest.TestCase):
         self.assertGreater(found, 0)
 
 
+class InitTest(unittest.TestCase):
+    """/wf-init asks for the settings and writes them; the setups of Jira and the guardrails are references."""
+
+    SKILL = "skills/wf-init/SKILL.md"
+    JIRA = "references/jira-setup.md"
+    GUARDRAILS = "references/guardrails-setup.md"
+
+    def test_the_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 12000)
+
+    def test_generated_agents_and_excerpts_are_gone(self):
+        gone = (".claude/context", "upgradeOnly", "localOnly", "replaceAgents", "qa-engineer", "wf-init template",
+                "Working agreement")
+        paths = glob.glob(os.path.join(PLUGIN, "**/*.md"), recursive=True)
+        self.assertTrue(paths)
+        for path in paths:
+            text = one_line(read(path))
+            with self.subTest(path):
+                self.assertEqual([], [name for name in gone if name in text])
+
+    def test_the_skill_names_both_setups(self):
+        for path in (self.JIRA, self.GUARDRAILS):
+            with self.subTest(path):
+                self.assertIn("{SKILL_DIR}/../../" + path, read(self.SKILL))
+
+    def test_the_jira_setup_names_every_operation(self):
+        operations = re.findall(r"^\| `(\w+)`[^|]*\|", JiraTest.section(self, "Operations"), re.M)
+        self.assertEqual(7, len(operations))
+        setup = read(self.JIRA)
+        self.assertEqual([], [name for name in operations if f"`{name}`" not in setup])
+
+    def test_the_jira_setup_keeps_the_statuses(self):
+        self.assertRegex(one_line(read(self.JIRA)), r"[Kk]eep `statuses` and `boardUrl` [^.]*unless the user changes them")
+
+    def test_the_guardrails_setup_names_the_paths_and_the_docs_check(self):
+        setup = read(self.GUARDRAILS)
+        for name in ("protectedPaths", "growOnlyPaths", "shrinkOnlyPaths", "check-docs.py"):
+            with self.subTest(name):
+                self.assertIn(name, setup)
+
+    def test_the_docs_check_is_proposed_only_when_it_passes(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"[Rr]un the plugin's `check-docs\.py` first.*[Pp]ropose the docs check only when it passes")
+
+    def test_one_table_holds_the_config_keys(self):
+        tables = re.findall(r"^\| Key \|.*\n\|[-| ]+\|\n((?:\|.*\n)+)", read(self.SKILL), re.M)
+        self.assertEqual(1, len(tables))
+        keys = [row.split("|")[1].strip() for row in tables[0].splitlines()]
+        self.assertEqual(sorted(["`specDir`", "`designTemplate`", "`roadmapFile`", "`discoveryDir`",
+                                 "`worktreesEnabled`", "`jira`", "`agy`"]), sorted(keys))
+
+    def test_every_skill_gets_a_permission_rule(self):
+        text = read(self.SKILL)
+        for path in SKILLS:
+            rule = f"Skill(phiwer:{os.path.basename(os.path.dirname(path))})"
+            with self.subTest(rule):
+                self.assertIn(rule, text)
+
+    def test_a_second_run_changes_nothing_unasked(self):
+        text = one_line(read(self.SKILL))
+        for pattern in (r"## Later run .*\"Keep everything\"", r"\"Keep everything\" writes nothing",
+                        r"`\{\}` when no value differs",
+                        r"existing `\.claude/guardrails\.json` is [^.]*never changed"):
+            with self.subTest(pattern):
+                self.assertRegex(text, pattern)
+
+    def test_removing_jira_needs_a_confirmation(self):
+        self.assertRegex(one_line(read(self.SKILL)), r"existing `jira` block[^.]*confirm[^.]*before you remove")
+
+    def test_the_ignore_rule_is_checked_with_a_file_name(self):
+        self.assertIn("git check-ignore -q .claude/workflow/project-config.json", read(self.SKILL))
+
+    def test_the_docs_check_entry_takes_the_options_of_the_run(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"\*\*It passes:\*\*.*same options as the run, `--adr-dir <folder>` included.*\*\*It fails:\*\*")
+
+    def test_an_existing_copy_of_the_docs_check_is_the_one_that_runs(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"When `\.claude/checks/check-docs\.py` exists, run that copy instead")
+
+    def test_the_guardrails_are_written_after_the_last_answer(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"\"Use these\", or after \"Change them\"[^.]*\. In a first run[^.]*only after the last answer")
+
+    def test_every_run_names_a_guardrail_with_another_spec_folder(self):
+        text = one_line(read(self.SKILL))
+        self.assertEqual(1, text.count("--spec-dir"))
+        self.assertRegex(text, r"## Last message .*In every run, when an existing `\.claude/guardrails\.json` has a "
+                               r"`--spec-dir` that differs from the chosen `specDir`[^.]*by hand")
+
+    def test_the_docs_check_is_copied_only_when_it_is_chosen(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"## The file .*copy of the docs check only when that check is in the checks")
+
+
 if __name__ == "__main__":
     unittest.main()
