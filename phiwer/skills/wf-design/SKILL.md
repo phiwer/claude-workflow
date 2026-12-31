@@ -90,8 +90,9 @@ its path); if that is refused, ask the user to start the session there, and stop
 `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`. Set `status: draft`.
 With `jira.enabled`, also do the check and the move of Step 2b now (its items 2 and 3).
 Chunks that are done stay in the doc as they are. New work gets new chunk numbers, never one that is ticked or has a
-commit (`ticket.py` shows both), since such a chunk counts as done. The review starts again: see "Later changes" in Step 5. When you add a chunk, change the start of each
-`- Build review:` line to `- Earlier build review:`, so that the build reviews again.
+commit (`ticket.py` shows both), since such a chunk counts as done. The review starts again: see
+"Later changes" in Step 5. When you add a chunk, change the start of each `- Build review:` line to
+`- Earlier build review:`, so that the build reviews again.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -290,7 +291,8 @@ removed, name the heading that it stood under. A lens critic gets its `Lens:` an
 reports as in the first round.
 
 When the goldfish answered `UNCLEAR`, or explained the goal or the system wrongly, the second round always runs, and all
-its readers get and report on the whole doc, as in a first round: without the `Changed:` line.
+its readers get and report on the whole doc, as in a first round: without the `Changed:` line. Every reader of the first
+round then comes back, each lens too, whether or not its findings led to a change.
 
 **After the second round.** There is no third round. For each point that is still open, propose a fix or a reason to leave
 it. The user decides: accept it, change the spec, or split the ticket; a doc that is not clean by now is usually two
