@@ -8,7 +8,11 @@ and run it as a guardrail check and in CI:
   AGENTS.md, CLAUDE.md imports it with a line `@AGENTS.md`.
 - Every ADR has a known status, and an accepted one has a line `**Rule:** ...`. A missing rule is a warning,
   or a problem with --require-rule.
-- Finished specs (built, superseded) are in <spec dir>/archive, and only they are.
+- Every spec has the frontmatter and the sections that its status asks for, in the order of SPEC_SECTIONS below.
+  Finished specs (built, superseded) are in <spec dir>/archive, and only they are. A finished one from before
+  this structure has `structure: legacy` in its frontmatter: only its status, ticket and place are checked.
+
+SPEC_SECTIONS is the one definition of a spec's sections. check-spec.py imports it from here.
 
 Run it from the repo root. Exit codes: 0 no problems, 1 problems. Stdlib only.
 """
@@ -19,6 +23,31 @@ import re
 import sys
 
 STATUSES = ("proposed", "accepted", "rejected", "deprecated", "superseded")
+SPEC_STATUSES = ("draft", "approved", "built", "superseded")
+SPEC_SECTIONS = {  # in this order; the value says from when a section is required, "large": approved and tier large
+    "Problem": "approved",
+    "Context": "approved",
+    "Architecture decision": "approved",
+    "C4 diagrams": "approved",
+    "Plan": "approved",
+    "Domain model": "never",
+    "Screens and states": "never",
+    "State and data flow": "never",
+    "Access and texts": "never",
+    "Interfaces": "never",
+    "Rollout": "large",
+    "Acceptance criteria": "approved",
+    "Boundaries": "approved",
+    "Implementation": "approved",
+    "Open questions": "never",
+    "Gates": "approved",
+    "As-built": "approved",  # empty until built
+    "Retrospective": "built",
+    "Token Usage (all phases)": "never",
+}
+# kind of document: its statuses, those that require no sections, its sections
+KINDS = {"spec": (SPEC_STATUSES, ("draft", "superseded"), SPEC_SECTIONS)}
+SPEC_NAME = re.compile(r"[a-z][a-z0-9]*-[0-9]+-.*\.md", re.I)  # <ticket ID>-*.md, the ID as in ticket.py
 RULE = re.compile(r"^[-*\s]*\*\*Rule:?\*\*:?[ \t]*(\S.*)$", re.M | re.I)
 
 
@@ -34,6 +63,85 @@ def without_code(text):
 def frontmatter(text):
     found = re.match(r"---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
     return found.group(1) if found else ""
+
+
+def split(text):
+    """(frontmatter dict, [(heading, body)]) of a document; headings in code blocks and comments don't count."""
+    text = text.replace("\r\n", "\n")
+    front = {}
+    match = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if match:
+        for line in match.group(1).splitlines():
+            key, sep, value = line.partition(":")
+            if sep:
+                front[key.strip()] = re.sub(r"(^|\s+)#.*$", "", value).strip()
+        text = text[match.end():]
+    sections = []
+    fence, comment = None, False
+    for line in text.splitlines():
+        mark = None if comment else re.match(r"\s*(`{3,}|~{3,})", line)
+        if mark and fence is None:
+            fence = mark.group(1)
+        elif mark and mark.group(1).startswith(fence):
+            fence = None
+        if fence is None and (comment or re.match(r" {0,3}<!--", line)):
+            comment = "-->" not in line
+        heading = re.match(r"## (.+?)\s*$", line) if fence is None and not comment else None
+        if heading:
+            sections.append((heading.group(1), []))
+        elif sections:
+            sections[-1][1].append(line)
+    return front, [(name, "\n".join(lines)) for name, lines in sections]
+
+
+def status_problem(status, statuses):
+    return [] if status in statuses else [f"status is '{status or 'missing'}', not one of {', '.join(statuses)}"]
+
+
+def structure_problems(text, kind, status=None):
+    """What is wrong with the frontmatter and the sections of a document, judged as one with this status;
+    without it, with the status in the document."""
+    statuses, loose, order = KINDS[kind]
+    front, sections = split(text)
+    problems = status_problem(front.get("status", ""), statuses)
+    status = status or front.get("status", "")
+
+    def unfilled(*keys):
+        values = {key: front.get(key, "").strip("\"' ") for key in keys}
+        return [f"frontmatter: {key} is not filled in" for key, value in values.items() if not value or "<" in value]
+
+    structure = front.get("structure", "")
+    if structure == "legacy" and status in ("built", "superseded"):
+        return problems + unfilled("ticket")
+    if structure == "legacy":
+        problems.append("frontmatter: structure is legacy, which only a built or superseded one may be")
+    elif structure:
+        problems.append(f"frontmatter: structure is '{structure}', not legacy")
+    tier = front.get("tier", "")
+    if tier not in ("medium", "large"):
+        problems.append("frontmatter: tier must be medium or large")
+    problems += unfilled("title", "ticket", "updated", *["superseded-by"] * (status == "superseded"))
+
+    names = [name for name, _ in sections]
+    problems += [f"unknown section: {name}" for name in dict.fromkeys(names) if name not in order]
+    known = [name for name in names if name in order]
+    problems += [f"section appears twice: {name}" for name in order if known.count(name) > 1]
+    if known != sorted(known, key=list(order).index):
+        problems.append("sections are not in order: " + ", ".join(order))
+    if status not in statuses or status in loose:
+        return problems
+
+    required = {"approved", status} | ({"large"} if tier == "large" else set())
+    problems += [f"missing section: {name}" for name, since in order.items() if since in required and name not in names]
+    for name, body in sections:
+        body = re.sub(r"<!--.*?(-->|\Z)", "", body, flags=re.S).strip()
+        if name not in order or (name == "As-built" and status != "built"):
+            continue
+        if not body:
+            problems.append(f"empty section: {name}")
+        elif name == "Open questions" and not re.fullmatch(r"[-*\s]*none\.?", body, re.I):
+            problems.append("Open questions: not empty; settle them or let the user accept them elsewhere")
+    return problems
 
 
 def adr_status(text):
@@ -92,20 +200,21 @@ def check_specs(folder):
     problems = []
     archive = os.path.join(folder, "archive") + os.sep
     for path in sorted(glob.glob(os.path.join(folder, "**", "*.md"), recursive=True)):
-        head = frontmatter(read(path))
-        status = re.search(r"^status:[ \t]*([a-z]+)", head, re.M)
-        if not status or not re.search(r"^ticket:[ \t]*\S", head, re.M):
+        text = read(path)
+        front = split(text)[0]
+        if not SPEC_NAME.fullmatch(os.path.basename(path)) and "ticket" not in front and "status" not in front:
             continue
-        done, shown = status.group(1) in ("built", "superseded"), path.replace(os.sep, "/")
-        if done and not path.startswith(archive):
-            problems.append(f"{shown}: is {status.group(1)} but not archived; run /wf-close")
-        elif not done and path.startswith(archive):
-            problems.append(f"{shown}: is in the archive but {status.group(1)}")
+        status, shown = front.get("status", ""), path.replace(os.sep, "/")
+        problems += [f"{shown}: {problem}" for problem in structure_problems(text, "spec")]
+        if status in ("built", "superseded") and not path.startswith(archive):
+            problems.append(f"{shown}: is {status} but not archived; run /wf-close")
+        elif status in ("draft", "approved") and path.startswith(archive):
+            problems.append(f"{shown}: is in the archive but {status}")
     return problems
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check AGENTS.md, CLAUDE.md, ADRs and spec locations.")
+    parser = argparse.ArgumentParser(description="Check AGENTS.md, CLAUDE.md, ADRs and specs.")
     parser.add_argument("--max-lines", type=int, default=200)
     parser.add_argument("--adr-dir")
     parser.add_argument("--require-rule", action="store_true")

@@ -39,6 +39,9 @@ class CheckSpecTests(unittest.TestCase):
              "frontmatter: ticket is not filled in"),
             ("## Gates", "## Open questions\n- Who pays?\n\n## Gates",
              "Open questions: not empty; settle them or let the user accept them elsewhere"),
+            ("## Gates", "## Limits\ntext\n\n## Gates", "unknown section: Limits"),
+            ("## Gates", "## Gates\ntext\n\n## Gates", "section appears twice: Gates"),
+            ("status: draft", "status: Draft", "status is 'Draft', not one of draft, approved, built, superseded"),
             ("two days on average", "two days <!-- check -->", "Problem: a comment from the template is left"),
         ]
         for old, new, expected in cases:
@@ -54,8 +57,27 @@ class CheckSpecTests(unittest.TestCase):
         self.assertTrue(any("Implementation table" in p for p in self.problems("| Chunk | File |", "| A | B |")))
 
     def test_order(self):
-        moved = GOOD.replace("## Plan\n", "## X\n").replace("## Gates\n", "## Plan\ntext\n\n## Gates\n")
-        self.assertTrue(any("order" in p for p in cs.check(moved)[0]))
+        start, rest = GOOD.split("## Plan\n")
+        plan, rest = rest.split("## Domain model\n")
+        moved = f"{start}## Domain model\n{rest}".replace("## Gates\n", f"## Plan\n{plan}## Gates\n")
+        problems = cs.check(moved)[0]
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith("sections are not in order: Problem, Context, "), problems)
+
+    def test_judged_as_approved_whatever_the_status(self):
+        for status in ("draft", "approved", "superseded"):
+            text = GOOD.replace("status: draft", f"status: {status}")
+            self.assertEqual(cs.check(text)[0], [])
+            self.assertEqual(cs.check(text.replace("## Interfaces\n", "## Interfaces\n\n## Rollout\n"))[0],
+                             ["empty section: Interfaces"])
+        self.assertIn("frontmatter: structure is legacy, which only a built or superseded one may be",
+                      cs.check(GOOD.replace("status: draft", "status: built\nstructure: legacy"))[0])
+
+    def test_sections_of_the_close_are_not_searched_or_counted(self):
+        text = GOOD + "Built <!-- x -->\n"
+        for name in ("Retrospective", "Token Usage (all phases)"):
+            text += f"\n## {name}\n" + "word " * 2000 + "<why> <!-- x -->\n"
+        self.assertEqual(cs.check(text), ([], [], cs.check(GOOD)[2]))
 
     def test_length_is_a_warning(self):
         problems, warnings, _ = cs.check(GOOD.replace("## Plan\n", "## Plan\n" + "word " * 1500))

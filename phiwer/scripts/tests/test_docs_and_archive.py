@@ -22,6 +22,21 @@ Fine.
 """
 
 
+TEXT = ("Problem", "Context", "Architecture decision", "C4 diagrams", "Plan", "Acceptance criteria", "Boundaries",
+        "Implementation", "Gates")
+
+
+def spec(status, *more, tier="medium", front="", without=()):
+    """A spec with every required section but `without`, and with `more` sections, as text, after them."""
+    names = [name for name in TEXT if name not in without]
+    return (f"---\ntitle: One\nticket: TRA-1\nstatus: {status}\ntier: {tier}\n"
+            f"updated: 2026-12-31\n{front}---\n\n# One\n\n"
+            + "".join(f"## {name}\nText.\n\n" for name in names) + "".join(more))
+
+
+BUILT = ("## As-built\nAs planned.\n\n", "## Retrospective\nFine.\n")
+
+
 class RepoCase(unittest.TestCase):
 
     def setUp(self):
@@ -121,8 +136,8 @@ class CheckDocsTests(RepoCase):
         self.write("CLAUDE.md", "@AGENTS.md\n")
         self.write("docs/adr/1.md", "# A\n\n- **Status:** Accepted\n- **Rule:** Do it.\n")
         self.write("docs/adr/2.md", "# B\n\n- **Status:** Superseded by ADR-1\n")
-        self.write("docs/specs/tra/a.md", "---\nticket: TRA-1\nstatus: approved\n---\n")
-        self.write("docs/specs/archive/tra/b.md", "---\nticket: TRA-2\nstatus: built\n---\n")
+        self.write("docs/specs/tra/a.md", spec("approved", "## As-built\n"))
+        self.write("docs/specs/archive/tra/b.md", spec("built", *BUILT))
 
     def check(self, *extra):
         return self.script("check-docs.py", "--adr-dir", "docs/adr", "--spec-dir", "docs/specs", *extra)
@@ -137,8 +152,8 @@ class CheckDocsTests(RepoCase):
             ("AGENTS.md", "[a](docs/no.md)\n", "AGENTS.md: docs/no.md does not exist"),
             ("docs/adr/1.md", "# A\n", "docs/adr/1.md: status is 'missing'"),
             ("docs/adr/1.md", "# A\n- **Status:** Proposed | Accepted\n", "status is 'Proposed | Accepted'"),
-            ("docs/specs/tra/a.md", "---\nticket: T-1\nstatus: built\n---\n", "is built but not archived"),
-            ("docs/specs/archive/tra/b.md", "---\nticket: T-1\nstatus: draft\n---\n", "is in the archive but draft"),
+            ("docs/specs/tra/a.md", spec("built", *BUILT), "is built but not archived"),
+            ("docs/specs/archive/tra/b.md", spec("draft"), "is in the archive but draft"),
         ]
         for name, text, expected in cases:
             before = self.read(name)
@@ -159,6 +174,109 @@ class CheckDocsTests(RepoCase):
         os.remove(os.path.join(self.repo, "AGENTS.md"))
         self.write("CLAUDE.md", "Rules.\n")
         self.assertEqual(self.check()[0], 0)
+
+    def found(self, text, name="docs/specs/tra/a.md"):
+        """The problems of a spec with this text; those of an archived one without its place."""
+        self.write(name, text)
+        code, out = self.check()
+        os.remove(os.path.join(self.repo, name))
+        lines = [line[len(f"- {name}: "):] for line in out.splitlines() if line.startswith(f"- {name}: ")]
+        self.assertEqual(code, 1 if lines else 0, out)
+        return lines
+
+    def archived(self, text):
+        return self.found(text, "docs/specs/archive/tra/c.md")
+
+    def test_unknown_section(self):
+        for status in ("draft", "approved"):
+            text = spec(status, "## As-built\n", "Text.\n\n## Limits\nText.\n")
+            self.assertEqual(self.found(text), ["unknown section: Limits"])
+        for status in ("built", "superseded"):
+            text = spec(status, *BUILT, "\n## Limits\n", front="superseded-by: TRA-2\n")
+            self.assertEqual(self.archived(text), ["unknown section: Limits"])
+        for hidden in ("```\n## Limits\n```\n", "~~~~\n~~~\n## Limits\n~~~~\n", "<!-- Later:\n## Limits\n-->\n"):
+            self.assertEqual(self.found(spec("approved", "## As-built\n", hidden)), [])
+
+    def test_order_and_twice(self):
+        for status in ("draft", "approved"):
+            wrong = self.found(spec(status, "## As-built\n\n## Plan\nText.\n", without=["Plan"]))
+            self.assertEqual(len(wrong), 1)
+            self.assertTrue(wrong[0].startswith("sections are not in order: Problem, Context, Architecture"), wrong)
+            self.assertTrue(wrong[0].endswith("Gates, As-built, Retrospective, Token Usage (all phases)"), wrong)
+            self.assertEqual(self.found(spec(status, "## Gates\nText.\n\n## As-built\n")),
+                             ["section appears twice: Gates"])
+
+    def test_sections_that_a_status_requires(self):
+        few = [name for name in TEXT if name != "Problem"]
+        missing = [f"missing section: {name}" for name in few + ["As-built"]]
+        self.assertEqual(self.found(spec("draft", "## Rollout\n<!-- x -->\n", without=few, tier="large")), [])
+        self.assertEqual(self.found(spec("approved", without=few)), missing)
+        self.assertEqual(self.archived(spec("built", without=few)), missing + ["missing section: Retrospective"])
+        self.assertEqual(self.archived(spec("superseded", without=few, front="superseded-by: TRA-2\n")), [])
+        for empty in ("", "<!-- one\ntwo -->\n"):
+            self.assertEqual(self.found(spec("approved", "## As-built\n", without=["Plan"]).replace(
+                "## Acceptance", f"## Plan\n{empty}## Interfaces\n{empty}## Acceptance")),
+                ["empty section: Plan", "empty section: Interfaces"])
+            self.assertEqual(self.archived(spec("built", f"## As-built\n{empty}## Retrospective\n{empty}")),
+                             ["empty section: As-built", "empty section: Retrospective"])
+
+    def test_large_needs_a_rollout(self):
+        self.assertEqual(self.found(spec("draft", tier="large")), [])
+        self.assertEqual(self.found(spec("approved", "## As-built\n", tier="large")), ["missing section: Rollout"])
+        self.assertEqual(self.archived(spec("built", *BUILT, tier="large")), ["missing section: Rollout"])
+
+    def test_gaps_are_not_open_questions(self):
+        gap = "- AC4 is not done.\n"
+        text = spec("built", *BUILT)
+        for questions in (gap, f"None\n{gap}", "None yet: who pays?\n", f"```\n{gap}```\n"):
+            self.assertEqual(self.archived(text.replace("## Gates", f"## Open questions\n{questions}\n## Gates")),
+                             ["Open questions: not empty; settle them or let the user accept them elsewhere"])
+        accepted = text.replace("## Gates", "## Open questions\nNone\n\n## Gates").replace(
+            "As planned.\n", f"As planned.\n\n### Accepted gaps\n{gap}")
+        self.assertEqual(self.archived(accepted), [])
+
+    def test_legacy(self):
+        def old(status):
+            return f"---\nticket: TRA-1\nstatus: {status}\nstructure: legacy\n---\n## Verification\n"
+        self.assertEqual(self.archived(old("built")), [])
+        self.assertEqual(self.archived(old("superseded")), [])
+        self.assertEqual(self.found(old("built")), ["is built but not archived; run /wf-close"])
+        self.assertEqual(self.archived(old("built").replace("ticket: TRA-1\n", "")),
+                         ["frontmatter: ticket is not filled in"])
+        for status in ("draft", "approved"):
+            self.assertEqual(self.found(spec(status, "## As-built\n", front="structure: legacy\n")),
+                             ["frontmatter: structure is legacy, which only a built or superseded one may be"])
+        self.assertEqual(self.archived(spec("built", *BUILT, front="structure: old\n")),
+                         ["frontmatter: structure is 'old', not legacy"])
+
+    def test_frontmatter(self):
+        good = spec("approved", "## As-built\n")
+        cases = [
+            ("title: One\n", "", "frontmatter: title is not filled in"),
+            ("title: One\n", 'title: ""\n', "frontmatter: title is not filled in"),
+            ("ticket: TRA-1", "ticket: <TICKET-ID>", "frontmatter: ticket is not filled in"),
+            ("updated: 2026-12-31", "updated:   # when", "frontmatter: updated is not filled in"),
+            ("tier: medium", "tier: small", "frontmatter: tier must be medium or large"),
+            ("status: approved", "status: Approved",
+             "status is 'Approved', not one of draft, approved, built, superseded"),
+            ("status: approved\n", "", "status is 'missing', not one of draft, approved, built, superseded"),
+        ]
+        for old, new, expected in cases:
+            self.assertEqual(self.found(good.replace(old, new)), [expected])
+        self.assertEqual(self.found(good.replace("tier: medium", "tier: medium   # medium | large")), [])
+        self.assertEqual(self.found(good.replace("\n", "\r\n")), [])
+        for value in ("", "superseded-by:\n", "superseded-by:    # the ticket\n"):
+            self.assertEqual(self.archived(spec("superseded", front=value)),
+                             ["frontmatter: superseded-by is not filled in"])
+
+    def test_which_files_are_specs(self):
+        self.assertIn("status is 'missing', not one of draft, approved, built, superseded",
+                      self.found("# One\n", "docs/specs/b2b/b2b-1-one.md"))
+        notes = "docs/specs/notes.md"
+        self.assertIn("frontmatter: ticket is not filled in", self.found("---\nstatus: draft\n---\n", notes))
+        self.assertIn("status is 'missing', not one of draft, approved, built, superseded",
+                      self.found("---\nticket: TRA-1\n---\n", notes))
+        self.assertEqual(self.found("---\ntitle: Notes\n---\n## Limits\n", notes), [])
 
 
 if __name__ == "__main__":
