@@ -152,9 +152,6 @@ is defined twice). Fix it with the user before committing rule changes; renaming
 an `[ID]` in this step is the usual cause, and the config is a protected file the user edits.
 Exit 2 (unreadable config, not a git repository) is reported and does not block the close.
 
-If `.claude/context/` exists, regenerate `.claude/context/{agent}.md` for each agent in
-`.claude/agents/` from the updated rules (same as `/wf-init` Step 6).
-
 ## Step 5: Roadmap
 
 Only if `roadmapFile` is set and the file exists: mark the ticket complete in it. Otherwise

@@ -39,6 +39,9 @@ ticket stands from its spec and its commits, not from a context file.
   folder, so it becomes visible too.
 - **Specs in `docs/design`** (from before 2.5) are no longer found, and `designDir` and `archiveDir` are ignored. Move them
   to `docs/specs/<ticket prefix>/` with 5.9.0 first, or by hand.
+- **`/wf-init` writes no agents and no rule excerpts.** Delete `.claude/context/`, and the line in each agent in
+  `.claude/agents/` that points to it, because nothing refreshes it. The agents themselves go on working; keep those
+  that are [worth it](#project-agents).
 - **`/wf-clear-context` is gone.** There is no saved state left to clear.
 - **`/wf-build` and `/wf-close` take a ticket ID**, no longer the path of a spec.
 - **Chunks are always built one at a time**, also without guardrails.
@@ -60,43 +63,41 @@ git tag `factory-final`.
 
 ## Setup
 
-Run once per project to detect the tech stack, create project-specific domain agents, and write `project-config.json`:
+Run once per project:
 
 ```
 /phiwer:wf-init
 ```
 
-This creates `.claude/agents/` (e.g. `qa-engineer.md`, `backend-dev.md`) and `.claude/context/` (CLAUDE.md excerpts per agent). `/wf-close` refreshes the excerpts when it updates the project's rules.
+It looks at the project and asks at most six questions, each with the detected value first: the spec folder, the design doc
+template, the roadmap file (when there is one), worktrees, [guardrails](#guardrails), and `agy` (when it is installed).
+Then it asks about [Jira](#jira). It writes only the settings that differ from the defaults, see [Config](#config).
 
-### Upgrading after a plugin update
+Without asking, it adds `.claude/workflow/` to `.gitignore` if it is not ignored yet, and allows the plugin's skills in
+`.claude/settings.local.json`. Its last message names both, what to commit, and what the project lacks, such as an
+`AGENTS.md` with the build and test commands.
 
-Agent files are part generated boilerplate, part project-specific content you tune over time.
-When a plugin release changes the generated part, re-run `/phiwer:wf-init` and choose
-**"Upgrade agents to current template"**:
+**Run it again** to see every setting with its value. "Keep everything" writes nothing; "Change something" asks only about what
+you name.
 
-```
-/phiwer:wf-init
-```
+### Project agents
 
-It replaces the boilerplate — everything from `## Review Process` down, carrying a
-`<!-- wf-init template: X.Y.Z -->` stamp — and leaves the description, Project Context, Focus
-Areas and Key Patterns exactly as they are. Anything it notices about the project-specific
-half (a description predating a format change, a critic lens no agent claims) is **reported,
-never edited**. Files that were not generated from the template are skipped untouched.
-
-`project-config.json` is left alone, so the upgrade can't reset paths you chose. The context
-excerpts are regenerated, as they are on any run.
+The plugin's agents read `CLAUDE.md` and the project's rules by themselves, so most projects need no agents of their own.
+One is worth writing when a part of the project needs knowledge that is not in the code or the rules, such as a
+domain expert or a security reviewer who knows your threat model. Put it in `.claude/agents/<name>.md` and say in its
+`description` what it covers: `/wf-design` can then use it for research or as a lens critic. `/wf-init` neither writes nor
+changes these files.
 
 ### What to commit vs. ignore
 
-- **Commit** `.claude/agents/` and `.claude/context/` — the domain agents are project-shared, so the whole team gets the same specialists.
+- **Commit** `.gitignore`, `.claude/guardrails.json` and `.claude/checks/`, and your [project agents](#project-agents) if you have any. The whole team then gets the same checks and specialists.
 - **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and temporary files of open tickets, such as reports and token counts, that should not be shared. Add this to your project's `.gitignore`:
 
   ```gitignore
   .claude/workflow/
   ```
 
-  Because `project-config.json` is ignored, each fresh checkout regenerates it by running `/phiwer:wf-init` once (or recreate the small JSON by hand — see Config below).
+  Because `project-config.json` is ignored, each fresh clone needs one run of `/phiwer:wf-init`, or the small JSON written by hand (see [Config](#config)). `.claude/settings.local.json` is for your clone only too.
 
 ---
 
@@ -122,8 +123,8 @@ The agents set their own, which holds for their whole run.
 ```
 
 The seven agents ship with the plugin (`phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic`,
-`phiwer:implementer`, `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). Project agents from `/wf-init` are domain
-specialists that `/wf-design` can use for research or as a lens critic.
+`phiwer:implementer`, `phiwer:code-reviewer`, `phiwer:diagrammer`, `phiwer:outsider`). [Project agents](#project-agents) that you
+write yourself are domain specialists that `/wf-design` can use for research or as a lens critic.
 
 ### Tiers
 
@@ -143,11 +144,22 @@ then goes to you.
 
 ```json
 {
-  "specDir": "docs/specs",
-  "designTemplate": "default",
-  "worktreesEnabled": false
+  "designTemplate": "frontend",
+  "worktreesEnabled": true
 }
 ```
+
+`/wf-init` writes a key only when its value differs from the default, so the file can be just `{}`:
+
+| Key | Default |
+|---|---|
+| `specDir` | `docs/specs` |
+| `designTemplate` | `default` |
+| `roadmapFile` | not set |
+| `discoveryDir` | `docs/discovery` |
+| `worktreesEnabled` | `false` |
+| `jira` | not set, see [Jira](#jira) |
+| `agy` | not set, see [A second model with agy](#a-second-model-with-agy) |
 
 `roadmapFile` is optional and unset by default. Set it (e.g. `"roadmapFile": "ROADMAP.md"`)
 only if the project keeps its tickets in a file rather than an issue tracker: `/wf-design` then
@@ -198,9 +210,9 @@ Optional. Guardrails are deterministic checks (compile, architecture tests, unit
 every chunk of `/wf-build` has to pass before its implementer commits it, so the same code always gets the same pass
 or fail instead of a language model's judgment. They live in `.claude/guardrails.json`, which,
 unlike `project-config.json`, is **committed** and shared with the team. Without that file in
-`HEAD`, every skill behaves exactly as before. `/wf-init` offers to write a skeleton in full
-setup (it proposes checks from `CLAUDE.md` and never overwrites an existing file); in an
-existing project, create it by hand from this example. It takes effect once it is committed.
+`HEAD`, every skill behaves exactly as before. `/wf-init` proposes checks and
+paths from what it finds in the project, and writes the file when you accept them. It never changes an existing file:
+edit that by hand, after this example. It takes effect once it is committed.
 
 ```json
 {
@@ -356,7 +368,7 @@ protect the same paths there (for example with CODEOWNERS).
 
 ### Jira
 
-Optional. `/wf-init` asks "Use Jira?" and, on yes, finds the Jira MCP server your project uses,
+Optional. `/wf-init` asks whether to use Jira and, on yes, finds the Jira MCP server your project uses,
 asks for the site URL, project key and issue type, maps each operation to one of the server's
 tools, asks whether you want the two offers below, and verifies the project with a read-only
 lookup. Nothing is enabled until that check passes. The result is a `jira` block in `project-config.json`:
@@ -377,7 +389,8 @@ lookup. Nothing is enabled until that check passes. The result is a `jira` block
 `cloudId` and `boardUrl` are optional, and so are the tools `createIssue` and `updateIssue`: without one, its offer is
 not made. `statuses` maps the two workflow states to your Jira status names (for example
 `"inReview": "Code Review"`); on a mismatch the skill asks once and saves the answer there.
-`/wf-init` also adds an `mcp__<server>` allow rule to
+When you run `/wf-init` again, it offers the present values first and keeps `statuses` and `boardUrl`. It removes the
+block only after you confirm. `/wf-init` also adds an `mcp__<server>` allow rule to
 `.claude/settings.local.json` so the Jira tools do not prompt on every call. With `jira` absent
 or `enabled: false`, every skill behaves as before.
 
@@ -457,8 +470,8 @@ Keep shared rules in `AGENTS.md`, and start `CLAUDE.md` with the line `@AGENTS.m
 to `AGENTS.md`. It proposes a rule only for a mistake that was made before, and a lint rule or test instead of
 text where one can catch it.
 
-`check-docs.py` checks these files. `/wf-init` offers to copy it to `.claude/checks/` as a guardrail check; run the
-same command in CI:
+`check-docs.py` checks these files. When they pass, `/wf-init` proposes it as a guardrail check and copies it to
+`.claude/checks/`; when they don't, it says what to repair and how to add the check by hand. Run the same command in CI:
 
 ```bash
 python3 .claude/checks/check-docs.py --adr-dir docs/adr --spec-dir docs/specs

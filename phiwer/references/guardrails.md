@@ -63,7 +63,8 @@ can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` 
 ## Config: `.claude/guardrails.json`
 
 Committed and shared with the team; machine-local `project-config.json` is not used for this.
-The path is fixed (the script has no `--config` argument).
+The path is fixed (the script has no `--config` argument). How `/wf-init` chooses the checks and paths of a new file is in
+`guardrails-setup.md`.
 
 ```json
 {
