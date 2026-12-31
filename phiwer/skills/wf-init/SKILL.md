@@ -56,8 +56,10 @@ nothing before the last answer.
   `infrastructure`, aggregates or invariants in the rules, architecture tests. A plain layered backend (controller,
   service, repository) is not this. Adds domain language, aggregates, the transaction boundary and ports.
 - `default`: everything else, and when unsure.
-- A path to a template of the project, relative to the root. It must exist, and keep the frontmatter, Gates,
-  Alternatives, Implementation with Chunk progress, and As-built.
+- A path to a template of the project, relative to the root. It must exist, and keep the frontmatter,
+  Alternatives and Chunk progress. Its sections are those of `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py`
+  (`{SKILL_DIR}` is the "Base directory for this skill"), in that order: every one required from `approved`, and no
+  others. Other content goes under a `###` heading in one of them.
 
 ### 3. Roadmap
 Only when `ROADMAP.md`, `BACKLOG.md` or `TODO.md` is in the root: "Use {file} as the roadmap? `/wf-design` reads a

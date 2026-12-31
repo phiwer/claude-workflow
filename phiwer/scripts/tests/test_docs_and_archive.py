@@ -6,22 +6,6 @@ import tempfile
 import unittest
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SPEC = """---
-ticket: TRA-1
-status: {status}
----
-# One
-
-[code](../../../src/a.java) and [other](tra-2-two.md#plan) and [site](https://e.com/docs/specs/tra/tra-1-one.md)
-![image](tra-1-assets/x.png) and `[text](file)`
-
-## As-built
-{built}
-## Retrospective
-Fine.
-"""
-
-
 TEXT = ("Problem", "Context", "Architecture decision", "C4 diagrams", "Plan", "Acceptance criteria", "Boundaries",
         "Implementation", "Gates")
 
@@ -35,6 +19,16 @@ def spec(status, *more, tier="medium", front="", without=()):
 
 
 BUILT = ("## As-built\nAs planned.\n\n", "## Retrospective\nFine.\n")
+LINKS = """# One
+
+[code](../../../src/a.java) and [other](tra-2-two.md#plan) and [site](https://e.com/docs/specs/tra/tra-1-one.md)
+![image](tra-1-assets/x.png) and `[text](file)`
+"""
+
+
+def linked(status, *more, **kwargs):
+    """A spec as from `spec`, with links in it."""
+    return spec(status, *more, **kwargs).replace("# One\n", LINKS, 1)
 
 
 class RepoCase(unittest.TestCase):
@@ -49,7 +43,7 @@ class RepoCase(unittest.TestCase):
     def write(self, name, text):
         path = os.path.join(self.repo, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
 
     def read(self, name):
@@ -76,7 +70,7 @@ class ArchiveTests(RepoCase):
     def setUp(self):
         super().setUp()
         self.git("init", "-q")
-        self.write(self.OLD, SPEC.format(status="built", built="As planned.\n"))
+        self.write(self.OLD, linked("built", *BUILT))
         self.write("docs/specs/tra/tra-1-assets/x.png", "x")
         self.write("docs/specs/tra/tra-2-two.md", "---\nticket: TRA-2\nstatus: approved\n---\n"
                    "Earlier: `docs/specs/tra/tra-1-one.md`, [it](tra-1-one.md), [ref]\n\n[ref]: ./tra-1-one.md#plan\n")
@@ -109,13 +103,58 @@ class ArchiveTests(RepoCase):
         self.git("add", "-A")
         self.assertEqual(self.git("diff", "--cached", "--", self.OLD, "AGENTS.md"), "")
 
-    def test_refuses_an_unfinished_spec(self):
-        for status, built, reason in (("approved", "x\n", "status is approved"), ("built", "", "As-built not")):
-            self.write(self.OLD, SPEC.format(status=status, built=built))
-            code, out = self.script("archive-spec.py", self.OLD)
-            self.assertEqual(code, 2)
+    def refused(self, text, *reasons):
+        """The spec with this text is refused for these reasons, and nothing has moved or changed."""
+        self.write(self.OLD, text)
+        before = self.git("status", "--short", "-uall")
+        code, out = self.script("archive-spec.py", self.OLD)
+        self.assertEqual(code, 2, out)
+        for reason in reasons:
             self.assertIn(reason, out)
-            self.assertTrue(self.exists(self.OLD))
+        self.assertNotIn("moved:", out)
+        self.assertEqual(self.git("status", "--short", "-uall"), before)
+        self.assertEqual(self.read(self.OLD), text.replace("\r\n", "\n"))
+        self.assertTrue(self.exists("docs/specs/tra/tra-1-assets/x.png"))
+        self.assertFalse(self.exists(self.NEW))
+
+    def test_refuses_an_unfinished_spec(self):
+        self.refused(linked("approved", *BUILT), "status is approved")
+        self.refused(linked("built", "## As-built\n\n", BUILT[1]), "empty section: As-built")
+        self.refused(linked("built", BUILT[0]), "missing section: Retrospective")
+
+    def test_refuses_a_structure_problem(self):
+        self.refused(linked("built", *BUILT, "\n## Limits\nText.\n", without=["Plan"]),
+                     "unknown section: Limits", "missing section: Plan")
+        self.refused(linked("built", *BUILT).replace("title: One\n", ""), "frontmatter: title is not filled in")
+        self.refused(linked("built", *BUILT, "\n## Limits\n").replace("\n", "\r\n"), "unknown section: Limits")
+
+    def test_refuses_a_legacy_spec_that_closes(self):
+        for text in (linked("built", *BUILT, front="structure: legacy\n"),
+                     "---\nticket: TRA-1\nstatus: built\nstructure: legacy\n---\n## Verification\n"):
+            self.refused(text, "structure: legacy")
+
+    def test_a_superseded_spec_needs_no_sections(self):
+        few = [name for name in TEXT if name != "Problem"]
+        self.refused(linked("superseded", without=few), "frontmatter: superseded-by is not filled in")
+        self.write(self.OLD, linked("superseded", without=few, front="superseded-by: TRA-2\n"))
+        code, out = self.script("archive-spec.py", self.OLD)
+        self.assertEqual(code, 0, out)
+
+    def test_windows_line_ends(self):
+        self.write(self.OLD, linked("built", *BUILT).replace("\n", "\r\n"))
+        code, out = self.script("archive-spec.py", self.OLD)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.repo, self.NEW), "rb") as handle:
+            self.assertNotRegex(handle.read(), rb"[^\r]\n")
+
+    def test_all_and_restore_do_not_judge_the_structure(self):
+        self.write(self.OLD, linked("built", "## Limits\n", front="structure: legacy\n"))
+        code, out = self.script("archive-spec.py", "--all")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.exists(self.NEW))
+        code, out = self.script("archive-spec.py", self.NEW, "--restore")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.exists(self.OLD))
 
     def test_all(self):
         code, out = self.script("archive-spec.py", "--all")
@@ -123,7 +162,7 @@ class ArchiveTests(RepoCase):
         self.assertTrue(self.exists("docs/specs/tra/tra-2-two.md"))
 
     def test_untracked_spec(self):
-        self.write("docs/specs/tra/tra-3-x.md", SPEC.format(status="built", built="x\n").replace("TRA-1", "TRA-3"))
+        self.write("docs/specs/tra/tra-3-x.md", linked("built", *BUILT).replace("TRA-1", "TRA-3"))
         self.assertEqual(self.script("archive-spec.py", "docs/specs/tra/tra-3-x.md")[0], 0)
         self.assertIn("../../../../src/a.java", self.read("docs/specs/archive/tra/tra-3-x.md"))
 

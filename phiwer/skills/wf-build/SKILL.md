@@ -65,7 +65,7 @@ One chunk at a time: the first open one whose dependencies in the chunk notes ar
    the dispatch, the one that `ticket.py` names (it is `HEAD`, and its only parent is `{base}`). Otherwise show the user what differs and ask;
    do not commit in the implementer's place, and never reset.
 3. **Into the doc,** from the message of the chunk's commit, not the diff: each `Deviation:` and `Not seen failing:` goes into
-   As-built, each `Gap:` where it belongs in the doc. Tick the chunk, with its `Attempts:` if there are any
+   As-built, above `### Accepted gaps` if it is there; each `Gap:` where it belongs in the doc. Tick the chunk, with its `Attempts:` if there are any
    (`- [x] Chunk 2: … (attempts: 2)`). Commit the doc alone:
    `git add -- {doc path} && git commit -m "{TICKET} Record chunk {n}" -- {doc path}`.
    Tell the user in a line or two, and go on with the next chunk.
