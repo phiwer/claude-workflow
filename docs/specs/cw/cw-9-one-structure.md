@@ -231,7 +231,8 @@ Where sections are required, optional ones that are there hold text too. A comme
 | `ticket`, `tier` | filled in; `tier` is `medium` or `large` | not used |
 | `structure` | `legacy`, only when `built` or `superseded` | `legacy` |
 
-A comment after a value is not part of it. With `legacy`, only `status`, the `**Rule:**` line of an ADR, and the `ticket` and place of a spec are checked.
+A comment after a value is not part of it. A placeholder is text in angle brackets, such as `<the decision>`; a lone `<`, type parameters
+(`List<String>`) and inline code are not. A lone HTML tag is one, unless it is in backticks. With `legacy`, only `status`, the `**Rule:**` line of an ADR, and the `ticket` and place of a spec are checked.
 
 A spec is a Markdown file under the spec folder named `<ticket ID>-*.md`, with the ID pattern of `ticket.py`, or with a `ticket` or a `status` in its frontmatter.
 
@@ -246,6 +247,8 @@ docs: PROBLEMS
 
 The message about order shows the full list of the definition. A wrong status gives `status is 'Draft', not one of ...`, for both kinds, and a wrong
 `structure` gives `frontmatter: structure is ...`. Other texts: as in `check-spec.py`.
+
+What opens and closes a code block follows CommonMark, in every check of the three scripts.
 
 For structure problems `archive-spec.py` prints `archive: <doc> has problems:` with one `- <problem>` line each, and exits with 2.
 
@@ -348,3 +351,9 @@ None
   checked before); both fail when the legacy branch for ADRs is taken out.
 - Review: chunk 3 let a `superseded` ADR pass without its sections; fixed, so that only a `proposed` one may, as under Interfaces.
 - Also on this branch, outside the file plan: CW-13 in `ROADMAP.md`, and the token ledger of this ticket.
+- Close: two minor review findings fixed, on the user's decision. A line that starts with inline code in triple backticks was read as the start of a code
+  block, and any `<` in a frontmatter value as a placeholder. `check-spec.py` now uses `without_code` of `check-docs.py`, because its own expression had
+  the same bug.
+- Close, not seen failing: `CheckDocsTests.test_placeholders_of_the_bundled_templates` (guards that every template placeholder is still found).
+- A `**Rule:**` that starts with `<` or `[` still counts as not filled in, as before this ticket: `list-adrs.py` decides it the same way, and would hide
+  a rule that only the docs check accepts.
