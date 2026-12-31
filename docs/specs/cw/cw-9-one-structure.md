@@ -186,7 +186,8 @@ problems, sections and frontmatter, of a text for a kind and a status. It replac
 The rule of an ADR is a line in its text, because a sentence with colons or backticks can make YAML invalid.
 
 **Unknown sections are refused.** The extra sections of the bundled templates are in the list. A project's own content goes under a `###`
-heading in a known section, also in a project template.
+heading in a known section, also in a project template. `/wf-design` moves the content of an unknown section in a project template under a
+`###` heading in the section where it fits best, and tells the user.
 
 **Accepted gaps** go under `### Accepted gaps`, the last heading in As-built; lines added to As-built later go above it.
 
@@ -245,6 +246,8 @@ docs: PROBLEMS
 
 The message about order shows the full list of the definition. A wrong status gives `status is 'Draft', not one of ...`, for both kinds, and a wrong
 `structure` gives `frontmatter: structure is ...`. Other texts: as in `check-spec.py`.
+
+For structure problems `archive-spec.py` prints `archive: <doc> has problems:` with one `- <problem>` line each, and exits with 2.
 
 A spec with a missing or unknown status has that as a problem, and its sections are judged as in a draft.
 
@@ -314,7 +317,7 @@ by hand, and run the script tests after the archive step, before the push.
 
 ### Chunk progress
 - [x] Chunk 1: One definition of a spec's sections
-- [ ] Chunk 2: The close keeps the structure
+- [x] Chunk 2: The close keeps the structure
 - [ ] Chunk 3: ADRs in the same frame
 - [ ] Chunk 4: The specs of this repo pass
 
@@ -334,3 +337,8 @@ None
 - Chunk 1: a heading inside an HTML comment that starts its line is not a heading, so a section that was commented out does not count as present.
   This also holds for `check_spec.split`.
 - Chunk 1: the rule for Open questions is stricter than it was in `check-spec.py`: only `None` passes, not a text that starts with it.
+- Chunk 2: `/wf-close` says to set `superseded-by` in an earlier spec instead of to add it, because the templates already have the key and a second,
+  empty one would fail the check.
+- Chunk 2: an extra test in `test_plugin.py` checks what `/wf-design` and `/wf-init` say about project templates.
+- Chunk 2, not seen failing: `ArchiveTests.test_windows_line_ends` (a good CRLF spec was already archived with its line ends kept) and
+  `ArchiveTests.test_all_and_restore_do_not_judge_the_structure` (guards behaviour that stays as it was).
