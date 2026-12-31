@@ -490,7 +490,7 @@ in its structure:
   `## Status` section does not count.
 - **Sections.** Those of a spec are under [Config](#config). An ADR has Context, Decision, Alternatives and Consequences, in
   that order. Unknown sections, a wrong order and a section that is there twice fail at any status; missing and
-  empty ones fail unless the status is `draft`, `proposed` or `superseded`.
+  empty ones fail unless the status is `draft` or `proposed`, or `superseded` for a spec.
 - **Older files.** With `structure: legacy` in the frontmatter, the sections are not checked, only the status, the rule of an
   ADR, and the ticket and place of a spec. A spec may have it only when it is `built` or `superseded`, and `/wf-close`
   refuses it in a `built` spec that it archives.

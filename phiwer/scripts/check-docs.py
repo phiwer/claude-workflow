@@ -52,7 +52,7 @@ ADR_SECTIONS = dict.fromkeys(("Context", "Decision", "Alternatives", "Consequenc
 # same), its sections
 KINDS = {
     "spec": (SPEC_STATUSES, ("draft", "superseded"), "approved", SPEC_SECTIONS),
-    "adr": (STATUSES, ("proposed", "superseded"), "accepted", ADR_SECTIONS),
+    "adr": (STATUSES, ("proposed",), "accepted", ADR_SECTIONS),
 }
 SPEC_NAME = re.compile(r"[a-z][a-z0-9]*-[0-9]+-.*\.md", re.I)  # <ticket ID>-*.md, the ID as in ticket.py
 RULE = re.compile(r"^[-*\s]*\*\*Rule:?\*\*:?[ \t]*(\S.*)$", re.M | re.I)

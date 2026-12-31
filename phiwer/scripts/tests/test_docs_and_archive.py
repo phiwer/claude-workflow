@@ -336,7 +336,7 @@ class CheckDocsTests(RepoCase):
     def test_adr_sections_that_a_status_requires(self):
         few = ["Context", "Alternatives", "Consequences"]
         for status in self.ADR_STATUSES:
-            loose = status in ("proposed", "superseded")
+            loose = status == "proposed"
             front = "superseded-by: ADR-2\n"
             self.assertEqual(self.found_adr(adr(status, front=front, without=few)),
                              [] if loose else [f"missing section: {name}" for name in few])
