@@ -138,16 +138,18 @@ flowchart TB
 
 ## Plan
 **Find the doc.** A doc of the ticket is a Markdown file `<id in lower case>-*.md` in `<specDir>/<prefix>/`, or else in
-`<specDir>/archive/<prefix>/`, whose frontmatter has that `ticket:`. The script looks in every worktree of the repo, so the answer does
-not depend on the folder it is started in.
+`<specDir>/archive/<prefix>/`, whose frontmatter has that `ticket:`. The script looks in every worktree of the repo that has a folder on
+disk. Two docs in one folder of any worktree make the state `unclear`; other names in other worktrees are copies like any other.
 
 **Choose the copy.** Several worktrees can hold the doc, for example approved on `main` and half built in another. The ticket commits of
-a copy are the commits reachable from its `HEAD` that touch the doc, in either folder, or have a `Workflow:` line of the ticket. The copy
+a copy are the commits reachable from its `HEAD` that change a file `<id in lower case>-*.md` in either folder (merges not counted,
+`--full-history`), or have a line that starts with `Workflow: <ID> `. The copy
 whose ticket commits include those of every other copy is the newest and counts. If several have the same ones, the current worktree
-counts when it is among them, else the first in `git worktree list`. If no copy includes all others, they have diverged: `unclear`.
+counts when it is among them, else the first in `git worktree list`. So the start folder matters only between copies with the same
+ticket commits, and changes their state only when one has uncommitted edits of the doc. If no copy includes all others, they have diverged: `unclear`.
 
-**Read the state.** Status, chunks and review come from that copy as it is on disk. A chunk is done when a ticket commit has the line
-`Workflow: <ID> chunk <n>`, or when the doc has it ticked.
+**Read the state.** Status, chunks and review come from that copy as it is on disk. A chunk is done when a ticket commit has the whole line
+`Workflow: <ID> chunk <n>` anywhere in its message, or when the doc has it ticked.
 
 ### Alternatives
 - A state file: lost because it can disagree with the commits; that is the problem with the context file.
@@ -184,14 +186,17 @@ next: /wf-build CW-6
 | `closed` | status `superseded`, or `built` in the archive | `nothing` |
 | `unclear` | anything else | `ask the user` |
 
+- A ticket ID matches `[A-Za-z][A-Za-z0-9]*-\d+` and is printed in upper case. A key without a value, such as a missing `tier`, is left out.
 - For `none` the output is `ticket`, `state` and `next`. For `unclear` it is `ticket`, `state`, `reason: <one sentence>`, one line
-  `copy: <absolute path of the doc> (<branch>)` for each doc found, and `next`.
-- The chunks are the numbers in the Implementation table, their titles come from Chunk progress. A chunk is `done <commit> <title>`,
-  with the newest commit; `ticked, no commit line <title>`; or `open <title>`. A commit for a chunk that is not in the table gives
+  `copy: <absolute path of the doc> (<branch>)` for each doc found, and `next`. The other states print all keys.
+- The chunks are the numbers in the Implementation table, in ascending order; their titles come from Chunk progress. A table that is
+  missing, unreadable or without rows makes an `approved` doc `unclear`; for any other status the chunk lines are left out. A chunk is `done <commit> <title>`,
+  with the first commit in the order of `git log`; `ticked, no commit line <title>`; or `open <title>`. A commit for a chunk that is not in the table gives
   `chunk 7: done <commit> (not in the doc)` and does not count for the state. Commits are shown with 8 characters.
-- `review` is `clean`, `violations` or `none`, from the last line in the doc that starts with `- Build review:`.
+- `review` is `clean`, `violations` or `none`, from the last line under `### Chunk progress` that starts with `- Build review: CLEAN` or
+  `- Build review: VIOLATIONS`. As-built can have lines that start in a similar way.
 - `guardrails` is `active` when `HEAD` of that worktree has `.claude/guardrails.json`, else `inactive`.
-- `uncommitted` lists the changed files of that worktree, separated by commas.
+- `uncommitted` lists the changed files of that worktree, sorted and separated by `, `, or `none`.
 - Reuse from `phiwer/scripts/run-guardrails.py`, loaded as `phiwer/scripts/check-spec.py` does: `git`, `free_paths` for `specDir`,
   `parse_implementation_table`, `changed_files`.
 
@@ -210,11 +215,13 @@ Each test builds a temporary repo. All are in `phiwer/scripts/tests/test_ticket.
 - AC7: With a tag that has the branch's name, `branch:` shall show the plain name (GIT-1); a detached `HEAD` gives
   `detached at <commit>`. Test: `phiwer/scripts/tests/test_ticket.py`
 - AC8: `CW-5` shall never match a file or a commit of `CW-55`. Test: `phiwer/scripts/tests/test_ticket.py`
-- AC9: With 23 uncommitted files, `uncommitted:` shall list the first 20 and end with `and 3 more`. Test: `phiwer/scripts/tests/test_ticket.py`
+- AC9: With 23 uncommitted files, `uncommitted:` shall list the first 20 and end with `, and 3 more`. Test: `phiwer/scripts/tests/test_ticket.py`
 - AC10: Without an argument, or with one that is no ticket ID, the script shall print `ticket: none given`, `state: none` and
   `next: ask for the ticket ID`. Test: `phiwer/scripts/tests/test_ticket.py`
-- AC11: Outside a git repo, and for an approved doc whose Implementation table cannot be read, the script shall print `unclear` with
+- AC11: Outside a git repo, and for an approved doc whose Implementation table cannot be read or has no rows, the script shall print `unclear` with
   the reason. Test: `phiwer/scripts/tests/test_ticket.py`
+- AC12: A line `- Build review: CLEAN` in As-built shall not count: `review: none`. Test: `phiwer/scripts/tests/test_ticket.py`
+- AC13: A worktree whose folder was deleted without `git worktree remove` shall be skipped. Test: `phiwer/scripts/tests/test_ticket.py`
 - Default: exit 0 and `unclear` with the reason, because a skill needs the text and not an error.
 - Unchanged: nothing is written, committed or switched; the working trees and `git status` are the same before and after a run.
 
@@ -228,7 +235,7 @@ Each test builds a temporary repo. All are in `phiwer/scripts/tests/test_ticket.
 
 | Chunk | File | Change | For |
 |-------|------|--------|-----|
-| 1 | `phiwer/scripts/ticket.py`, `phiwer/scripts/tests/test_ticket.py` | The script and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC11 |
+| 1 | `phiwer/scripts/ticket.py`, `phiwer/scripts/tests/test_ticket.py` | The script and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC11, AC12, AC13 |
 
 Chunk notes: one chunk. No new version of the plugin.
 
