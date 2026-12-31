@@ -263,8 +263,8 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - **Impact:** `Stated limit` in `phiwer/references/guardrails.md`: chunk 2. No name goes away. The Guardrails section of `README.md`: chunk 2.
 - **Out of scope:** the scope of a chunk: a pass of change mode has none, so chunks and review fixes use chunk mode only, and the session and the
   review look at the files. A build whose doc is not free, such as one in `docs/design` from before 2.5: ticking it after the pass makes the pass invalid,
-  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; a git alias such as `git ci`; a commit inside double quotes, as in `echo "$(git commit …)"`; `cd missing; git commit` (also with `||`), where the
-  shell stays in the old folder; a redirect on the commit itself, as in `git commit -a > src/a.txt`; pushes; `claude --bare`,
+  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; a git alias such as `git ci`; a commit inside double quotes, as in `echo "$(git commit …)"`; `cd missing; git commit` (also with `||` or `pushd`), where the
+  shell stays in the old folder; a redirect on the commit itself, as in `git commit -a > src/a.txt`; a commit after `popd` when `cwd` is outside the repo; `git add --chmod` in an earlier command, after a pass; pushes; `claude --bare`,
   which runs no hooks (found in WF-3). A commit of only
   part of the files that passed, or of an older staged version, goes on: the checks at the end of the build and CI judge the result. The
   README says so, and that CI stays the authority.
@@ -310,6 +310,8 @@ Chunk notes: 2 needs 1.
 - Chunk 2: `wf-close` Step 1 also says to run and commit a fix before Step 2 edits the doc, because chunk mode fails on a changed doc.
 - Chunk 2: before a doc outside `specDir` is moved, other changed files are settled or stashed, because the change-mode run judges those too.
 - Chunk 2: accepted gap: `/wf-design` can resume a draft in `docs/design`, which is not free. Its commit is refused until change mode passes; the refusal gives the command, the skill does not.
-- Review pass 1 was CLEAN. Two minor findings are fixed: `git add --chmod` is not harmless, and `pushd` changes the folder.
+- Review pass 1 was CLEAN. Two minor findings are fixed: `git add --chmod` in the same command is not harmless, and `pushd` changes the folder.
 - Review pass 1, accepted: a new untracked git repo inside the project makes a pass invalid after a separate `git add`; it fails safe. An earlier
   record that cannot be removed gives only a warning; it counts only if the files are again exactly those that passed.
+- Review pass 2 was CLEAN. Its three minor findings are accepted limits, now under Out of scope: `pushd missing; git commit`, a commit after `popd` with `cwd`
+  outside the repo (both were refused before the fix of pass 1), and `git add --chmod` in an earlier command.

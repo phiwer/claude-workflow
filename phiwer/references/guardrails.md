@@ -38,8 +38,9 @@ compares the files with the last pass. Commits that the developer makes outside 
   during a merge.
 
 **Limits.** The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
-`bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. It lets a commit of
-only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
+`bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. It can miss a commit after a `cd` or `pushd` that
+fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. It lets a
+commit of only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
 can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` entry,
 `.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
 (for example with CODEOWNERS), stays the authority for merged code.
