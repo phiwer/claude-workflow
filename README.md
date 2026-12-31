@@ -105,9 +105,9 @@ excerpts are regenerated, as they are on any run.
 | Skill | Start the session with | What it does |
 |---|---|---|
 | `/phiwer:wf-discover` | `claude --model opus` | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
-| `/phiwer:wf-design` | `claude --model opus` | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), gets your approval and commits the design. |
+| `/phiwer:wf-design` | `claude --model opus` | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), offers to open a draft pull request that shows the C4 diagrams, gets your approval and commits the design. |
 | `/phiwer:wf-build` | `claude --model sonnet` | New session. Resumes from the doc and the commits, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), which checks and commits its chunk (when [guardrails](#guardrails) are configured, only after they pass, with bounded retries), makes sure that each chunk is one commit, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**), whose findings a fresh implementer fixes. Before that review it merges `main` into the branch. If all is clean, it closes the ticket. |
-| `/phiwer:wf-close` | `claude --model sonnet` | Runs by itself after a clean build; the command is there for when it did not. Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals, and offers to push and open a pull request. |
+| `/phiwer:wf-close` | `claude --model sonnet` | Runs by itself after a clean build; the command is there for when it did not. Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals, and offers to push and open a pull request, or to update the one from the design. |
 
 The skills do not set a model: Claude Code would apply it to one turn only, so the session's model decides.
 The agents set their own, which holds for their whole run.
@@ -434,7 +434,8 @@ docs/specs/
 ```
 
 `/wf-design` commits the spec when you approve it, and as a draft when planning goes on in another
-session. It asks before it commits on the default branch, and never pushes. Specs are committed, so developers can review them and later sessions can read why the code is
+session. It asks before it commits on the default branch. It pushes only if you say yes to a draft pull request for the
+design, which it offers before the approval so that others can comment. Specs are committed, so developers can review them and later sessions can read why the code is
 the way it is: a commit's ticket prefix leads straight to its spec. `/wf-design` reads earlier
 specs for the area it is changing and lists them under Earlier specs in Context.
 

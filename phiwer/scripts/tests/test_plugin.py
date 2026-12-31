@@ -185,6 +185,27 @@ class BuildTest(unittest.TestCase):
                 self.assertNotIn("parallel", read(path))
 
 
+class PullRequestTest(unittest.TestCase):
+    """The pull request that /wf-design opens, and that /wf-close updates."""
+
+    section = BuildTest.section
+
+    def test_the_design_can_open_a_draft_pull_request_with_its_diagrams(self):
+        during = self.section("references/pull-request.md", "During the design")
+        self.assertIn("scripts/c4-section.py", during)
+        self.assertIn("Always a draft", during)
+        self.assertTrue(os.path.isfile(os.path.join(PLUGIN, "scripts/c4-section.py")))
+        approval = self.section("skills/wf-design/SKILL.md", "Step 7")
+        self.assertRegex(approval, r"Before you ask for approval.*references/pull-request\.md")
+        self.assertNotRegex(one_line(read("skills/wf-design/SKILL.md")), r"Never push\.")
+
+    def test_the_close_updates_the_pull_request_of_the_design(self):
+        already = self.section("references/pull-request.md", "The branch has one already")
+        for text in ("gh pr edit", "gh pr ready", "Keep what a person has added"):
+            with self.subTest(text):
+                self.assertIn(text, already)
+
+
 class RemovedPartsTest(unittest.TestCase):
     """The skills start from ticket.py, and the context file belongs to the token script."""
 
