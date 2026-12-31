@@ -321,6 +321,7 @@ by hand, and run the script tests after the archive step, before the push.
 - [x] Chunk 2: The close keeps the structure
 - [x] Chunk 3: ADRs in the same frame
 - [x] Chunk 4: The specs of this repo pass
+- Build review: CLEAN after 2 pass(es) on f5612a7..d4637f3; `python3 -m unittest discover -s phiwer/scripts/tests` (263 tests) and `check-docs.py --spec-dir docs/specs` green; main: merged f5612a7; confirmed findings: both 0, only claude 1, only agy 0 (agy timed out in pass 1)
 
 ## Open questions
 None
