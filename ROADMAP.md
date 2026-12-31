@@ -15,5 +15,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   tickets, one with five chunks or more, before 6.0.0 is released.
 - [ ] **CW-7** (medium): one review round in the design, a second only over changes. Needs CW-6.
 - [ ] **CW-8** (medium): reduce `/wf-init` to what the workflow needs. Needs CW-6.
+- [ ] **CW-9** (medium): one structure for all specs and ADRs, the sections that `/wf-close` adds included. `check-docs.py`
+  checks every spec and ADR against it. Has no draft spec yet.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
