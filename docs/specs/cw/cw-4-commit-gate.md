@@ -288,6 +288,7 @@ Chunk notes: 2 needs 1.
 ### Chunk progress
 - [x] Chunk 1: The gate and the record
 - [x] Chunk 2: The skills use it
+- Build review: CLEAN after 2 pass(es) on 8916113..58af1ac, then one commit of text only (limits in `guardrails.md`), not reviewed; `python3 -m unittest discover -s phiwer/scripts/tests` (144, run per class on fb5764c) and `claude plugin validate phiwer` green; main: not checked: `git fetch` failed on the SSH key, up to date with the last known origin/main
 
 ## Gates
 - [x] 1. Problem stated and agreed
