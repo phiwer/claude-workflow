@@ -23,17 +23,19 @@ Before the question, run the plugin's `check-docs.py` first, from the root of th
 python3 "{SKILL_DIR}/../../scripts/check-docs.py" --spec-dir {specDir}
 ```
 
-Add `--adr-dir <folder>` when the project has ADRs, and use the spec folder that the user chose. Propose the docs check only
-when it passes: with an old problem in it, every build would fail.
+When `.claude/checks/check-docs.py` exists, run that copy instead, with the same options: it stays, and is what the
+guardrail runs. Add `--adr-dir <folder>` when the project has ADRs, and use the spec folder that the user chose. Propose
+the docs check only when it passes: with an old problem in it, every build would fail.
 
-- **It passes:** propose it as the first check. When the user accepts it, copy the script to
-  `.claude/checks/check-docs.py`, because CI has no plugin. A copy that is there already stays.
+- **It passes:** propose it as the first check. If it is in the checks that the user settles on, copy the script to
+  `.claude/checks/check-docs.py` when you write the file (see "The file"), because CI has no plugin. A copy that is
+  there already stays. The entry takes the same options as the run, `--adr-dir <folder>` included:
   ```json
   {"id": "docs", "run": "python3 .claude/checks/check-docs.py --spec-dir {specDir}", "timeoutSec": 60}
   ```
 - **It fails:** leave it out. The last message shows what it found, and how to add it by hand when that is fixed: copy the
-  script (give its full path) to `.claude/checks/check-docs.py`, and put the entry above first in `checks`, with
-  the same options as in the run. For finished specs outside the archive, also give the command that moves them:
+  script (give its full path) to `.claude/checks/check-docs.py`, unless a copy is there, and put the entry above
+  first in `checks`, with the same options as in the run. For finished specs outside the archive, also give the command that moves them:
   `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" --all --spec-dir "{specDir}"`.
 
 ## Paths
@@ -49,7 +51,8 @@ does not have, apart from the first four:
 
 ## The file
 
-On "Use these", write:
+After "Use these", or after "Change them" with the changes taken in, write this file and the copy of the docs check, in a
+first run only after the last answer of `/wf-init`:
 
 ```json
 {

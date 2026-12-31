@@ -406,6 +406,23 @@ class InitTest(unittest.TestCase):
     def test_the_ignore_rule_is_checked_with_a_file_name(self):
         self.assertIn("git check-ignore -q .claude/workflow/project-config.json", read(self.SKILL))
 
+    def test_the_docs_check_entry_takes_the_options_of_the_run(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"\*\*It passes:\*\*.*same options as the run, `--adr-dir <folder>` included.*\*\*It fails:\*\*")
+
+    def test_an_existing_copy_of_the_docs_check_is_the_one_that_runs(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"When `\.claude/checks/check-docs\.py` exists, run that copy instead")
+
+    def test_the_guardrails_are_written_after_the_last_answer(self):
+        self.assertRegex(one_line(read(self.GUARDRAILS)),
+                         r"\"Use these\", or after \"Change them\"[^.]*first run[^.]*only after the last answer")
+
+    def test_a_changed_spec_folder_names_the_outdated_guardrail(self):
+        self.assertRegex(one_line(read(self.SKILL)),
+                         r"## Later run .*`specDir` changes and `\.claude/guardrails\.json` has a check with `--spec-dir`"
+                         r".*last message.*by hand")
+
 
 if __name__ == "__main__":
     unittest.main()
