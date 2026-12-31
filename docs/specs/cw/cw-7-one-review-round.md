@@ -150,7 +150,7 @@ flowchart TB
 ```
 
 ## Plan
-**First round.** The goldfish and the critic read the same draft at the same time. For large the critic is required, and up to two lenses can join. For medium the session recommends a critic or not, with the risk that is its reason, and the user decides before the round. Nobody edits the doc until
+**First round.** The goldfish and the critic read the same draft at the same time. For large the critic is required, and up to two lenses can join. For medium the session recommends a critic or not, with the risk that is its reason, and the user decides before the round. It recommends one when the design has a risk that a fresh reader of the text would miss. Nobody edits the doc until
 all reports are in, since the others are still reading it. Then the session merges them. It answers a guess itself when the
 code or an earlier decision settles it, and asks the user otherwise; the user sees these answers together with the critic's findings and decides. The doc is fixed once.
 
@@ -237,7 +237,7 @@ Small ones, not listed: 4
 | 1 | `README.md` | The row of `/wf-design`, the tiers table and the sentence on caps below it | AC6 |
 
 ### Chunk progress
-- [ ] Chunk 1: Review a design in one round
+- [x] Chunk 1: Review a design in one round
 
 ## Open questions
 None
@@ -252,3 +252,5 @@ None
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Deviation (chunk 1): Step 7 also names what gate 6 has under `unread:` in the summary before the approval, because the user accepts it with that approval.
+- Not seen failing (chunk 1): `RunAgyTests.test_the_brief_of_a_second_round`: `run-agy.py` already adds `--brief` after the `Doc:` line (A1), so the test only pins it.
