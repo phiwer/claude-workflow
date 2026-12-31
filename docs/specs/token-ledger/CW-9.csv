@@ -1,3 +1,9 @@
 timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total,scope,agent_type,effort,dispatches,outcomes,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens
 2026-12-31T21:23:36+00:00,CW-9,wf-design,Philip Werner,claude-opus-5-6,2093310,0,0,2093310,phase,,,,,,,,
 2026-12-31T21:23:36+00:00,CW-9,wf-design,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,30,13481,1941017,138782
+2026-12-31T22:51:59+00:00,CW-9,wf-design-s2,Philip Werner,claude-opus-5-6,5259191,2854643,8,8113834,phase,,,,,,,,
+2026-12-31T22:51:59+00:00,CW-9,wf-design-s2,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,64,41335,4870923,346869
+2026-12-31T22:51:59+00:00,CW-9,wf-design-s2,Philip Werner,claude-opus-5-6,,,,,subagent,general-purpose,medium,1,,16,9662,464148,94647
+2026-12-31T22:51:59+00:00,CW-9,wf-design-s2,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:critic,medium,2,,20,30850,438325,273245
+2026-12-31T22:51:59+00:00,CW-9,wf-design-s2,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:diagrammer,medium,3,,38,8029,384652,111219
+2026-12-31T22:51:59+00:00,CW-9,wf-design-s2,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,2,,34,24609,828921,186228

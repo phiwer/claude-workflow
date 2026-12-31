@@ -1,7 +1,7 @@
 ---
 title: Give specs and ADRs one structure that is checked
 ticket: CW-9
-status: draft
+status: approved
 superseded-by:
 tier: medium
 implementer: opus
@@ -324,7 +324,7 @@ None
 - [x] 3. First design proposed by Claude, argued to a choice
 - [x] 4. Alternatives recorded
 - [x] 5. File-level plan and acceptance criteria, spec check passes
-- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic); round 2 (goldfish, critic); unread: C3, Interfaces (superseded, file names, template), AC3, AC6, AC8, chunk 4
+- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic); round 2 (goldfish, critic); unread: C3, Interfaces (superseded, file names, template), AC3, AC6, AC8, chunk 4, accepted by the user on 2026-12-31
 - [x] 7. Architecture decision made by the user
 
 ## As-built
