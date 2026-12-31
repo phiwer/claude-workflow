@@ -56,14 +56,13 @@ cut in the wrong place.
 
 ## 6. Goldfish clean
 
-**Pass:** a fresh goldfish, given only the doc path, explains the goal and the relevant parts
-of the current system correctly, and its guess-list is empty or trivial. For large tier, the
-critic also returns no blocker or major findings. If a round cap (see `tiers.md`) is hit
-first, the gate passes only when the user explicitly accepts the residual items; record them as
-accepted assumptions.
+**Pass:** no round is due (`/wf-design` Step 5), the goldfish explained the goal and the relevant parts of the
+current system correctly, and each guess, contradiction, Blocker and Major is fixed or rejected with a
+reason. The user can accept whatever is still open after the last round, a wrong explanation too; record
+it as an accepted assumption.
 
-**Faked when:** the Elephant added context to the goldfish's brief, or the same subagent was
-reused after the doc changed. Always a new subagent, always only the doc path.
+**Faked when:** the Elephant added context to a brief, or the same subagent was reused after the doc
+changed. Always new subagents, with nothing but the lines that Step 5 shows.
 
 ## 7. Architecture decision made by the user
 

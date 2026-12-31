@@ -206,6 +206,80 @@ class PullRequestTest(unittest.TestCase):
                 self.assertIn(text, already)
 
 
+class ReviewRoundTest(unittest.TestCase):
+    """A design is read in one round, and a second one looks only at what the first one changed."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+    READERS = ("agents/goldfish.md", "agents/critic.md")
+    section = BuildTest.section
+
+    def paragraph(self, name):
+        """The paragraphs of Step 5 from the bold name up to the next bold name, on one line."""
+        step = re.search(r"^## Step 5[^\n]*\n(.*?)(?=^## )", read(self.SKILL), re.S | re.M).group(1)
+        found = re.search(rf"^\*\*{re.escape(name)}\*\*(.*?)(?=^\*\*|\Z)", step, re.S | re.M)
+        self.assertIsNotNone(found, f"no '{name}' in Step 5")
+        return one_line(found.group(1))
+
+    def test_the_readers_read_the_same_draft_in_parallel(self):
+        first = self.paragraph("First round.")
+        self.assertRegex(first, r"goldfish and the critic read the same draft in parallel")
+        self.assertIn("Nobody edits the doc until all reports are in", first)
+
+    def test_a_second_round_needs_a_change_that_decides_what_gets_built(self):
+        second = self.paragraph("Second round.")
+        self.assertIn("a behaviour, an interface, an acceptance criterion, a chunk, an assumption or the "
+                      "architecture decision", second)
+        self.assertRegex(second, r"Doc: \{doc path\} Changed: \S")
+        self.assertIn("There is no third round", self.paragraph("After the second round."))
+
+    def test_an_unclear_doc_is_read_again_as_a_whole(self):
+        self.assertRegex(self.paragraph("Second round."),
+                         r"`UNCLEAR`, or explained the goal or the system wrongly, the second round always runs, "
+                         r"and all its readers .*whole doc.*without the `Changed:` line")
+
+    def test_later_changes_and_a_reopened_design(self):
+        later = self.paragraph("Later changes.")
+        for text in ("before the approval counts like a fix", "gets the second round", "read by nobody",
+                     "untick gate 6 and remove its note", "choose the readers anew",
+                     "first round already has a `Changed:` line", "since the approval", "`unread:`"):
+            with self.subTest(text):
+                self.assertIn(text, later)
+        for step in ("Step 1", "Step 7"):
+            with self.subTest(step):
+                self.assertRegex(self.section(self.SKILL, step), r"Later changes.{0,5} in Step 5")
+
+    def test_gate_6_holds_what_a_fresh_session_needs(self):
+        gate = self.paragraph("The line of gate 6")
+        self.assertRegex(gate, r"- \[ \] 6\. [^\[]*round 1 \(goldfish, critic, security\); next: goldfish, critic on ")
+        self.assertRegex(gate, r"- \[x\] 6\. [^\[]*round 2 \(goldfish, critic\); unread: ")
+
+    def test_the_readers_know_what_changed(self):
+        for path in self.READERS:
+            text = one_line(read(path))
+            with self.subTest(path):
+                self.assertIn("`Changed:`", self.section(path, "The brief"))
+                self.assertIn("`Changed:`", frontmatter(os.path.join(PLUGIN, path))["description"])
+                self.assertNotRegex(text, r"(?i)\bonly the (doc )?path|after the doc passes|goldfish test")
+
+    def test_a_guess_has_two_readings_and_small_ones_are_counted(self):
+        report = self.section("agents/goldfish.md", "Report format")
+        self.assertIn("both readings", report)
+        self.assertRegex(report, r"Either .*, or .*I took: ")
+        self.assertRegex(report, r"Small ones, not listed: \d")
+
+    def test_the_tiers_say_who_reads_and_not_how_often(self):
+        path = "skills/wf-design/references/tiers.md"
+        self.assertNotRegex(one_line(read(path)), r"(?i)\b(\d+|one|two|three|second|third)\b[^.;|]{0,20}\brounds?\b")
+        self.assertRegex(self.section(path, "Medium"), r"critic[^.]*before the first round")
+
+    def test_no_text_keeps_the_loop(self):
+        paths = glob.glob(os.path.join(PLUGIN, "skills/wf-design/**/*.md"), recursive=True)
+        self.assertTrue(paths)
+        for path in [*paths, os.path.join(PLUGIN, "..", "README.md")]:
+            with self.subTest(path):
+                self.assertNotRegex(one_line(read(path)), r"(?i)3 rounds|goldfish loop|critic loop|round cap")
+
+
 class RemovedPartsTest(unittest.TestCase):
     """The skills start from ticket.py, and the context file belongs to the token script."""
 

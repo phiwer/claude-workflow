@@ -5,7 +5,9 @@ what a critic checks; it is not a persona. Pick lenses only for risks the design
 (the Signals in `tiers.md`), propose them to the user, and add them only on confirmation.
 
 Dispatch each lens critic with the doc path, the lens name and its checklist copied verbatim
-from below. Nothing else: no summary, no hints about what you suspect.
+from below. In a second round, the `Changed:` line of `/wf-design` Step 5 comes right after the doc path; a
+lens takes part in it only if one of its own findings led to a change. Nothing else: no summary, no hints
+about what you suspect.
 
 A project agent from `.claude/agents/` may replace a lens when it covers the same risk (e.g. a
 security agent for the security lens); give it the same brief.
