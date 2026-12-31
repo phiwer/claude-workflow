@@ -160,12 +160,15 @@ changed without a yes. The rule of 5.6.0 stays: a ticket whose pull request the 
 
 **Is there a Jira ticket?** Each session finds out for itself, in place of `noIssue`: `jira.enabled` is true, the ID has the shape of a
 Jira key, and `getIssue` finds it. Otherwise it says so in one line and goes on without Jira. `/wf-design` shows the title of the
-ticket it found, so that the user notices a wrong ID. `/wf-close` does this check also when `/wf-build` started it.
+ticket it found, so that the user notices a wrong ID. `/wf-close` does this check also when `/wf-build` started it. A resumed
+`/wf-design` does it before the offer at the approval, and does not move the ticket; one that reopens an approved or built design
+does it at once and moves the ticket to In Progress. The `jira` block is read from
+`{GIT_MAIN_ROOT}/.claude/workflow/project-config.json`, because a worktree may not contain that file.
 
 **Without an ID**, `/wf-design` makes the offer to create a ticket after the tier is confirmed, as today. If the user declines, or
 `createIssue` is not mapped, it asks for an ID.
 
-**A status name that does not match:** the user picks one, and the choice goes into `jira.statuses` of `project-config.json`. Where
+**A status name that does not match:** the user picks one, and the choice goes into `jira.statuses` of that same file. Where
 that write is refused (inside a worktree), the session uses the choice and shows the line to change.
 
 ### Alternatives
@@ -181,10 +184,13 @@ that write is refused (inside a worktree), the session uses the choice and shows
   Operations table `createIssue` and `updateIssue` are marked `(optional)`.
 - The context file has no `jira` object any more.
 - Failure policy: show the error and ask: retry, or go on without this update. The session's last message names each update left out.
+  If it is the check's `getIssue` that failed, the rest of the session goes on without Jira; a failed `listTransitions` leaves out the move.
 - Closing comment, at most 60 words: what was delivered, whether every criterion holds, one notable deviation if any, the pull
-  request's link. No file lists, commit ids or counts.
+  request's link. For a small ticket the result of its checks takes the place of the criteria. Written for someone who watches the
+  ticket: no phase label, file lists, commit ids, counts, spec text or secrets.
 - Improving a ticket: present and proposed text side by side. Every requirement of the author stays, or the offer says which
-  one goes and why. No comment about it.
+  one goes and why. The order of the description and the rule for changing the title stay as they are in `jira.md` today. No
+  comment about it. A small ticket gets no such offer.
 
 ## Acceptance criteria
 - AC1: `phiwer/skills/wf-build/SKILL.md` and `phiwer/references/guardrails-build.md` shall not contain "jira" in any case. Test: `phiwer/scripts/tests/test_plugin.py`
@@ -192,10 +198,10 @@ that write is refused (inside a worktree), the session uses the choice and shows
 - AC3: `commented`, `noIssue`, `jira.skipped`, `jira.disabled`, `design-chosen` and `description-updated` shall appear in no `.md` file under `phiwer/`. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC4 (manual): take a test ticket through design, build and close. It ends in In Review with exactly one comment.
 - AC5 (manual): start a design without an ID, accept the offer of a ticket, refuse the better text. The ticket keeps its first text.
-- AC8: `/wf-close` shall name `getIssue` among the tools it loads, and its paragraph "Started by `/wf-build`" shall say that the Jira check is not skipped. Test: `phiwer/scripts/tests/test_plugin.py`
-- AC9: `jira.md`, Transition by name, shall name `project-config.json` and not the context file as the place of the user's choice. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC6: A failed call: the reference shall say to show the error and ask: retry, or go on without this update, which the last message then names. Test: `phiwer/scripts/tests/test_plugin.py`
 - AC7: The ID is no Jira key, or the ticket is not found: the reference shall say to go on without Jira after one line. Test: `phiwer/scripts/tests/test_plugin.py`
+- AC8: `/wf-close` shall name `getIssue` among the tools it loads, and its paragraph "Started by `/wf-build`" shall say that the Jira check is not skipped. Test: `phiwer/scripts/tests/test_plugin.py`
+- AC9: `jira.md`, Transition by name, shall name `project-config.json` and not the context file as the place of the user's choice. Test: `phiwer/scripts/tests/test_plugin.py`
 - Default: without `jira.enabled`, no skill mentions or calls Jira.
 - Unchanged: how a status is found by its name.
 
@@ -210,10 +216,10 @@ that write is refused (inside a worktree), the session uses the choice and shows
 | Chunk | File | Change | For |
 |-------|------|--------|-----|
 | 1 | `phiwer/references/jira.md` | As under Interfaces | AC2, AC3, AC6, AC7, AC9 |
-| 1 | `phiwer/skills/wf-design/SKILL.md` | Input and Steps 0, 2, 2b and 7: the check, In Progress, the two offers, the end of a small ticket. No other Jira branch, no `jira` object in Step 3 | AC3, AC4, AC5 |
-| 1 | `phiwer/skills/wf-build/SKILL.md` | Remove Step 0 item 6, the comments in Step 1 and Step 2 item 8; renumber, and correct references to the numbers | AC1, AC3 |
+| 1 | `phiwer/skills/wf-design/SKILL.md` | Input and Steps 0, 1, 2, 2b and 7: the check, In Progress, the two offers, one comment at the end of a small ticket and none before. Steps 2 and 8: updates left out. Remove the `jira` object in Step 3 and the comments in Steps 4 and 5 | AC3, AC4, AC5 |
+| 1 | `phiwer/skills/wf-build/SKILL.md` | Remove Step 0 item 6, the comments in Step 1 and Step 2 item 8; renumber, and correct references to the numbers. `ToolSearch` stays in `allowed-tools`: `/wf-close` runs in the same session | AC1, AC3 |
 | 1 | `phiwer/skills/wf-close/SKILL.md` | Step 0: own Jira check, also after `/wf-build`. Step 7: one comment and In Review. Step 8: updates left out | AC3, AC4, AC8 |
-| 1 | `phiwer/skills/wf-init/SKILL.md` | Five operations are required; one question about the two optional ones. "Use Jira?" no longer promises progress comments | AC5 |
+| 1 | `phiwer/skills/wf-init/SKILL.md` | Five operations are required; one question about the two optional ones, answered yes beforehand when they are mapped already. A yes without a fitting tool: say which is missing, and enable Jira without it. "Use Jira?" no longer promises progress comments | AC5 |
 | 1 | `phiwer/scripts/tests/test_plugin.py` | New class `JiraTest` | AC1, AC2, AC3, AC6, AC7, AC8, AC9 |
 | 1 | `README.md`, `phiwer/.claude-plugin/plugin.json` | The Jira section; version 5.8.0 | AC4 |
 
