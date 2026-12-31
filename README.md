@@ -105,7 +105,7 @@ excerpts are regenerated, as they are on any run.
 | Skill | Start the session with | What it does |
 |---|---|---|
 | `/phiwer:wf-discover` | `claude --model opus` | Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](#discovery). |
-| `/phiwer:wf-design` | `claude --model opus` | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, tests the doc with a **goldfish** (fresh subagent given only the doc path), runs a **critic** for large tier (plus up to two opt-in lens critics, e.g. security or data, when the design has those risks), offers to open a draft pull request that shows the C4 diagrams, gets your approval and commits the design. |
+| `/phiwer:wf-design` | `claude --model opus` | The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed, offers to open a draft pull request that shows the C4 diagrams, gets your approval and commits the design. |
 | `/phiwer:wf-build` | `claude --model sonnet` | New session. Resumes from the doc and the commits, dispatches one fresh **implementer** per chunk (Opus at medium effort by default; the doc's `implementer` and `implementer_effort` keys override it), which checks and commits its chunk (when [guardrails](#guardrails) are configured, only after they pass, with bounded retries), makes sure that each chunk is one commit, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**), whose findings a fresh implementer fixes. Before that review it merges `main` into the branch. If all is clean, it closes the ticket. |
 | `/phiwer:wf-close` | `claude --model sonnet` | Runs by itself after a clean build; the command is there for when it did not. Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals, and offers to push and open a pull request, or to update the one from the design. |
 
@@ -130,11 +130,12 @@ specialists that `/wf-design` can use for research or as a lens critic.
 | Tier | Typical | Ceremony |
 |---|---|---|
 | Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed. Guardrails and the pull request still apply |
-| Medium | A feature within one module, an internal interface change | Doc, goldfish (≤ 2 rounds), critic optional |
-| Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish (≤ 3 rounds), critic plus optional lens critics (≤ 2 rounds), higher implementer effort optional |
+| Medium | A feature within one module, an internal interface change | Doc, goldfish, critic optional |
+| Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish, critic plus optional lens critics, higher implementer effort optional |
 
-Size by risk and blast radius, not lines of code. Review loops are capped; when a cap is hit,
-the residue goes to you instead of looping again.
+Size by risk and blast radius, not lines of code. The readers of a design work in parallel, in
+one round. A second one runs only if the fixes change what gets built, and there is no third: what is still open
+then goes to you.
 
 ### Config
 

@@ -28,7 +28,8 @@ python3 "{SKILL_DIR}/../../scripts/run-agy.py" --role <role> --doc "{doc path}" 
 
 Add `--range <base>..<head>` for `code-reviewer`, with full or short SHAs. `researcher` takes
 `--brief "Question: ... Scope: ..."` instead of `--doc`. Pass `--model` and `--effort` when they are set.
-Give it nothing else, as with the Claude agents. Lens critics stay on Claude.
+Whenever `/wf-design` Step 5 gives a `Changed:` line (a second round, or the first one of a reopened design), `goldfish`
+and `critic` also take `--brief "Changed: …"`, with the same text as the Claude agents. Give it nothing else, as with the Claude agents. Lens critics stay on Claude.
 
 - **Exit 0:** read the report file.
 - **Exit 2:** tell the user the reason in one line and go on with Claude's report. A failed `agy` run never

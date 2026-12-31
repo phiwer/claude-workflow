@@ -90,8 +90,9 @@ its path); if that is refused, ask the user to start the session there, and stop
 `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`. Set `status: draft`.
 With `jira.enabled`, also do the check and the move of Step 2b now (its items 2 and 3).
 Chunks that are done stay in the doc as they are. New work gets new chunk numbers, never one that is ticked or has a
-commit (`ticket.py` shows both), since such a chunk counts as done. When you add a chunk, change the start of each
-`- Build review:` line to `- Earlier build review:`, so that the build reviews again.
+commit (`ticket.py` shows both), since such a chunk counts as done. The review starts again: see
+"Later changes" in Step 5. When you add a chunk, change the start of each `- Build review:` line to
+`- Earlier build review:`, so that the build reviews again.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -245,16 +246,13 @@ Why it matters: <one sentence, so it knows what evidence is relevant>
 Parallelize independent questions. Merge what comes back into the doc's Context or
 Assumptions with file references, rather than leaving it only in the conversation.
 
-**goldfish**: tests whether the doc stands alone. Pass it **only the doc path**, never a
-summary, explanation or extra context. Anything you add is the Elephant's memory leaking in,
-and it defeats the test.
+**goldfish**: tests whether the doc stands alone. **critic**: finds what the design missed. Pass them **only what is
+shown here**, never a summary, a reason or what you suspect. Anything you add is the Elephant's memory leaking in, and
+it defeats the test. Each round takes new agents: one that has read the doc before is no longer a goldfish.
 
 ```
 Doc: {doc path}
 ```
-
-**critic**: finds what the design missed. Again, pass only the doc path. Required for large,
-optional for medium.
 
 **Lens critics (large tier, opt-in).** Read `references/critic-lenses.md`. If the design has
 risks that match a lens, propose up to two lens critics to the user alongside the general
@@ -267,23 +265,62 @@ Checklist:
 {the lens's checklist, verbatim}
 ```
 
-Run the general critic and the lens critics in parallel. Together they count as one critic
-round. Before triage, merge their reports: drop duplicates (keep the most concrete version),
-and drop findings that have no concrete failure scenario.
-
 **agy.** If the config's `agy.roles` lists an agent you are about to dispatch, read `agy.md` (Step 0) and
 follow it for that role.
 
-Before the first round, run the check in `references/writing-a-spec.md`. After every round, cut the spec
-back under its limit.
+**First round.** Before it, run the check in `references/writing-a-spec.md`, and settle who reads (`references/tiers.md`).
+For medium, recommend a critic or not, with the risk that is your reason, and let the user decide. The goldfish and the
+critic read the same draft in parallel, with the lens critics and those on `agy`: dispatch them all at once. Nobody edits
+the doc until all reports are in, since the others are still reading it.
 
-Run the goldfish first; there is no point critiquing a doc that cannot be understood. Loop:
-fix the doc, spawn a *new* goldfish or critic (never reuse one; it is no longer a goldfish),
-and stop when the goldfish's guess-list is empty or trivial and the critics return no blocker
-or major findings. A second critic round reruns only the critics that found blockers or majors. **Respect the round caps in `references/tiers.md`**: when a cap is hit, stop
-and hand the residue to the user instead of looping again.
+Then merge the reports: drop duplicates (keep the most concrete version), and critic findings without a concrete failure
+scenario. Go through what is left with the user (Step 6), fix the doc once, and cut it back under its limit.
+
+**Second round.** It runs only when the fixes added or changed something that decides what gets built: a behaviour, an
+interface, an acceptance criterion, a chunk, an assumption or the architecture decision. A clearer wording of what the doc
+or the code already said does not count. The same roles read as in the first round, but a lens only if one of its own
+findings led to a change. Their brief says where to look, not what changed there or why:
+
+```
+Doc: {doc path}
+Changed: Interfaces, AC4, AC7, chunk 2
+```
+
+`Changed:` names what changed since the last round: headings of the doc, and ids where there are some. For something
+removed, name the heading that it stood under. A lens critic gets its `Lens:` and `Checklist:` after this line. Handle the
+reports as in the first round.
+
+When the goldfish answered `UNCLEAR`, or explained the goal or the system wrongly, the second round always runs, and all
+its readers get and report on the whole doc, as in a first round: without the `Changed:` line. Every reader of the first
+round then comes back, each lens too, whether or not its findings led to a change.
+
+**After the second round.** There is no third round. For each point that is still open, propose a fix or a reason to leave
+it. The user decides: accept it, change the spec, or split the ticket; a doc that is not clean by now is usually two
+designs. Nobody reads the fixes made here, and the user accepts that with the approval.
+
+**Later changes.** A change that the user or a comment on the pull request brings before the approval counts like a fix: if
+it decides what gets built, it gets the second round, or is read by nobody when that is used up. A reopened design starts
+again: untick gate 6 and remove its note, and choose the readers anew. Its first round already has a `Changed:` line, with
+what is new since the approval and what the old note had under `unread:`.
+
+**The line of gate 6** in the doc holds what a fresh session needs to go on. Update it after each round and each fix:
+
+```
+- [ ] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); next: goldfish, critic on Interfaces, AC4
+- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); round 2 (goldfish, critic); unread: AC4
+```
+
+- `next:` names the readers of the second round and what they look at, or `the whole doc`. Remove it when that round is done.
+- Tick the box when no round is due and no point is open; untick it when a later change needs the second round. Points that
+  wait for the user go under Open questions.
+- `unread:` names what was fixed after the last round. At the approval, add `, accepted by the user on <date>`.
+
+A case that this step does not cover goes to the user.
 
 ## Step 6: Triage findings with the user
+
+Answer a guess of the goldfish yourself when the code or an earlier decision settles it, and ask the user otherwise. Show
+your answers together with the critic's findings, so that the user decides on all of them at once.
 
 Critic findings are input to the user's judgment, not instructions. Present them grouped by
 severity with your own recommendation for each: accept, reject with reason, or needs the
@@ -300,10 +337,11 @@ request with the C4 diagrams in its description. If the branch has an open one a
 and update it if the design has changed. First commit the draft ("Commit the design" in Step 3), then follow
 "During the design" in `{SKILL_DIR}/../../references/pull-request.md`. If it was opened, ask the user whether to wait
 for comments or go on to the approval. If they wait, record the token usage (Step 8, item 1), commit and push it, and
-stop: `/wf-design {TICKET}` goes on from the draft. Comments on the pull request are input for the user's judgment, as in Step 6.
+stop: `/wf-design {TICKET}` goes on from the draft. Comments on the pull request are input for the user's judgment, as in Step 6;
+what they change may need the second round ("Later changes" in Step 5).
 
 When all gates for the tier are met, summarize the design in a few
-lines (problem, architecture decision, chosen approach, chunk list, and every existing test, architecture test, rule or build
+lines (problem, architecture decision, chosen approach, chunk list, what gate 6 has under `unread:`, and every existing test, architecture test, rule or build
 file that the chunks will change) and ask for approval via AskUserQuestion. On
 approval, set `status: approved` in the frontmatter and tick the gates.
 

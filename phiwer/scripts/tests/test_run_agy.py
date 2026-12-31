@@ -106,6 +106,11 @@ class RunAgyTests(unittest.TestCase):
             code, _, err, _ = self.run_role(role, answer, *extra)
             self.assertEqual(code, 0, role + err)
 
+    def test_the_brief_of_a_second_round(self):
+        code, _, err, _ = self.run_role("goldfish", "Verdict: READY", "--doc", "doc.md", "--brief", "Changed: AC4")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.call()["files"][".agy-input/brief.md"].splitlines(), ["Doc: doc.md", "Changed: AC4"])
+
     def test_no_usable_report(self):
         for text, env in (("no verdict", {"FAKE_RESPONSE": "I was not allowed to do that."}),
                           ("status ERROR", {"FAKE_STATUS": "ERROR"}),
