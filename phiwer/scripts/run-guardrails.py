@@ -16,13 +16,15 @@ Usage:
 Exit codes: 0 pass, 1 at least one guardrail failed, 2 no verdict (bad config, bad table,
 git error, a check that could not start or that changed the tree, interrupted).
 
-It never edits, reverts, stages or commits anything. Stdlib only. The shared rules for the
+It never edits, reverts, stages or commits anything. A pass in chunk or change mode is recorded in the
+git folder, where commit_gate.py compares it with the files at the commit. Stdlib only. The shared rules for the
 skills that run it are in `phiwer/references/guardrails.md`.
 """
 import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import signal
@@ -32,6 +34,9 @@ import tempfile
 import time
 
 CONFIG_PATH = ".claude/guardrails.json"
+PROJECT_CONFIG_PATH = ".claude/workflow/project-config.json"
+DEFAULT_SPEC_DIR = "docs/specs"
+RECORD_NAME = "phiwer-guardrails-pass.json"
 DROPPED_PREFIXES = (".claude/workflow/", ".claude/worktrees/")
 GIT_TIMEOUT = 60
 DEFAULT_TIMEOUT_SEC = 600
@@ -230,6 +235,106 @@ def load_config(root, rev):
         "growOnlyPaths": _string_list(config, "growOnlyPaths"),
         "ruleFiles": _string_list(config, "ruleFiles"),
     }
+
+
+# --- the record of a pass ------------------------------------------------------------------
+
+def _inside_repo(value):
+    """A path from project-config.json in its plain form, or None when it can't be used."""
+    if not isinstance(value, str) or not value or os.path.isabs(value):
+        return None
+    path = posixpath.normpath(value.replace(os.sep, "/"))
+    return None if path in (".", "..") or path.startswith("../") else path
+
+
+def free_paths(root):
+    """(spec_dir, roadmap_file or None): what may be committed without a pass. A worktree without a
+    project-config.json of its own uses the one of the main checkout."""
+    common = os.path.join(root, git_text(["rev-parse", "--git-common-dir"], root))
+    data = {}
+    for folder in (root, os.path.dirname(os.path.normpath(common))):
+        path = os.path.join(folder, PROJECT_CONFIG_PATH)
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError):
+                pass
+            break
+    if not isinstance(data, dict):
+        data = {}
+    return _inside_repo(data.get("specDir")) or DEFAULT_SPEC_DIR, _inside_repo(data.get("roadmapFile"))
+
+
+def guarded_globs(config):
+    return config["protectedPaths"] + config["shrinkOnlyPaths"] + config["growOnlyPaths"]
+
+
+def is_free(path, free, config):
+    """Whether a changed file needs no pass. A file that the guardrails protect always needs one."""
+    spec_dir, roadmap = free
+    if path != roadmap and path != spec_dir and not path.startswith(spec_dir + "/"):
+        return False
+    return path != CONFIG_PATH and not any(glob_match(g, path) for g in guarded_globs(config))
+
+
+def _commit_digest(root, path):
+    """What a commit would take of a changed file: its content and executable bit, or the commit of
+    a submodule."""
+    full = os.path.join(root, path)
+    if os.path.isdir(full) and not os.path.islink(full):
+        if os.path.exists(os.path.join(full, ".git")):
+            head = git(["rev-parse", "HEAD"], full, check=False).stdout.decode("ascii", "replace")
+            return ["commit", head.strip()]
+        return ["dir"]
+    executable = os.path.isfile(full) and bool(os.stat(full).st_mode & 0o100)
+    return [file_digest(root, path), executable]
+
+
+def commit_state(root):
+    """A digest of HEAD and of every changed file that is not free, or None when there is none. It
+    does not depend on what is staged."""
+    config = load_config(root, "HEAD")
+    free = free_paths(root)
+    files = [p for p in sorted(changed_files(root)) if not is_free(p, free, config)]
+    if not files:
+        return None
+    state = [git_text(["rev-parse", "HEAD"], root), [[p, _commit_digest(root, p)] for p in files]]
+    return hashlib.sha256(json.dumps(state).encode("ascii")).hexdigest()
+
+
+def record_path(root):
+    return os.path.join(root, git_text(["rev-parse", "--git-path", RECORD_NAME], root))
+
+
+def remove_record(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        print(f"guardrails: could not remove the earlier pass {path}: {exc}", file=sys.stderr)
+
+
+def make_record(root, mode):
+    """The record of a pass, or None when no changed file needs one. `ask` holds the files that failed
+    if neither the doc nor --allow let them change: the user is asked about them at the commit."""
+    state = commit_state(root)
+    if state is None:
+        return None
+    failures, _ = judge_paths(root, changed_files(root), None, [], "all", load_config(root, "HEAD"), set())
+    ask = sorted({f["path"] for f in failures if f["kind"] in ("protected", "grow-only")})
+    return {"version": 1, "state": state, "mode": mode, "ask": ask}
+
+
+def write_record(path, record):
+    """Written beside its place and then moved, so that a record is there in full or not at all."""
+    try:
+        with open(path + ".tmp", "w", encoding="ascii") as handle:
+            json.dump(record, handle)
+        os.replace(path + ".tmp", path)
+    except OSError as exc:
+        print(f"guardrails: could not record the pass in {path}: {exc}", file=sys.stderr)
 
 
 # --- Implementation table ------------------------------------------------------------------
@@ -799,12 +904,16 @@ def main(argv=None):
     report = {"version": 1, "mode": mode}
     label = _label(mode, args.chunk, args.attempt)
     timeouts = {}
+    record = None
     try:
         try:
             root = git_text(["rev-parse", "--show-toplevel"], start_dir)
         except GuardrailError:
             raise GuardrailError("not a git repository")
         root = os.path.realpath(root)
+        if mode in ("chunk", "change"):
+            pass_path = record_path(root)
+            remove_record(pass_path)
         doc = None
         if args.doc is not None:
             doc_abs = os.path.realpath(os.path.join(start_dir, args.doc))
@@ -822,6 +931,11 @@ def main(argv=None):
             config = run_preflight_mode(root, doc, report)
         timeouts = {c["id"]: c["timeoutSec"] for c in config["checks"]}
         code = 0 if report["result"] == "pass" else 1
+        if code == 0 and mode in ("chunk", "change"):
+            try:
+                record = make_record(root, mode)
+            except (GuardrailError, OSError) as exc:
+                print(f"guardrails: could not record the pass: {exc}", file=sys.stderr)
     except Interrupted:
         report = {"version": 1, "mode": mode, "result": "error", "error": "interrupted"}
         code = 2
@@ -832,6 +946,8 @@ def main(argv=None):
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     write_report(report_path, report)
+    if code == 0 and record:
+        write_record(pass_path, record)
     for line in summary_lines(report, args.report, label, timeouts):
         print(line)
     return code

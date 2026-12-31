@@ -1,5 +1,6 @@
-"""The frontmatter of the plugin's skills and agents, and what they say about Jira."""
+"""The frontmatter of the plugin's skills and agents, its hook, and what they say about Jira."""
 import glob
+import json
 import os
 import re
 import unittest
@@ -51,6 +52,20 @@ def read(*parts):
 def one_line(text):
     """The text without its line breaks, so that a sentence is found wherever it wraps."""
     return " ".join(text.split())
+
+
+class HookTest(unittest.TestCase):
+
+    def test_the_commit_gate_runs_before_each_git_command(self):
+        hooks = json.loads(read("hooks/hooks.json"))["hooks"]
+        self.assertEqual(["PreToolUse"], list(hooks))
+        (entry,) = hooks["PreToolUse"]
+        self.assertEqual("Bash", entry["matcher"])
+        (hook,) = entry["hooks"]
+        self.assertEqual({"type": "command", "command": "python3",
+                          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/commit_gate.py"],
+                          "if": "Bash(git *)", "timeout": 60, "onFailure": "block"}, hook)
+        self.assertTrue(os.path.isfile(hook["args"][0].replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN)))
 
 
 class JiraTest(unittest.TestCase):

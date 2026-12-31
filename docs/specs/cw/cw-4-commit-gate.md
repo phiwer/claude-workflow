@@ -263,7 +263,8 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 - **Impact:** `Stated limit` in `phiwer/references/guardrails.md`: chunk 2. No name goes away. The Guardrails section of `README.md`: chunk 2.
 - **Out of scope:** the scope of a chunk: a pass of change mode has none, so chunks and review fixes use chunk mode only, and the session and the
   review look at the files. A build whose doc is not free, such as one in `docs/design` from before 2.5: ticking it after the pass makes the pass invalid,
-  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; pushes; `claude --bare`,
+  so `guardrails-build.md` says to move it first. Further: commits that another command makes, such as `git merge`, `git rebase`, `bash -c "git commit"` or a script; a git alias such as `git ci`; a commit inside double quotes, as in `echo "$(git commit …)"`; `cd missing; git commit`, where the
+  shell stays in the old folder; a redirect on the commit itself, as in `git commit -a > src/a.txt`; pushes; `claude --bare`,
   which runs no hooks (found in WF-3). A commit of only
   part of the files that passed, or of an older staged version, goes on: the checks at the end of the build and CI judge the result. The
   README says so, and that CI stays the authority.
@@ -277,15 +278,15 @@ Rule 6 asks whether the doc or `--allow` permitted the change. Claude can edit a
 | 1 | `phiwer/scripts/tests/test_run_guardrails.py` | Tests of the record and of `free_paths` | AC11, AC12 |
 | 1 | `phiwer/scripts/commit_gate.py`, `phiwer/scripts/tests/test_commit_gate.py` | The gate, and its tests in temporary repos | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9, AC10, AC13, AC16, AC17, AC18 |
 | 1 | `phiwer/hooks/hooks.json`, `phiwer/scripts/tests/test_plugin.py` | The hook, and a test of its file | AC14 |
-| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved as in `wf-close` Step 2 ("Legacy location"); name the paths when only the doc or the ledger is committed; commit in a command of its own; chunks and review fixes never use `--change`, but commits before the first chunk (a moved doc, leftover files) do; the word "gate" is no longer only for the planning gates | AC15 |
+| 2 | `phiwer/references/guardrails.md`, `phiwer/references/guardrails-build.md` | The gate in place of the stated limit; before the first chunk, a doc outside `specDir` is moved as in `wf-close` Step 2 ("Legacy location"); name the paths when only the doc or the ledger is committed; commit in a command of its own, with a plain `-m` or `-F <file>` (an assignment, `cat` or `head` before the commit is refused too); chunks and review fixes never use `--change`, but commits before the first chunk (a moved doc, leftover files) do; the word "gate" is no longer only for the planning gates | AC15 |
 | 2 | `phiwer/skills/wf-design/SKILL.md` | Small tickets: with guardrails, a commit needs the pass of change mode; a protected file or changed test leads to a question at the commit | AC15 |
 | 2 | `phiwer/skills/wf-close/SKILL.md` | Step 7, only with guardrails: commit the close-out first, naming only its free paths, a deleted or moved spec included. Code that Step 1 fixed is a review fix: chunk mode with `--chunk all`, in a commit of its own before the close-out. All the rest (rule changes, links that `archive-spec.py` corrected elsewhere, files deleted outside `specDir`) goes in one second commit after change mode, with `--allow` for each file the user approved | AC15 |
-| 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; version 5.9.0 | AC15 |
+| 2 | `README.md`, `phiwer/.claude-plugin/plugin.json` | What the gate stops and what not; that an invalid `.claude/guardrails.json` in `HEAD` refuses every commit of Claude, except during a merge, until the user repairs it; version 5.9.0 | AC15 |
 
 Chunk notes: 2 needs 1.
 
 ### Chunk progress
-- [ ] Chunk 1: The gate and the record
+- [x] Chunk 1: The gate and the record
 - [ ] Chunk 2: The skills use it
 
 ## Gates
@@ -298,3 +299,11 @@ Chunk notes: 2 needs 1.
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+- Chunk 1: a folder change inside brackets ends with them, so `(cd ../other && git status) && git commit` is judged in the first folder. `cd -` works.
+- Chunk 1: a folder with a glob that does not exist as written is refused as in AC10, since only the shell knows it.
+- Chunk 1: a named path below `specDir` that does not exist yet counts as a folder when a protected glob can match below it (`docs/adr` with `docs/adr/**`). Otherwise it is a file.
+- Chunk 1: a named path with `{`, a backslash or a leading `~` is not free either, because the shell or git still expands it. Rule 2 also does not apply with
+  `--patch` or `--interactive`, which commit all that is staged.
+- Chunk 1: `git diff --output` (also with `log` and `show`) is not harmless, because it writes a file.
+- Chunk 1: each git call of the gate stops after 25 seconds, so that a hanging one refuses before the hook's own timeout.
+- Chunk 1: not seen failing: `test_a_run_without_a_verdict_leaves_no_record`, in its final form. The gate tests failed first against a stub that always exits 1.
