@@ -1,7 +1,7 @@
 ---
 title: Read the state of a ticket with one script
 ticket: CW-5
-status: draft
+status: approved
 superseded-by:
 tier: medium
 implementer: opus
@@ -250,11 +250,11 @@ None
 
 ## Gates
 - [x] 1. Problem stated and agreed
-- [ ] 2. Assumptions challenged
+- [x] 2. Assumptions challenged
 - [x] 3. First design proposed by Claude, argued to a choice
 - [x] 4. Alternatives recorded
 - [x] 5. File-level plan and acceptance criteria, spec check passes
-- [ ] 6. Goldfish clean (large: critic clean too)
+- [x] 6. Goldfish clean: two rounds; the user accepted on 2026-12-31 that the last answers were not tested again
 - [x] 7. Architecture decision made by the user
 
 ## As-built
