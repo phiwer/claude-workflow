@@ -3,6 +3,7 @@ title: Deterministic guardrails in the build loop
 ticket: WF-3
 status: built           # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
+structure: legacy
 tier: large          # medium | large. Confirmed by the user 2026-12-12.
 implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
 implementer_effort: medium  # low | medium | high | xhigh. Raise only for high-stakes tickets.

@@ -3,6 +3,7 @@ title: Jira integration for the workflow
 ticket: WF-1
 status: built
 superseded-by:
+structure: legacy
 tier: medium
 implementer: sonnet
 implementer_effort: medium

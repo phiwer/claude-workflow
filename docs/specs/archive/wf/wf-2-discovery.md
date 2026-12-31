@@ -3,6 +3,7 @@ title: Discovery skill
 ticket: WF-2
 status: built           # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
+structure: legacy
 tier: medium         # medium | large
 implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
 implementer_effort: medium  # low | medium | high | xhigh. Raise only for high-stakes tickets.

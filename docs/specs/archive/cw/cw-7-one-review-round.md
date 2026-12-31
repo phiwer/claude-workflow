@@ -241,9 +241,6 @@ Small ones, not listed: 4
 - Build review: CLEAN after 1 pass(es) on 3d27578..5c4ce18; `python3 -m unittest discover -s phiwer/scripts/tests` green (218 tests); main: up to date
 - Build review: CLEAN after 1 pass(es) on 3a9634d..9721e8a (the fix of one Minor and two Nits); `python3 -m unittest discover -s phiwer/scripts/tests` green (218 tests)
 
-## Open questions
-- AC8 is not done. The user accepted on 2026-12-31 to close the ticket without it and to check it during the next medium or large design.
-
 ## Gates
 - [x] 1. Problem stated and agreed
 - [x] 2. Assumptions challenged
@@ -257,6 +254,9 @@ Small ones, not listed: 4
 - Deviation (chunk 1): Step 7 also names what gate 6 has under `unread:` in the summary before the approval, because the user accepts it with that approval.
 - Not seen failing (chunk 1): `RunAgyTests.test_the_brief_of_a_second_round`: `run-agy.py` already adds `--brief` after the `Doc:` line (A1), so the test only pins it.
 - Deviation (review fix): `critic-lenses.md` no longer repeats when a lens comes back but points to Step 5, because the old rule was wrong after `UNCLEAR`.
+
+### Accepted gaps
+- AC8 is not done. The user accepted on 2026-12-31 to close the ticket without it and to check it during the next medium or large design.
 
 ## Retrospective
 - **Gaps:** two, both found in the build and not by the readers of the design. The doc did not say when a critic is recommended for medium (the implementer reported it). It named the

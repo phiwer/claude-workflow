@@ -382,5 +382,12 @@ class CheckDocsTests(RepoCase):
         self.assertEqual(self.found("---\ntitle: Notes\n---\n## Limits\n", notes), [])
 
 
+class ThisRepoTests(RepoCase):
+
+    def test_the_docs_check_passes(self):
+        self.repo = os.path.abspath(os.path.join(SCRIPTS, "..", ".."))
+        self.assertEqual(self.script("check-docs.py", "--spec-dir", "docs/specs"), (0, "docs: OK\n"))
+
+
 if __name__ == "__main__":
     unittest.main()
