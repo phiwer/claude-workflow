@@ -17,5 +17,9 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [ ] **CW-8** (medium): reduce `/wf-init` to what the workflow needs. Needs CW-6.
 - [ ] **CW-9** (medium): one structure for all specs and ADRs, the sections that `/wf-close` adds included. `check-docs.py`
   checks every spec and ADR against it. Has no draft spec yet.
+- [ ] **CW-10** (small): a pull request opened during the design shows the C4 diagrams in its description. The C1, C2 and C3
+  Mermaid blocks are copied from the spec, so that GitHub draws them and the reviewer need not open the file. They do
+  not count towards the 200 words in `pull-request.md`. `/wf-design` has no step for such a pull request today (it says
+  never to push), so the ticket adds one, on the user's yes. Has no draft spec yet.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
