@@ -357,11 +357,19 @@ class RemovedPartsTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual([], [name for name in gone if name in text])
 
-    def test_only_the_token_script_uses_the_context_file(self):
+    def test_no_skill_passes_the_context_file_for_a_ticket(self):
+        # A discovery is no ticket: it has no close, and keeps its own file.
+        for path in self.MARKDOWN:
+            text = read(path)
+            with self.subTest(path):
+                self.assertNotIn("-context.json", text)
+                if not path.endswith("skills/wf-discover/SKILL.md"):
+                    self.assertNotRegex(text, r'(record-token-usage\.py"|"\$TU") .*--context ')
+
+    def test_no_file_uses_the_skill_folder(self):
         for path in self.MARKDOWN:
             with self.subTest(path):
-                self.assertEqual([], [line for line in read(path).splitlines() if "-context.json" in line
-                                      and not re.search(r'(record-token-usage\.py"|"\$TU") .*--context ', line)])
+                self.assertNotIn("SKILL_DIR", read(path))
 
     def test_design_and_close_start_from_the_state_of_the_ticket(self):
         for skill, script in (("wf-design", "ticket.py"), ("wf-close", "close-check.py")):
@@ -372,22 +380,54 @@ class RemovedPartsTest(unittest.TestCase):
     def test_close_runs_the_script_itself_when_the_build_reads_it(self):
         # A `!` line does not run in a file that is only read.
         self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
-                         r"\*\*Started by `/wf-build`:\*\*[^#]*\{SKILL_DIR\}/\.\./\.\./scripts/close-check\.py")
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*\$\{CLAUDE_PLUGIN_ROOT\}/scripts/close-check\.py")
 
-    def test_what_a_skill_names_exists(self):
+    @staticmethod
+    def named(path):
+        """(position, name, file) of each file of the plugin that the text names: a path from the plugin's root, or
+        `references/...`, which means the folder of the skill, also in a reference."""
+        text = read(path)
+        found = [(match.start(), match.group(0), PLUGIN + match.group(1))
+                 for match in re.finditer(r"\$?\{(?:CLAUDE_)?PLUGIN_ROOT\}(/[\w./-]*[\w/-])", text)]
+        skill = re.match(r"(.*/skills/[^/]+)/", path)
+        if skill:
+            found += [(match.start(), match.group(1), os.path.join(skill.group(1), match.group(1)))
+                      for match in re.finditer(r"`(references/[\w./-]*[\w/-])", text)]
+        return sorted(found)
+
+    def test_what_a_skill_or_reference_names_exists(self):
         found = 0
-        for path in SKILLS:
-            text = read(path)
-            roots = {"{SKILL_DIR}": os.path.dirname(path), "${CLAUDE_PLUGIN_ROOT}": PLUGIN}
-            files = re.findall(r"(\{SKILL_DIR\}|\$\{CLAUDE_PLUGIN_ROOT\})(/[\w./-]*[\w/-])", text)
-            names = re.findall(r"\bphiwer:([a-z][a-z-]*[a-z])", text)
+        for path in [path for path in self.MARKDOWN if "/skills/" in path or "/references/" in path]:
+            files = self.named(path)
+            names = re.findall(r"\bphiwer:([a-z][a-z-]*[a-z])", read(path))
             found += len(files) + len(names)
             with self.subTest(path):
-                self.assertEqual([], [root + rest for root, rest in files if not os.path.exists(roots[root] + rest)])
+                self.assertEqual([], [name for _, name, target in files if not os.path.exists(target)])
                 self.assertEqual([], [name for name in names
                                       if not os.path.isfile(os.path.join(PLUGIN, "agents", name + ".md"))
                                       and not os.path.isfile(os.path.join(PLUGIN, "skills", name, "SKILL.md"))])
         self.assertGreater(found, 0)
+
+    def test_a_skill_says_what_the_plugin_root_in_a_file_stands_for(self):
+        # Nothing expands in a file that is read. SKILL.md files are expanded, and wf-close says what holds when not.
+        found = 0
+        for path in SKILLS:
+            reads = [position for position, _, target in self.named(path)
+                     if os.path.isfile(target) and not target.endswith("SKILL.md") and "{PLUGIN_ROOT}" in read(target)]
+            if not reads:
+                continue
+            found += 1
+            with self.subTest(path):
+                self.assertRegex(one_line(read(path)[:reads[0]]), r"`\{PLUGIN_ROOT\}` is `\$\{CLAUDE_PLUGIN_ROOT\}`")
+        self.assertEqual(4, found)
+
+    def test_the_build_and_the_close_say_what_replaces_the_variable_in_a_file_that_is_only_read(self):
+        # wf-build cannot write the name with `${}`, which would expand.
+        self.assertRegex(one_line(read("skills/wf-build/SKILL.md")),
+                         r"skills/wf-close/SKILL\.md`[^#]*`CLAUDE_PLUGIN_ROOT` is not expanded[^.]*every path there[^.]*"
+                         r"`\$\{CLAUDE_PLUGIN_ROOT\}`")
+        self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*`CLAUDE_PLUGIN_ROOT` is not expanded[^.]*every path")
 
 
 class CloseFactsTest(unittest.TestCase):
@@ -654,7 +694,7 @@ class InitTest(unittest.TestCase):
     def test_the_skill_names_both_setups(self):
         for path in (self.JIRA, self.GUARDRAILS):
             with self.subTest(path):
-                self.assertIn("{SKILL_DIR}/../../" + path, read(self.SKILL))
+                self.assertIn("${CLAUDE_PLUGIN_ROOT}/" + path, read(self.SKILL))
 
     def test_the_jira_setup_names_every_operation(self):
         operations = re.findall(r"^\| `(\w+)`[^|]*\|", JiraTest.section(self, "Operations"), re.M)
@@ -790,10 +830,10 @@ class DispatchTest(unittest.TestCase):
                          r".*`phiwer:implementer`")
 
     def test_the_close_reads_it_before_it_fixes_a_gap(self):
+        self.assertRegex(self.section(self.SKILLS[1], "Step 0"), r"`\{PLUGIN_ROOT\}` is `\$\{CLAUDE_PLUGIN_ROOT\}`")
         self.assertRegex(self.section(self.SKILLS[1], "Step 1"),
-                         r"\*\*Small:\*\*.*`\{PLUGIN_ROOT\}` is `\{SKILL_DIR\}/\.\./\.\.`\. Read "
-                         r"`\{SKILL_DIR\}/\.\./\.\./references/dispatch-implementer\.md`, and again when it is no longer "
-                         r"in context.*`phiwer:implementer`")
+                         r"\*\*Small:\*\*.*Read `\$\{CLAUDE_PLUGIN_ROOT\}/references/dispatch-implementer\.md`, and again "
+                         r"when it is no longer in context.*`phiwer:implementer`")
 
 
 class SmallTicketTest(unittest.TestCase):

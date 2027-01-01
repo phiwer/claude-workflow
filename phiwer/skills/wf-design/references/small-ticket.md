@@ -11,7 +11,7 @@ looked. Then finish it here, and use none of this skill's other steps:
    change anything, note `git rev-parse HEAD` as the base and ask the user about files that are changed
    already. After the change, from the repo root:
    ```bash
-   python3 "{SKILL_DIR}/../../scripts/run-guardrails.py" --change --base {base} --report ".claude/workflow/{TICKET}-guardrails.json"
+   python3 "{PLUGIN_ROOT}/scripts/run-guardrails.py" --change --base {base} --report ".claude/workflow/{TICKET}-guardrails.json"
    ```
    Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the
    background. Fix what fails, three runs at most, then ask the user. A protected file or an existing test
@@ -38,10 +38,10 @@ looked. Then finish it here, and use none of this skill's other steps:
    `{specDir}/token-ledger/{TICKET}.csv` in it. The guardrails need no new run for that file. If it fails or
    writes no file, go on without it. Record once: when the commit is refused and tried again, keep the rows that are there.
    ```bash
-   python3 "{SKILL_DIR}/../../scripts/record-token-usage.py" --phase small --ticket "{TICKET}" --ledger-dir "{specDir}/token-ledger"
-   python3 "{SKILL_DIR}/../../scripts/record-token-usage.py" --cleanup --ticket "{TICKET}"
+   python3 "{PLUGIN_ROOT}/scripts/record-token-usage.py" --phase small --ticket "{TICKET}" --ledger-dir "{specDir}/token-ledger"
+   python3 "{PLUGIN_ROOT}/scripts/record-token-usage.py" --cleanup --ticket "{TICKET}"
    ```
-4. **Pull request:** follow `{SKILL_DIR}/../../references/pull-request.md`. "Why" and "What" come from this
+4. **Pull request:** follow `{PLUGIN_ROOT}/references/pull-request.md`. "Why" and "What" come from this
    conversation.
 5. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview`, unless the user chose "Not now" for the pull request. No `/wf-close` runs for small tickets.

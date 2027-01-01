@@ -34,7 +34,7 @@ After each review round, read the whole spec once and cut before you dispatch th
 ## Sections
 
 The names, their order, and from which status each section is required are defined in one place:
-`SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py`. The template already has the ones for its
+`SPEC_SECTIONS` in `{PLUGIN_ROOT}/scripts/check-docs.py`. The template already has the ones for its
 kind of project.
 
 - Keep the names and the order. A section that is not in the definition is refused, at any status.
@@ -47,7 +47,7 @@ kind of project.
 ## Check
 
 ```bash
-python3 "{SKILL_DIR}/../../scripts/check-spec.py" "{doc path}"
+python3 "{PLUGIN_ROOT}/scripts/check-spec.py" "{doc path}"
 ```
 
 Run it before the first goldfish and again before approval. It finds missing sections, placeholders and
@@ -55,5 +55,5 @@ comments that were left, criteria without a test or a chunk, a broken Chunks tab
 labels and diagrams, and open questions. Exit 1: fix what it lists. A warning about length goes to the user with
 your proposal: what to cut, or how to split.
 
-An example of a finished medium spec, about 400 words to approve, is `{SKILL_DIR}/../../scripts/tests/fixtures/spec.md`.
+An example of a finished medium spec, about 400 words to approve, is `{PLUGIN_ROOT}/scripts/tests/fixtures/spec.md`.
 Open it only when you are unsure about the form.

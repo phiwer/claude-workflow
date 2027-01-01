@@ -22,7 +22,7 @@ Roles: `code-reviewer`, `critic`, `goldfish`, `researcher`. The implementer alwa
 From the repo (or worktree) root, with the Bash timeout at 10 minutes or in the background:
 
 ```bash
-python3 "{SKILL_DIR}/../../scripts/run-agy.py" --role <role> --doc "{doc path}" --timeout 570 \
+python3 "{PLUGIN_ROOT}/scripts/run-agy.py" --role <role> --doc "{doc path}" --timeout 570 \
   --report ".claude/workflow/{TICKET}-agy-<role>.md"
 ```
 

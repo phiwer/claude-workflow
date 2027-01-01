@@ -22,15 +22,17 @@ Where the ticket stands, and the facts of its close:
 
 **The report** is what `close-check.py` prints: the state of the ticket and, with `state: built`, the facts of the close.
 Take these facts from it, and don't collect them with commands of your own. To run it again:
-`python3 "{SKILL_DIR}/../../scripts/close-check.py" {TICKET}`; `{SKILL_DIR}` is the "Base directory for this skill"
-shown when this skill loaded.
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET}`.
 
-**Started by `/wf-build`:** you only read this file, so the line above did not run. Run
-`python3 "{SKILL_DIR}/../../scripts/close-check.py" {TICKET}` yourself; `{SKILL_DIR}` is now the folder of this file.
+**Started by `/wf-build`:** you only read this file, so the line above did not run, and `CLAUDE_PLUGIN_ROOT` is not
+expanded: in every path here, put the plugin's path, which `/wf-build` names, for it. Run
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET}` yourself.
 You are in the same session, so items 1 and 2 are done. The Jira check is not skipped: `/wf-build` did not do it.
 
 Show the user the `ledger:` and `temp files:` lines. A fact that failed says `not checked: <reason>`: show it to the
 user, and the close goes on (for `drift:`, see Step 1).
+
+In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
 
 1. **Worktree.** If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
    refused, ask the user to start the session there, and stop.
@@ -45,7 +47,7 @@ user, and the close goes on (for `drift:`, see Step 1).
 
 **Jira check.** Read the `jira` block of `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json`. Unless
 `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
-`{SKILL_DIR}/../../references/jira.md`, load `getIssue`, `listTransitions`, `transition` and `addComment`
+`${CLAUDE_PLUGIN_ROOT}/references/jira.md`, load `getIssue`, `listTransitions`, `transition` and `addComment`
 (`Tool loading`), and check whether there is a ticket (`Is there a ticket`).
 
 ## Step 1: Verify against the doc
@@ -72,8 +74,8 @@ edits no code. Only `### Retrospective` stands below that heading, and every lat
 
 - **Small:** one fresh implementer fixes all of them, before Step 2, because it accepts only a doc with
   `status: approved`. Commit the doc alone first if you changed it. Write the gaps to
-  `.claude/workflow/{TICKET}-findings.md`. In `dispatch-implementer.md`, `{PLUGIN_ROOT}` is `{SKILL_DIR}/../..`. Read
-  `{SKILL_DIR}/../../references/dispatch-implementer.md`, and again when it is no longer in context. Note
+  `.claude/workflow/{TICKET}-findings.md`. Read
+  `${CLAUDE_PLUGIN_ROOT}/references/dispatch-implementer.md`, and again when it is no longer in context. Note
   `git rev-parse HEAD`, and start a `phiwer:implementer` as it says.
   Whatever the answer says, run the report again, and `git log -1 --format='%H, parent %P%n%B'`.
   Go on only when `uncommitted` is `none` and exactly one commit was added (its only parent is the commit you noted), with the
@@ -132,7 +134,7 @@ The report holds what to check, one line for each rule, over `CLAUDE.md`, `AGENT
 - `rule never cited:` no spec of another ticket, the archive included, cites it. A candidate for the user to
   reconsider, not an automatic deletion.
 - `rule without a check:` (these two only with `.claude/guardrails.json`) a prose rule that no check enforces. A
-  candidate to convert into a check (see `{SKILL_DIR}/../../references/guardrails.md`); not a defect.
+  candidate to convert into a check (see `${CLAUDE_PLUGIN_ROOT}/references/guardrails.md`); not a defect.
 - `stale rule mapping:` a check's `rules` names an unknown id, a missing or unmatched path or an inactive ADR, or an id
   is defined twice. Fix it with the user before committing rule changes; renaming or removing an `[ID]` in this step
   is the usual cause, and the config is a protected file the user edits.
@@ -151,11 +153,11 @@ again first. If it is `not checked`, ask the user for the key. After the close-o
 and the report has no `phase-key:` line: the key is then `wf-close-s{n}`, with `{n}` one above the highest `wf-close`
 number in the ledger (`wf-close` counts as 1), and `wf-close` when the ledger has none.
 ```bash
-TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
+TU="${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py"
 LEDGER="{specDir}/token-ledger"
 if [ -f "$TU" ]; then
-  python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "$LEDGER" --ticket "{TICKET}"
-  python3 "$TU" --mode total --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "$LEDGER" --ticket "{TICKET}"
+  python3 "$TU" --phase {phase-key} --ledger-dir "$LEDGER" --ticket "{TICKET}"
+  python3 "$TU" --mode total --ledger-dir "$LEDGER" --ticket "{TICKET}"
 else
   echo "token-usage: script not found, skipping (best-effort)"
 fi
@@ -170,7 +172,7 @@ the user which phases are not in the total, and leave the ledger as it is.
 
 1. **Archive the spec.** A ticket is not closed before this has worked:
    ```bash
-   python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "{doc path}" --spec-dir "{specDir}"
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/archive-spec.py" "{doc path}" --spec-dir "{specDir}"
    ```
    It moves the spec and its assets to `{specDir}/archive/{prefix}/` and corrects the links to them. It refuses a
    spec without `status: built`, with a problem in its frontmatter or sections, or, when it is `built`, with `structure: legacy`, and names
@@ -192,19 +194,19 @@ the user which phases are not in the total, and leave the ledger as it is.
      files deleted outside `{specDir}`. First run change mode from the repo root, with `--allow` for each protected
      file or existing test whose change the user approved:
      ```bash
-     python3 "{SKILL_DIR}/../../scripts/run-guardrails.py" --change --base {git rev-parse HEAD} --allow <path> --report ".claude/workflow/{TICKET}-guardrails.json"
+     python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --change --base {git rev-parse HEAD} --allow <path> --report ".claude/workflow/{TICKET}-guardrails.json"
      ```
      Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the background.
      If it fails, fix it or ask the user. The hook asks the user once more about the protected files. If
      `.claude/guardrails.json` itself has changed, no run passes: the user commits it first, outside Claude.
-3. **Pull request.** Follow `{SKILL_DIR}/../../references/pull-request.md`. If one was opened during the design, its
+3. **Pull request.** Follow `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`. If one was opened during the design, its
    description is replaced and the draft marked ready, on the user's yes.
 4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview` (`Transition by name`). If the user chose "Not now" for the pull request, leave the status and
    say so: nobody can review it yet.
 5. **Clean up,** after the commits and the pull request, and before the worktree goes:
    ```bash
-   python3 "{SKILL_DIR}/../../scripts/close-check.py" {TICKET} --cleanup
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET} --cleanup
    ```
    Add `--pr-open` when the pull request is open; without it the script keeps `{TICKET}-pr.md`. It deletes the ticket's
    temp files in every checkout and names them. Show the user the `kept:` and `unknown:` lines. For each

@@ -57,7 +57,7 @@ set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 ## What to commit vs. ignore
 
 - **Commit** `.gitignore`, `.claude/guardrails.json` and `.claude/checks/`, and your [project agents](#project-agents) if you have any. The whole team then gets the same checks and specialists.
-- **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and temporary files of open tickets, such as reports and token counts, that should not be shared. Add this to your project's `.gitignore`:
+- **Ignore** `.claude/workflow/` — it holds machine-local config (`project-config.json`) and temporary files of open tickets, such as reports, that should not be shared. Add this to your project's `.gitignore`:
 
   ```gitignore
   .claude/workflow/
@@ -149,7 +149,8 @@ organization allows that. Remove the block to turn it off.
 
 Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
 usage — main session **plus every subagent it spawned** — into a temporary file in
-`.claude/workflow/`, which `/wf-close` deletes, and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
+`phiwer-workflow/` in git's common folder (`.git`), shared by all worktrees, which `/wf-close` deletes
+(`/wf-discover` keeps its file in `.claude/workflow/`), and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
 role. `/wf-close` shows an all-phases total and writes a final `ALL_PHASES_TOTAL`

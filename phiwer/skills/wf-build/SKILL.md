@@ -35,15 +35,16 @@ Where the ticket stands:
    | `built`, `review: clean` | close (Step 3) |
    | `built`, `review: violations` | show what is open and ask the user: fix it ("Fixes" in Step 2), with one more review pass over them and a new review line, or stop |
    | `none`, `draft`, `closed`, `unclear` | build nothing; show the lines and `next` |
-5. **Guardrails.** If `guardrails: active`, read `${CLAUDE_PLUGIN_ROOT}/references/guardrails-build.md` and do its
-   "Before the first chunk". Else skip all about guardrails.
+5. **Guardrails.** In the other files that you read here, `{PLUGIN_ROOT}` is
+   `${CLAUDE_PLUGIN_ROOT}`. If `guardrails: active`, read
+   `${CLAUDE_PLUGIN_ROOT}/references/guardrails-build.md` and do its "Before the first chunk". Else skip all about guardrails.
 6. **Clean tree.** Before the first dispatch, show the user what `uncommitted` lists. Unfinished work of the
    next chunk can stay for its implementer. Anything else is first committed, stashed or removed, as
    they choose. Never delete files yourself.
 7. **The design's pull request.** In `approved` or `building`, if the branch has no open pull request
    (`gh pr view --json url,state`; without `gh`, a pushed branch counts as having one), ask whether to push and open
-   a draft by "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`, where `{SKILL_DIR}/../..` is
-   `${CLAUDE_PLUGIN_ROOT}`. After "Not now", or with nothing to open, the build goes on.
+   a draft by "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`. After "Not now",
+   or with nothing to open, the build goes on.
 
 Say in two lines which chunks are done and which is next.
 
@@ -107,14 +108,15 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 1. **Token usage.** `{phase-key}` is `wf-build` if the `phase` column of this worktree's `{specDir}/token-ledger/{TICKET}.csv`
    lacks it, else the next number (`wf-build-s2`, `-s3`), also for a second recording in one session:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    ```
    If it fails, say so, go on. Commit only the ledger, by name (`{TICKET} Record token usage`).
 2. Show: chunks built, commits, verdict, passes, test result, what is left to the user.
 3. **Close** when the review is CLEAN and nothing is left for the user. After a short build, close at once: read
-   `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. It still asks about manual criteria, rule changes
-   and the pull request. A build is long when this session built more than two chunks or a review fix: then don't close,
-   unless the user says to; end with:
+   `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. In that file
+   `CLAUDE_PLUGIN_ROOT` is not expanded: in every path there, put `${CLAUDE_PLUGIN_ROOT}` for it. It still asks
+   about manual criteria, rule changes and the pull request. A build is long when this session built more than two
+   chunks or a review fix: then don't close, unless the user says to; end with:
    > **Next**: run `/wf-close {TICKET}` in a new session: it is cheaper.
 
    If the review is not CLEAN or something is left, say what is open, and:

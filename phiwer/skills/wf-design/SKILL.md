@@ -31,10 +31,12 @@ Where the ticket stands:
 
 !`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`
 
-If it says `none given`, run `python3 "{SKILL_DIR}/../../scripts/ticket.py" {TICKET}` as soon as you have the ID, and act on
+If it says `none given`, run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" {TICKET}` as soon as you have the ID, and act on
 that (Step 1).
 
 ## Step 0: Config
+
+In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
 
 Read `.claude/workflow/project-config.json` (defaults if absent):
 - `specDir` = `docs/specs`
@@ -44,9 +46,9 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `worktreesEnabled` = `false`
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
-  `{SKILL_DIR}/../../references/jira.md` before the first Jira step and follow it.
+  `${CLAUDE_PLUGIN_ROOT}/references/jira.md` before the first Jira step and follow it.
 - `agy` = unset. Optional: roles that run on the Antigravity CLI, see
-  `{SKILL_DIR}/../../references/agy.md`. Unset means that nothing in this skill uses it.
+  `${CLAUDE_PLUGIN_ROOT}/references/agy.md`. Unset means that nothing in this skill uses it.
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
   feature slug, with dated snapshots); read only, see Step 1.
 
@@ -63,8 +65,7 @@ the archive is still open.
 
 Resolve `designTemplate` to an absolute path `{templatePath}` now, before any worktree:
 - A bundled name (`default`, `frontend`, `ddd-hexagonal`) →
-  `{SKILL_DIR}/references/templates/{name}.md` ({SKILL_DIR} = the "Base directory for this
-  skill" shown when this skill loaded).
+  `${CLAUDE_PLUGIN_ROOT}/skills/wf-design/references/templates/{name}.md`.
 - Anything else is a project template path relative to the repo root →
   `{GIT_MAIN_ROOT}/{path}`. Resolving against the main checkout keeps an untracked template
   usable from a worktree, which does not contain untracked files.
@@ -126,7 +127,7 @@ For medium and large:
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
    headings and frontmatter only, `status: draft`. Read `references/writing-a-spec.md` first: the
    sections are predefined, and the spec has a word limit. If a project template lacks a
-   section that `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py` requires, or Gates, add it as in
+   section that `SPEC_SECTIONS` in `${CLAUDE_PLUGIN_ROOT}/scripts/check-docs.py` requires, or Gates, add it as in
    `references/templates/default.md`. If it has one that is not in there, put that content under a `###` heading in
    the section where it fits best, and tell the user.
 4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
@@ -305,7 +306,7 @@ Only the user approves. Run the check in `references/writing-a-spec.md`: problem
 warning about length goes to the user with what you propose to cut or split.
 
 **Pull request before the approval:** only when the user asks for one; don't offer it, since Step 8 asks after the approval.
-Commit the draft ("Commit the design" in Step 3), follow "For a design" in `{SKILL_DIR}/../../references/pull-request.md`, and ask
+Commit the draft ("Commit the design" in Step 3), follow "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`, and ask
 whether to wait for comments or go on to the approval. If they wait, record the token usage (Step 8, item 1), commit it, ask
 to push it, and stop: `/wf-design {TICKET}` goes on from the draft. If the branch has an open pull request, read its comments
 before you ask for approval. They are input for the user's judgment, as in Step 6; what they change may need the second
@@ -336,9 +337,9 @@ active and the ticket needs it, offer a better title or description (`Offers` in
 1. Record token usage. `{phase-key}` is `wf-design` when no row of `{specDir}/token-ledger/{TICKET}.csv` in this worktree
    has it in the `phase` column, else the next number (`wf-design-s2`, `-s3`), also for a second recording in one session:
    ```bash
-   TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
+   TU="${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py"
    if [ -f "$TU" ]; then
-     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
+     python3 "$TU" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    else
      echo "token-usage: script not found, skipping (best-effort)"
    fi
@@ -346,7 +347,7 @@ active and the ticket needs it, offer a better title or description (`Offers` in
    Also do this before suggesting the user continue planning in a fresh session, and commit the ledger with the draft.
 2. Commit the approved design, the ledger row included ("Commit the design" in Step 3).
 3. **Pull request:** always ask, right after that commit, whether to push and open the draft pull request, or to update
-   the one that is open. Follow "For a design" in `{SKILL_DIR}/../../references/pull-request.md`.
+   the one that is open. Follow "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`.
 4. Display:
    > Design approved: `{doc path}`, committed as `{sha}` on `{branch}` (or: not committed, and why)
    > Pull request: {its result}
