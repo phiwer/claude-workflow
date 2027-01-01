@@ -285,6 +285,7 @@ script tests before the push.
 - [x] Chunk 1: The definition, the scripts that read it, and the templates
 - [x] Chunk 2: The close without the token table
 - [x] Chunk 3: Design skill, agents, references and version
+- Build review: CLEAN after 1 pass(es) on a413051a..e4729327; `python -m unittest discover -s phiwer/scripts/tests` (300 tests), `.github/check-version.py origin/main` green; main: not checked: `git fetch` was refused (SSH key), not behind the local `origin/main`; confirmed findings: both 1, only claude 1, only agy 2
 
 ## Open questions
 None
