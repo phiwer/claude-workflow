@@ -1,11 +1,12 @@
 ---
 title: Let the commit gate accept one simple form of a commit
 ticket: CW-24
-status: draft
+status: approved
 superseded-by:
 tier: large
 implementer: opus
 implementer_effort: high
+unread: Decision, AC12, AC13, AC14, Default, Scope, Interfaces
 ---
 
 # Let the commit gate accept one simple form of a commit
@@ -311,17 +312,5 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - [ ] Chunk 1: Read one form of a commit
 - [ ] Chunk 2: Refuse a commit of a part
 - [ ] Chunk 3: Docs and version
-
-## Open questions
-None
-
-## Gates
-- [x] 1. Problem stated and agreed
-- [x] 2. Assumptions challenged
-- [x] 3. First design proposed by Claude, argued to a choice
-- [x] 4. Alternatives recorded
-- [x] 5. File-level plan and acceptance criteria, spec check passes
-- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); round 2 (goldfish, critic, security); unread: Decision, AC12, AC13, AC14, Default, Scope, Interfaces
-- [x] 7. Architecture decision made by the user
 
 ## As-built
