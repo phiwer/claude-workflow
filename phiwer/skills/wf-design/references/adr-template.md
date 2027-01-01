@@ -1,7 +1,7 @@
 # ADR template
 
 For a decision that binds later tickets too: would someone on another ticket need to know it, or be wrong to
-do the opposite? Otherwise the spec's Architecture decision is enough. If the project has a template of its
+do the opposite? Otherwise the spec's Decision is enough. If the project has a template of its
 own, use that. It needs the same frontmatter, the Rule line and the same four sections in this order, because
 `check-docs.py` checks them; other content goes under a `###` heading in one of them.
 

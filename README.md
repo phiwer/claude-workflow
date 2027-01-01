@@ -27,6 +27,16 @@ Skills are namespaced as `/phiwer:wf-init`, `/phiwer:wf-design`, etc.
 The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
 removed in 2.0.0. It is still available at the git tag `v1-final`.
 
+### Coming from 6.x
+
+In 7.0.0 a spec has seven sections, and you approve from the first four. See [Config](#config) for the list.
+
+- **Close open tickets first,** with 6.1.0. The skills no longer read a spec with the old sections.
+- **Finished specs keep their old sections.** Add `structure: legacy` to their frontmatter, or the docs check refuses them.
+- **A project template** needs the new sections. Compare it with a [bundled one](phiwer/skills/wf-design/references/templates/default.md).
+- **A copy of the docs check** in `.claude/checks/check-docs.py` has to be replaced by the new
+  [`check-docs.py`](phiwer/scripts/check-docs.py).
+
 ### Coming from 5.x
 
 In 6.0.0 an implementer checks and commits its own chunk, and `/wf-build` only directs. The skills read where a
@@ -179,17 +189,27 @@ set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 | `frontend` | Web frontends. Adds UI states, components, state and data flow, backend contract, routing and access, translations and accessibility. |
 | `ddd-hexagonal` | **Only backends built with DDD and ports and adapters.** Adds domain language, aggregates and invariants, the transaction boundary and ports. For a plain layered backend, use `default`. |
 
-All three have the same predefined sections: Problem, Context, Architecture decision, C4 diagrams, Plan,
-Interfaces, Rollout, Acceptance criteria, Boundaries, Implementation, Open questions, Gates and As-built.
-Interfaces and Open questions go away when they don't apply, and Rollout is required only for large tier.
-`/wf-close` adds Retrospective and Token Usage. The one definition, with the order and what each status requires, is
+All three have the same seven sections:
+
+| | Section | Holds |
+|---|---|---|
+| To approve | Intent | Who has what problem, why now, and what is different afterwards |
+| | Decision | The approach, where it lives, the downside, the alternatives, what is not proven, and the C4 diagrams |
+| | Acceptance criteria | What you see when it works and when it fails, and what must keep working |
+| | Scope | What the builder should not do, and when it should stop and ask |
+| For the builder | Interfaces and details | Exact formats and data, and the rollout, which a large spec must have |
+| | Chunks | Which files change, in which order, for which criterion |
+| Afterwards | As-built | What turned out differently, and the retrospective |
+
+A draft also has Gates, the checklist of the planning, and may have Open questions; both go at the approval.
+The one definition, with the order and what each status requires, is
 `SPEC_SECTIONS` in [`check-docs.py`](phiwer/scripts/check-docs.py).
 
-- **Length.** A medium spec has at most 1,500 words and a large one 3,000, without diagrams, tables and code.
-  `check-spec.py` warns when it is longer; then `/wf-design` proposes what to cut or how to split the ticket.
+- **Length.** A medium spec has at most 600 words to approve and 1,500 with the details, a large one 1,000 and 3,000, without
+  diagrams, tables and code. `check-spec.py` warns when it is longer; then `/wf-design` proposes what to cut or how to split the ticket.
 - **Check.** The same script finds what is missing or left over: placeholders, criteria without a test or
   a chunk, missing diagrams, open questions. `python3 phiwer/scripts/check-spec.py <doc>`
-- **Architecture decision.** `/wf-design` asks you whether the change extends what exists or needs a new
+- **Where it lives.** `/wf-design` asks you whether the change extends what exists or needs a new
   aggregate, component, feature package or service, before it plans any files. The spec records your
   choice, the owner's responsibility in one sentence, and the expected size of what can grow.
 - **ADRs.** Name the folder of your architecture decision records in `AGENTS.md` or `CLAUDE.md`, for example
@@ -201,8 +221,8 @@ Interfaces and Open questions go away when they don't apply, and Rollout is requ
 
 Any other value is a path to a project template, relative to the repo root. It is read from the
 main checkout, so an untracked template also works from a worktree. A project template must
-keep the frontmatter, Alternatives and Chunk progress. It has every section that `SPEC_SECTIONS` requires from
-`approved`, in that order, and no unknown ones: other content goes under a `###` heading in one of them.
+keep the frontmatter, Alternatives and the C4 headings in Decision, and Chunk progress in Chunks. It has every section that
+`SPEC_SECTIONS` requires from `approved`, and Gates for the draft, in that order, and no unknown ones: other content goes under a `###` heading in one of them.
 The bundled templates give structure only; project conventions belong in `CLAUDE.md` and
 `.claude/rules/`, which every phase already follows. `/wf-init` recommends a template from the
 detected stack.
@@ -266,10 +286,10 @@ ignored.
   protected file is allowed only when the approved design doc lists that exact path (not a
   glob) for the chunk; `/wf-build` shows every such authorization before the first dispatch.
   A path that also matches `shrinkOnlyPaths` is exempt from `protectedPaths`.
-- **Existing tests.** To let a chunk change them, its row in the Implementation table names the exact
+- **Existing tests.** To let a chunk change them, its row in the Chunks table names the exact
   path and says `may change existing tests` in the Change cell. The rule judges lines, not meaning:
   an added `@Disabled` passes, so ban that with a check, such as an ArchUnit rule.
-- **Scope.** Every changed file must be listed for the chunk in the doc's Implementation table
+- **Scope.** Every changed file must be listed for the chunk in the doc's Chunks table
   (full repo-relative paths in backticks, test files included), or the run fails with a scope
   failure. Shrink-only files are exempt. Files under `.claude/workflow/` and
   `.claude/worktrees/` are never judged.
@@ -293,19 +313,19 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
 | `--change` | change mode | For a change outside a chunk, such as a small ticket without a design doc: judge protected files and existing tests in the uncommitted change, then run the checks. |
 | `--allow <path>` | change | A protected file or existing test that you let this change touch. Can be repeated. |
 | `--all` | `--all` mode | Run only the checks, for the end of the build. Config read from `HEAD`. |
-| `--preflight` | preflight mode | Judge nothing and run no check: validate the config and the Implementation table, list the protected paths the doc authorizes, bare file names that look like abbreviated paths, and files already changed. |
+| `--preflight` | preflight mode | Judge nothing and run no check: validate the config and the Chunks table, list the protected paths the doc authorizes, bare file names that look like abbreviated paths, and files already changed. |
 | `--doc <path>` | chunk, preflight | The design doc. Required in both; not allowed with `--all`. |
 | `--base <sha>` | chunk, change | `HEAD` as recorded before the change was made. The config and doc are read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
 | `--attempt <k>` | chunk | Integer ≥ 1, copied into the report. |
 | `--report <path>` | all modes | Where the JSON report is written. Always required; an existing file there is deleted at start. |
 
 Exit codes: `0` pass, `1` at least one guardrail failed (a check timeout included), `2` no
-verdict (missing or invalid config, bad Implementation table, git error, a check that could not
+verdict (missing or invalid config, bad Chunks table, git error, a check that could not
 start or that changed the tree, interrupted). Stdout is a summary of at most 30 lines; the
 details are in the report. The full rules are in `phiwer/references/guardrails.md`.
 
 **In `/wf-build`.** First a preflight run
-checks the config and the Implementation table, and shows which protected files and existing tests
+checks the config and the Chunks table, and shows which protected files and existing tests
 the doc allows the build to change. Then the implementer of each chunk runs the checks itself:
 
 - **Pass:** it commits the chunk, with the line `Workflow: <TICKET> chunk <n>` in the message. `/wf-build` ticks the
@@ -454,7 +474,7 @@ docs/specs/
 session. It asks before it commits on the default branch. It pushes only if you say yes to a draft pull request for the
 design, which it offers before the approval so that others can comment. Specs are committed, so developers can review them and later sessions can read why the code is
 the way it is: a commit's ticket prefix leads straight to its spec. `/wf-design` reads earlier
-specs for the area it is changing and lists them under Earlier specs in Context.
+specs for the area it is changing and lists them after `Earlier specs:` in Interfaces and details.
 
 **Archive.** `/wf-close` moves a finished spec to `docs/specs/archive/<prefix>/`, so what is outside the
 archive is still open. It corrects the links to it, and a ticket does not close until As-built and the
@@ -462,7 +482,7 @@ retrospective are filled in and the move has worked. Links from other branches a
 be corrected; search for the ticket ID there. To archive the specs that were finished before 5.6.0, once:
 `python3 phiwer/scripts/archive-spec.py --all --spec-dir docs/specs`
 
-A spec's `status` says whether it still holds: `built` specs are history (As-built overrides Plan, and
+A spec's `status` says whether it still holds: `built` specs are history (As-built overrides the rest, and
 the code wins when they disagree), and when a later ticket replaces one, `/wf-close` of that
 ticket sets it to `superseded` with `superseded-by: <TICKET>`. A ticket that changes part of
 an earlier spec adds a "Changed by" line to its As-built instead.
@@ -484,13 +504,14 @@ It fails when `AGENTS.md` or `CLAUDE.md` has more than 200 lines (`--max-lines`)
 `CLAUDE.md` does not import `AGENTS.md`, when a finished spec is not archived, and when a spec or an ADR has a problem
 in its structure:
 
-- **Frontmatter.** Both kinds have `title`, `status`, `updated` and, when superseded, `superseded-by`; a spec also has
-  `ticket` and `tier`. The status is written in lower case: `draft`, `approved`, `built` or `superseded` for a spec,
+- **Frontmatter.** Both kinds have `title`, `status` and, when superseded, `superseded-by`; a spec also has `ticket` and `tier`, and an
+  ADR `updated`. `unread` in a spec is optional: the parts that no reviewer read before the approval. The status is written in lower case: `draft`, `approved`, `built` or `superseded` for a spec,
   `proposed`, `accepted`, `rejected`, `deprecated` or `superseded` for an ADR. An ADR's status in a list or a
   `## Status` section does not count.
 - **Sections.** Those of a spec are under [Config](#config). An ADR has Context, Decision, Alternatives and Consequences, in
   that order. Unknown sections, a wrong order and a section that is there twice fail at any status; missing and
-  empty ones fail unless the status is `draft` or `proposed`, or `superseded` for a spec.
+  empty ones fail unless the status is `draft` or `proposed`, or `superseded` for a spec. Open questions and Gates fail in
+  an `approved` or `built` spec. A `built` one needs text in As-built, and a `### Retrospective` in it.
 - **Older files.** With `structure: legacy` in the frontmatter, the sections are not checked, only the status, the rule of an
   ADR, and the ticket and place of a spec. A spec may have it only when it is `built` or `superseded`, and `/wf-close`
   refuses it in a `built` spec that it archives.
@@ -559,7 +580,7 @@ usage — main session **plus every subagent it spawned** — into a temporary f
 `.claude/workflow/`, which `/wf-close` deletes, and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
-role. `/wf-close` writes an all-phases total into the doc and a final `ALL_PHASES_TOTAL`
+role. `/wf-close` shows an all-phases total and writes a final `ALL_PHASES_TOTAL`
 ledger row. The ledger is one file per ticket so that branches working on different tickets
 never edit the same file; read it all by globbing the directory. Versions before 2.10 kept a
 single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with

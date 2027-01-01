@@ -12,7 +12,7 @@ and that is the point: the document must stand on its own.
 
 - `Doc: <path>`: the design doc.
 - `Changed: <headings and ids>`: only when an earlier version was reviewed before. It names the parts that are new or
-  changed, such as `Interfaces, AC4, chunk 2`; for something removed, the heading that it stood under. Read the whole doc
+  changed, such as `Interfaces and details, AC4, chunk 2`; for something removed, the heading that it stood under. Read the whole doc
   all the same, but list guesses only about those parts. Elsewhere, report only what contradicts them.
 
 Without a `Changed:` line, report on the whole doc.

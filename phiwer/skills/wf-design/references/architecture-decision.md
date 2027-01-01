@@ -78,5 +78,6 @@ with two to four concrete options that name real classes or packages ("Extend `O
 aggregate `Refund` in `orders`"), the proposed one first. Never decide it yourself, and never write
 the file plan before the answer.
 
-Record it in the doc's "Architecture decision" section. If the user picks another option than the
+Record it in Decision, with its labels: Placement, Responsibility, Because, Downside, Public interfaces, Expected sizes,
+ADRs and Decided by. The placement that lost is the first item under `### Alternatives`. If the user picks another option than the
 one you proposed, record their reason. If a later finding contradicts the decision, ask again.

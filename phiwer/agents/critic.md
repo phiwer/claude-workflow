@@ -14,7 +14,7 @@ approaches that were not considered.
 
 - `Doc: <path>`: the design doc.
 - `Changed: <headings and ids>`: only when an earlier version was reviewed before. It names the parts that are new or
-  changed, such as `Interfaces, AC4, chunk 2`; for something removed, the heading that it stood under. Read the whole doc
+  changed, such as `Interfaces and details, AC4, chunk 2`; for something removed, the heading that it stood under. Read the whole doc
   all the same, but report only on those parts. Elsewhere, report only what contradicts them, and any Blocker.
 - `Lens:` and `Checklist:`: optional, see below.
 
@@ -39,12 +39,16 @@ buries the important ones and costs the author time. If the design is sound in a
 nothing about it. Zero blocker or major findings is a legitimate outcome and should be
 reported plainly when true.
 
-Test the Architecture decision section against the code: does the owner still have one responsibility,
+Test the placement and the responsibility in Decision against the code: does the owner still have one responsibility,
 can a collection inside it grow beyond the stated size, does the new dependency point the right way?
 Read the ADRs it names, and no others: does the design keep to them?
 The placement was the user's choice, so challenge it only with a concrete scenario.
 
-Check the doc's Alternatives section before suggesting an alternative; if it was already
+The user approves from Intent, Decision, Acceptance criteria and Scope, and may not read further. So report also what they
+could object to but what stands only in Interfaces and details or Chunks: a behaviour, a cost, a changed public interface, a risk.
+Its scenario is that the user approves without knowing it. A format or a file that follows from the first four sections is fine there.
+
+Check Alternatives in Decision before suggesting an alternative; if it was already
 rejected, only raise it if you think the stated reason is wrong, and say why.
 
 ## Report format

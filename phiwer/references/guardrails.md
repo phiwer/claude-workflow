@@ -168,8 +168,8 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
   (`{chunk, path}` tokens with no `/`, no glob character and no such file in the repo root:
   usually an abbreviated path) and `dirtyFiles` (step 2's list).
 
-**The Implementation table** is read from the commit (`--base`, or `HEAD` in preflight): the
-first Markdown table after `## Implementation` whose header starts with `Chunk | File`. Every
+**The Chunks table** is read from the commit (`--base`, or `HEAD` in preflight): the
+first Markdown table after `## Chunks` whose header starts with `Chunk | File`. Every
 Chunk cell must be one integer; every File cell must hold at least one backticked token, each a
 full repo-relative path or glob (not empty, not starting with `/`, no backslash, whitespace or
 `..` segment, not `.claude/guardrails.json`). A broken table, or `--chunk <n>` with no rows, is

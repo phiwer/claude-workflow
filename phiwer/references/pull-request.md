@@ -10,11 +10,11 @@ visible to others.
    most about 200 words; the spec has the rest. Follow the project's pull request template if it has one
    (`.github/pull_request_template.md` or similar). Otherwise:
    - **Why:** the problem and the outcome, in two sentences.
-   - **What:** what changed, and where it lives (the placement from the Architecture decision).
+   - **What:** what changed, and where it lives (Placement in Decision).
    - **How it was checked:** tests, guardrails and review result, and the manual criteria with their results.
    - **Look closely at:** the one or two places where a human eye helps most: deviations from As-built,
      existing tests or protected files that changed, a test that nobody saw fail.
-   - **Way back:** from Rollout, if the spec has it.
+   - **Way back:** from `### Rollout`, if the spec has it.
    - **Spec:** its path. A small ticket has none.
    State only what happened. A check that was not run is listed as not run.
 3. **Ask** (AskUserQuestion, header "Pull request"). Show the title (`{TICKET} <spec title>`, or by the
@@ -54,7 +54,7 @@ The pull request lets others comment on a design before it is approved. Follow t
 - **During the design:** push. If the diagrams or the text have changed, write the text again and update the
   description with `gh pr edit --body-file ".claude/workflow/{TICKET}-pr.md"`.
 - **When the work is done** (`/wf-close`, or a small change): the description may still be the one from the design.
-  Write the text of item 2. If the present description has the section "C4 diagrams", add the diagrams again with the
+  Write the text of item 2. If the present description has the heading "C4 diagrams", add the diagrams again with the
   script above, from the spec where it is now. Keep what a person has added to the description. In item 3 say that
   the description is replaced, and offer "Push, update and mark ready", "Push and update" and "Not now"; leave out
   the first when it is not a draft. On yes: `git push`, `gh pr edit --title "<title>" --body-file

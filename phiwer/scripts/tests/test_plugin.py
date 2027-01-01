@@ -240,7 +240,7 @@ class ReviewRoundTest(unittest.TestCase):
     def test_later_changes_and_a_reopened_design(self):
         later = self.paragraph("Later changes.")
         for text in ("before the approval counts like a fix", "gets the second round", "read by nobody",
-                     "untick gate 6 and remove its note", "choose the readers anew",
+                     "gate 6 is open again", "choose the readers anew",
                      "first round already has a `Changed:` line", "since the approval", "`unread:`"):
             with self.subTest(text):
                 self.assertIn(text, later)
@@ -400,6 +400,95 @@ class SpecStructureTest(unittest.TestCase):
             with self.subTest(skill):
                 self.assertRegex(one_line(read(f"skills/{skill}/SKILL.md")),
                                  r"project[^#]*`SPEC_SECTIONS`[^#]*`###` heading")
+
+
+class ApprovalTest(unittest.TestCase):
+    """The user approves from part 1, and what only a draft needs goes; a reopened design gets it back."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+    section = BuildTest.section
+
+    def reopen(self):
+        found = re.search(r"^\*\*Reopen\.\*\*(.*?)(?=^\*\*|^## )", read(self.SKILL), re.S | re.M)
+        return one_line(found.group(1))
+
+    def test_the_user_approves_from_the_first_four_sections(self):
+        self.assertIn("Intent, Decision, Acceptance criteria and Scope", self.section(self.SKILL, "Step 7"))
+
+    def test_the_approval_removes_what_only_a_draft_has(self):
+        approval = self.section(self.SKILL, "Step 7")
+        self.assertRegex(approval, r"On approval, .*`status: approved`.*remove Open questions and Gates")
+        self.assertRegex(approval, r"gate 6 has under `unread:` .*into `unread:` in the frontmatter.*"
+                                   r"[Ll]eave the key out when everything was read")
+        self.assertNotIn("tick the gates", approval)
+
+    def test_a_reopened_design_gets_its_gates_back(self):
+        text = self.reopen()
+        self.assertRegex(text, r"Put Gates back\W.*every box ticked except gate 6")
+        self.assertRegex(text, r"`unread:` .*out of the frontmatter .*into `next:` on the line of gate 6")
+
+    def test_a_reopened_legacy_spec_is_converted_before_chunks_get_numbers(self):
+        text = self.reopen()
+        self.assertRegex(text, r"`structure: legacy`.*`SPEC_SECTIONS`.*`unread:` on its old gate 6 line.*"
+                               r"run `ticket\.py` again.*New work gets new chunk numbers")
+
+    def test_no_skill_dates_a_spec(self):
+        self.assertNotIn("updated:", read(self.SKILL))
+
+
+class SectionNamesTest(unittest.TestCase):
+    """No text of the plugin names a section that a spec no longer has."""
+
+    FILES = [os.path.join(PLUGIN, "..", "README.md"),
+             *sorted(path for folder in ("skills", "agents", "references")
+                     for path in glob.glob(os.path.join(PLUGIN, folder, "**/*.md"), recursive=True))]
+    ALLOWED = re.compile(r"Interfaces and details|### (?:Interfaces|Rollout)\b|Architecture decision made by the user"
+                         r'|heading "C4 diagrams"')
+    WORD = r"(?:Problem|Context|Plan|Interfaces|Rollout)\b"
+    GONE = re.compile(r"Architecture decision|Boundaries|\bImplementation\b|Token Usage|Verification in older docs"
+                      r'|["`](?:#+ )?C4 diagrams["`]|C4 diagrams["`]? section'
+                      rf'|["`](?:#+ )?{WORD}["`]|{WORD}["`]? section|\b(?:the doc\'s|[Ii]n|[Uu]nder) (?:the )?{WORD}')
+
+    def gone(self, text):
+        text = re.sub(r"^#{1,6} .*$", "", text, flags=re.M)  # a file's own headings
+        return self.GONE.findall(self.ALLOWED.sub("-", one_line(text)))
+
+    def test_no_text_names_a_section_that_is_gone(self):
+        self.assertGreater(len(self.FILES), 20)
+        for path in self.FILES:
+            with self.subTest(path):
+                self.assertEqual([], self.gone(read(path)))
+
+    def test_the_search_finds_the_old_names_and_lets_the_new_ones_pass(self):
+        for text in ("the Architecture decision section", "up to Boundaries", "the Implementation\ntable",
+                     "and Token Usage", 'the "C4 diagrams"', "the C4 diagrams section", "the Problem section",
+                     'see "Plan"', "the doc's Context", "files in Context", "Under Rollout", "in\nInterfaces"):
+            with self.subTest(text):
+                self.assertEqual(1, len(self.gone(text)))
+        for text in ("in Interfaces and details", "under `### Rollout`", "# Architecture decision", "## Context",
+                     "gate 7, Architecture decision made by the user", 'the heading "C4 diagrams"', "draws C4 diagrams",
+                     "in context", "Plan toward the gates"):
+            with self.subTest(text):
+                self.assertEqual([], self.gone(text))
+
+
+class LimitsTest(unittest.TestCase):
+    """The texts give the word limits that check-spec.py has."""
+
+    def test_the_limits_are_those_of_the_check(self):
+        limits = re.search(r"^LIMITS = \{\"medium\": \((\d+), (\d+)\), \"large\": \((\d+), (\d+)\)\}",
+                           read("scripts/check-spec.py"), re.M)
+        medium_1, medium_2, large_1, large_2 = (f"{int(number):,}" for number in limits.groups())
+        rules = read("skills/wf-design/references/writing-a-spec.md")
+        self.assertIn(f"| Medium | {medium_1} | {medium_2} |", rules)
+        self.assertIn(f"| Large | {large_1} | {large_2} |", rules)
+        self.assertRegex(one_line(read("../README.md")),
+                         rf"medium spec has at most {medium_1} words to approve and {medium_2} with the details, "
+                         rf"a large one {large_1} and {large_2}")
+
+    def test_the_critic_looks_for_what_part_2_hides(self):
+        self.assertRegex(one_line(read("agents/critic.md")),
+                         r"could object to .*only in Interfaces and details or Chunks")
 
 
 class InitTest(unittest.TestCase):
