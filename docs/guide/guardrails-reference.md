@@ -180,6 +180,9 @@ else `0`.
   `claude --bare` runs no hooks.
 - It does not see a commit whose words the shell builds, such as `git $ARGS` or `{git,commit}`. From a session in a folder without
   guardrails, it also misses one in a folder that it can't read, as in `cd "$DIR" && git commit`.
+- The hook does not start for `/usr/bin/git commit`, so that commit is made without a pass.
+- With `core.fileMode=false`, a file mode staged by hand (`git update-index --chmod`) is committed although it is not on disk and
+  the pass did not cover it. With `core.fileMode=true`, the gate refuses it.
 - A `pre-commit` hook of your project that changes files runs after the gate, so those changes are not checked.
 - The script sees only what `git status` shows. A file hidden from it (`git update-index
   --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
