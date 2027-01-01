@@ -219,10 +219,12 @@ in `SKILL.md`.
 
 Chunk notes: 2 after 1, 3 after 2, 4 after 3.
 AC8 is checked at the close.
+Until chunk 3, `/wf-close` defines `{PLUGIN_ROOT}` as `{SKILL_DIR}/../..`, which also holds when `/wf-build` only reads
+it; `/wf-build` defines it as `${CLAUDE_PLUGIN_ROOT}`.
 
 ### Chunk progress
 - [x] Chunk 1: Move the rare paths of the design into references
-- [ ] Chunk 2: Share the implementer dispatch
+- [x] Chunk 2: Share the implementer dispatch
 - [ ] Chunk 3: Write paths one way and drop `--context`
 - [ ] Chunk 4: Cap the sizes and release
 
