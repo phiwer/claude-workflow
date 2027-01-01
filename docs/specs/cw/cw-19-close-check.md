@@ -231,6 +231,9 @@ worktree merged: no
 stale worktrees: /home/me/project/.claude/worktrees/cw-16 (worktree-cw-16)
 ```
 
+- **The ticket's worktree** is found whichever copy of the spec counts: the ID in the folder or branch name, else the branch whose newest own
+  `Workflow:` line is the ticket's, else the worktree that the state comes from. Known limit: a fast-forwarded branch without the ID in its name,
+  seen from another checkout, is not found.
 - **`worktree merged`:** whether `HEAD` is in `base`; left out in the main checkout.
 - **`stale worktrees`:** the tip is an ancestor of `base` but not on its first-parent line, where the tip of a branch without commits of its own normally is, and
   `changed_files` of `run-guardrails.py` finds nothing in it.
@@ -268,4 +271,7 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 ## As-built
 - Version 7.5.0, not 7.4.0: CW-22 released 7.4.0 on `main` first. CW-20's branch also has 7.4.0 and needs its own number when it merges.
 - `ROADMAP.md` is not in the Chunks table: CW-26 was added to it on this branch.
+- When a linked folder holds the context file, `close-check.py` loads `record-token-usage.py` and runs its clean-up without the linked
+  folders, instead of running the command: the command has no option for that and deletes through the link.
+- Not seen failing: the `worktree merged: yes` assertion in `test_ac6_merged_and_stale_worktrees`, since the behaviour was already there.
 - The "Long builds" paragraph of `/wf-build` is now headed "Many chunks", so that "long" has one meaning in the file.
