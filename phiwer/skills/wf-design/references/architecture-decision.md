@@ -6,7 +6,7 @@ Claude brings the facts, a proposal and the best argument against it.
 
 ## Find the facts first
 
-Look in the code, or dispatch a researcher:
+Take them from the reports of the researchers (`/wf-design` Step 4), and dispatch another one for what is missing:
 
 - Who owns this kind of behaviour or data today? Does something already do part of it?
 - What is each candidate owner responsible for now, in one sentence, and how large is it?
