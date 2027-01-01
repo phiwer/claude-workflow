@@ -3,7 +3,11 @@ import glob
 import json
 import os
 import re
+import sys
 import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import commit_gate  # noqa: E402
 
 PLUGIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SKILLS = sorted(glob.glob(os.path.join(PLUGIN, "skills/*/SKILL.md")))
@@ -148,9 +152,24 @@ class BuildTest(unittest.TestCase):
     def test_the_implementer_commits_with_the_lines_that_the_build_reads(self):
         commit = self.section(self.AGENT, "Commit")
         for line in ("Workflow: TRA-1544 chunk 2", "Workflow: TRA-1544 fix", "Deviation:", "Not seen failing:",
-                     "Gap:", "Attempts:", "-F .claude/workflow/"):
+                     "Gap:", "Attempts:"):
             with self.subTest(line):
                 self.assertIn(line, commit)
+
+    def test_the_implementer_commits_without_a_file_in_a_form_that_the_gate_reads(self):
+        # A subagent may not be allowed to write under .claude/, so the message is in the command.
+        text = read(self.AGENT)
+        self.assertNotIn("commit.txt", text)
+        blocks = [b for b in re.findall(r"^```bash\n(.*?)^```$", text, re.S | re.M) if "git commit" in b]
+        self.assertEqual(1, len(blocks))
+        command = blocks[0].replace("<paths>", "src/a.txt")
+        for paths in ([], ["src/a.txt"]):
+            with self.subTest(paths=paths):
+                shown = command.replace(" <<'EOF'", "".join(f" -- {path}" for path in paths) + " <<'EOF'")
+                commit = commit_gate.read_form(shown, PLUGIN)
+                self.assertEqual([["--", "src/a.txt"]], commit.adds)
+                self.assertEqual(paths, commit.paths)
+                self.assertIn("Workflow: TRA-1544 chunk 2", commit.texts[0].split("\n"))
 
     def test_nothing_says_that_the_implementer_must_not_commit(self):
         for path in (self.AGENT, self.SKILL, "references/guardrails-build.md"):
