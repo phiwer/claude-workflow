@@ -102,6 +102,13 @@ when the ticket starts; a small ticket has no spec in the repo.
   dry-run pattern into a separate opt-in/manual smoke harness (outside fast offline `unittest` CI, since live runs cost
   tokens and need credentials) covering `/wf-init`, `/wf-build` and `/wf-close`, closing remaining manual verification debt
   from CW-6 AC14/15 and CW-7 AC8. Needs CW-23.
+- [ ] **CW-26** (small): add a launcher script that starts a phase in a fresh session with the right model, so that nobody has
+  to remember `claude --model <model>`: for example `<launcher> build CW-19` runs
+  `claude --model sonnet "/phiwer:wf-build CW-19"`. A skill cannot do this itself, since a model in its frontmatter holds for
+  one turn only. Defaults as in `docs/guide/phases.md`: `opus` for discover and design, `sonnet` for build and close, with a
+  way to override. Decide how it gets on the user's `PATH`, since an installed plugin lives in a folder per version. Update
+  `README.md` and the guide, which name the `claude --model` lines. Needs CW-19, which changes the same pages and ends a long
+  build with the command for a fresh session.
 
 ## Parallel waves
 
@@ -110,7 +117,7 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 
 - **Wave 1 (no prereqs):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
 - **Wave 2:** CW-19 (after CW-15, CW-16, CW-17, CW-18), CW-20 (after CW-18, CW-21), CW-22 (after CW-16, CW-21)
-- **Wave 3:** CW-23 (after CW-19, CW-20, CW-21, CW-22)
+- **Wave 3:** CW-23 (after CW-19, CW-20, CW-21, CW-22), CW-26 (after CW-19)
 - **Wave 4:** CW-25 (after CW-23)
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
