@@ -1,6 +1,6 @@
 ---
 name: wf-close
-description: Close a ticket built with /wf-build - verify it against the design doc's acceptance criteria, make the doc match what was actually built (As-built, status built), write a short retrospective into the doc, feed project-general lessons into CLAUDE.md / .claude/rules, and record the token totals. /wf-build runs it by itself after a clean build; use the command when that did not happen or was interrupted.
+description: Close a ticket built with /wf-build - verify it against the design doc's acceptance criteria, make the doc match what was actually built (As-built, status built), write a short retrospective into the doc, feed project-general lessons into CLAUDE.md / .claude/rules, and record the token totals. /wf-build runs it by itself after a short clean build; use the command after a long one, or when that did not happen or was interrupted.
 argument-hint: [TICKET-ID]
 allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, EnterWorktree, ToolSearch
 ---
@@ -14,15 +14,23 @@ will trust it. This phase makes the doc true, then harvests what the ticket taug
 
 $ARGUMENTS
 
-Where the ticket stands:
+Where the ticket stands, and the facts of its close:
 
-!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`
+!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" "$0"`
 
 ## Step 0: Start from the state
 
+**The report** is what `close-check.py` prints: the state of the ticket and, with `state: built`, the facts of the close.
+Take these facts from it, and don't collect them with commands of your own. To run it again:
+`python3 "{SKILL_DIR}/../../scripts/close-check.py" {TICKET}`; `{SKILL_DIR}` is the "Base directory for this skill"
+shown when this skill loaded.
+
 **Started by `/wf-build`:** you only read this file, so the line above did not run. Run
-`python3 "{SKILL_DIR}/../../scripts/ticket.py" {TICKET}` yourself; `{SKILL_DIR}` is now the folder of this file. You are
-in the same session, so items 1 and 2 are done. The Jira check is not skipped: `/wf-build` did not do it.
+`python3 "{SKILL_DIR}/../../scripts/close-check.py" {TICKET}` yourself; `{SKILL_DIR}` is now the folder of this file.
+You are in the same session, so items 1 and 2 are done. The Jira check is not skipped: `/wf-build` did not do it.
+
+Show the user the `ledger:` and `temp files:` lines. A fact that failed says `not checked: <reason>`: show it to the
+user, and the close goes on (for `drift:`, see Step 1).
 
 1. **Worktree.** If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
    refused, ask the user to start the session there, and stop.
@@ -43,23 +51,21 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
 ## Step 1: Verify against the doc
 
 1. Read the doc's Acceptance criteria and the last `- Build review:` line under Chunk progress,
-   which `/wf-build` writes. With `review: clean`, check that nothing but the doc changed
-   after the recorded range: `git diff --stat {head-sha}..HEAD -- . ':!{doc path}' ':!{specDir}/token-ledger'` must be
-   empty. If it is, don't re-run the review or the tests. If code changed after `{head-sha}`, do item 4 for
-   `{head-sha}..HEAD` only.
+   which `/wf-build` writes. `drift:` names what changed after the recorded range `{base-sha}..{head-sha}`, without the
+   spec, its assets and the ledger. With `review: clean` and `drift: none`, don't re-run the review or the tests. If it
+   names files, do item 4 for `{head-sha}..HEAD` only. `drift: not reviewed` or `drift: not checked` counts as drift over
+   the whole branch: do item 4.
 2. For each criterion, confirm it is covered: the test exists and asserts the stated behaviour. For a
    `(manual)` one, tell the user what to look at and ask for the result (AskUserQuestion). If they can't
    check it now, stop here: the ticket stays open, and `/wf-close {TICKET}` goes on later. List any gap.
-3. Compare the changed files (`git diff --stat $(git merge-base HEAD {base})..HEAD`) against the
-   Chunks table. Every difference must be explained in As-built.
-4. **Review**, when `review` is not `clean` or item 1 asks for it. Dispatch a fresh `phiwer:code-reviewer` with the doc
-   path and the range (`$(git merge-base HEAD {base})..HEAD`, unless item 1 gave one), and let a subagent with `model: haiku` run the test and
+3. Compare what changed against the Chunks table: `diff:` gives the size, `not in the Chunks table:` and
+   `in the Chunks table, not changed:` the differences. Every difference must be explained in As-built.
+4. **Review**, when `review` is not `clean` or item 1 asks for it. `{base}` is what `base:` says. Dispatch a fresh
+   `phiwer:code-reviewer` with the doc path and the range (`$(git merge-base HEAD {base})..HEAD`, unless item 1 gave
+   one), and let a subagent with `model: haiku` run the test and
    static-analysis commands in CLAUDE.md and report counts and failures only. Triage with the user. Then write the result under Chunk
    progress, below the older lines, with `CLEAN` only when no Blocker or Major is open and everything passed, and commit the doc alone:
    `- Build review: {CLEAN | VIOLATIONS: <what is open>} after 1 pass(es) on {base-sha}..{head-sha}; {commands} {green | <failures>}`
-
-`{base}` is the default branch: `git symbolic-ref --quiet refs/remotes/origin/HEAD | sed 's@^refs/remotes/@@'`, else
-`origin/main`, `main` or `master`.
 
 **Gaps and findings are the user's call:** fix them now, or accept them and record them in As-built under `### Accepted gaps`. This session
 edits no code. Only `### Retrospective` stands below that heading, and every later line for As-built goes above its first `###` heading.
@@ -75,8 +81,8 @@ edits no code. Only `### Retrospective` stands below that heading, and every lat
   Attempts: {maxAttempts, else 3}
   Findings: .claude/workflow/{TICKET}-findings.md
   ```
-  Write the real path for `{SKILL_DIR}`. Leave the `Guardrails` line out when `ticket.py` says `guardrails: inactive`; `maxAttempts` is in
-  `git show HEAD:.claude/guardrails.json`. Whatever the answer says, run `ticket.py` again and `git log -1 --format='%H, parent %P%n%B'`.
+  Write the real path for `{SKILL_DIR}`. Leave the `Guardrails` line out when the report says `guardrails: inactive`; `maxAttempts` is in
+  `git show HEAD:.claude/guardrails.json`. Whatever the answer says, run the report again, and `git log -1 --format='%H, parent %P%n%B'`.
   Go on only when `uncommitted` is `none` and exactly one commit was added (its only parent is the commit you noted), with the
   line `Workflow: {TICKET} fix`. Otherwise show the user what differs and ask; do not commit in the implementer's
   place, and never reset. On `STOPPED` or `BLOCKED`, bring the question to the user.
@@ -100,6 +106,8 @@ edits no code. Only `### Retrospective` stands below that heading, and every lat
   history. Archived ones are edited where they are; their status says whether they still hold.
 
 ## Step 3: Retrospective (short, in the doc)
+
+First read `.claude/workflow/{TICKET}-findings.md` if it is there: it holds what the review found.
 
 As-built has one `### Retrospective`, its last heading, below `### Accepted gaps` if that is there, at most ~15 lines. If there is one
 from an earlier close, extend it and never add a second. It says:
@@ -126,32 +134,17 @@ consolidation pass across `{rules}` and `.claude/rules/*.md`: merge duplicates, 
 contradictions (keep the newer/more specific), condense bloat. `{rules}` stays under 200 lines: when a rule goes in and it is full, another goes out or moves to
 a file that it links to in one line. Report every change.
 
-Check rule citations first:
-```bash
-CC="{SKILL_DIR}/../../scripts/check-rule-citations.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
-[ -f "$CC" ] && python3 "$CC" --rules {rules} .claude/rules/*.md --design-dir "{specDir}" \
-  || echo "check-rule-citations: script not found, skipping (best-effort)"
-```
-It scans every spec under `{specDir}`, the archive included, once each.
-Never-cited rules are candidates for the user to reconsider, not automatic deletions.
+The report holds what to check, one line for each rule, over `CLAUDE.md`, `AGENTS.md` and `.claude/rules/*.md`:
 
-If `.claude/guardrails.json` exists, also check rule coverage (see
-`{SKILL_DIR}/../../references/guardrails.md`), from the repo root:
-```bash
-CR="{SKILL_DIR}/../../scripts/check-rule-coverage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
-if [ -f "$CR" ]; then
-  python3 "$CR" --rules CLAUDE.md AGENTS.md '.claude/rules/*.md' --config .claude/guardrails.json
-else
-  echo "check-rule-coverage: script not found, skipping (best-effort)"
-fi
-```
-It prints `| Rule | Text | Enforced by |`, one row per `[ID]` prose rule and per active rule
-file from `ruleFiles`. Show the `prose only` rows to the user as candidates to convert into a
-check; they are not defects. Exit 1 means a stale mapping (listed under `Stale mappings:`: a
-check's `rules` names an unknown id, a missing or unmatched path or an inactive ADR, or an id
-is defined twice). Fix it with the user before committing rule changes; renaming or removing
-an `[ID]` in this step is the usual cause, and the config is a protected file the user edits.
-Exit 2 (unreadable config, not a git repository) is reported and does not block the close.
+- `rule never cited:` no spec of another ticket, the archive included, cites it. A candidate for the user to
+  reconsider, not an automatic deletion.
+- `rule without a check:` (these two only with `.claude/guardrails.json`) a prose rule that no check enforces. A
+  candidate to convert into a check (see `{SKILL_DIR}/../../references/guardrails.md`); not a defect.
+- `stale rule mapping:` a check's `rules` names an unknown id, a missing or unmatched path or an inactive ADR, or an id
+  is defined twice. Fix it with the user before committing rule changes; renaming or removing an `[ID]` in this step
+  is the usual cause, and the config is a protected file the user edits.
+
+After a rule change, run the report again.
 
 ## Step 5: Roadmap
 
@@ -160,8 +153,10 @@ skip this step; the ticket's status lives in the issue tracker.
 
 ## Step 6: Token totals
 
-`{phase-key}` is `wf-close` when no row of `{specDir}/token-ledger/{TICKET}.csv` in this worktree has it in the
-`phase` column, else the next number (`wf-close-s2`, `-s3`), also for a second recording in one session.
+`{phase-key}` is what `phase-key:` says in the latest report. For a second recording in one session, run the report
+again first. If it is `not checked`, ask the user for the key. After the close-out is committed the state is `closed`
+and the report has no `phase-key:` line: the key is then `wf-close-s{n}`, with `{n}` one above the highest `wf-close`
+number in the ledger (`wf-close` counts as 1), and `wf-close` when the ledger has none.
 ```bash
 TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
 LEDGER="{specDir}/token-ledger"
@@ -214,17 +209,17 @@ the user which phases are not in the total, and leave the ledger as it is.
 4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview` (`Transition by name`). If the user chose "Not now" for the pull request, leave the status and
    say so: nobody can review it yet.
-5. Delete the token script's file for this ticket, `{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json`, and
-   `.claude/workflow/{TICKET}-context.json` in the ticket's worktree, if there is one. If you are inside the
-   worktree, the first delete is refused by worktree isolation: give the user the one-liner
-   `! rm "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json"`
-6. Delete the ticket's other files in `.claude/workflow/`, if any: `{TICKET}-c4/` (the diagrams' source is in the doc),
-   `{TICKET}-commit.txt`, `{TICKET}-findings.md`, `{TICKET}-guardrails*.json`, `{TICKET}-agy-*.md` and `{TICKET}-pr.md`.
-   Keep `{TICKET}-pr.md` when the pull request is not open yet.
-7. If `worktree:` is not the main checkout, offer to remove it (`ExitWorktree` with `remove`, or `git worktree remove`). Say
-   first whether its branch is merged: while it is not, keeping the worktree is the better choice, and the branch has to stay. Worktrees left behind accumulate:
-   check `git worktree list` against `git branch --merged origin/main` and tell the user about
-   any other stale ones you find.
-8. Display: verification result, the pull request (link, or what is left to do), As-built summary, where the spec is now, rule changes, never-cited rules flagged,
+5. **Clean up,** after the commits and the pull request, and before the worktree goes:
+   ```bash
+   python3 "{SKILL_DIR}/../../scripts/close-check.py" {TICKET} --cleanup
+   ```
+   Add `--pr-open` when the pull request is open; without it the script keeps `{TICKET}-pr.md`. It deletes the ticket's
+   temp files in every checkout and names them. Show the user the `kept:` and `unknown:` lines. For each
+   `could not delete:` line, give the user the command: `! rm "<path>"` (`rm -r` for a folder). When it prints only the
+   state of the ticket, the close is not committed yet: see item 2 of this step.
+6. If `worktree:` is not the main checkout, offer to remove it (`ExitWorktree` with `remove`, or `git worktree remove`).
+   Say first what `worktree merged:` says: while it is `no`, keeping the worktree is the better choice, and the branch has
+   to stay. Worktrees left behind accumulate: tell the user the ones that `stale worktrees:` names.
+7. Display: verification result, the pull request (link, or what is left to do), As-built summary, where the spec is now, rule changes, never-cited rules flagged,
    token total, with the phases that are not in it, if any, and each Jira update that was left out, if any. Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.

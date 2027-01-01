@@ -94,10 +94,13 @@ protected file has to change. At the end, a reviewer compares the result with th
 
 ## 5. Close
 
-A clean build goes on to close the ticket by itself. It checks each acceptance criterion, asks you about those that only a person can
+After a short clean build, the ticket is closed by itself. After a long one (more than two chunks in the session, or a review fix), the
+build names the command instead: start a new session, which is cheaper, and run `/phiwer:wf-close DEMO-1`. Or tell the build to close.
+
+The close checks each acceptance criterion, asks you about those that only a person can
 check, writes into the spec what was built differently, and asks whether to push and open the pull request.
 
-If it stopped before that, run `/phiwer:wf-close DEMO-1`.
+If it stopped before the close was done, run `/phiwer:wf-close DEMO-1`.
 
 ## What you have now
 

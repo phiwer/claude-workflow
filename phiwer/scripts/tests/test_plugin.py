@@ -200,6 +200,23 @@ class BuildTest(unittest.TestCase):
         self.assertRegex(self.section("skills/wf-close/SKILL.md", "Step 1"),
                          r"let a subagent with `model: haiku` run the test")
 
+    def test_a_short_build_closes_at_once_and_a_long_one_names_the_command_for_a_new_session(self):
+        end = self.section(self.SKILL, "Step 3")
+        self.assertRegex(end, r"review is CLEAN and nothing is left for the user\. After a short build, close at once: read "
+                              r"`\$\{CLAUDE_PLUGIN_ROOT\}/skills/wf-close/SKILL\.md`")
+        self.assertRegex(end, r"long when this session built more than two chunks or a review fix: then don't close, "
+                              r"unless the user says to.*run `/wf-close \{TICKET\}` in a new session")
+
+    def test_no_text_says_that_every_clean_build_closes_the_ticket(self):
+        paths = [os.path.join(PLUGIN, self.SKILL), os.path.join(PLUGIN, "skills/wf-close/SKILL.md"), os.path.join(REPO, "README.md"),
+                 os.path.join(REPO, "docs/guide/phases.md"), os.path.join(REPO, "docs/guide/quick-start.md")]
+        for path in paths:
+            with self.subTest(path):
+                text = one_line(read(path))
+                self.assertNotRegex(text, r"(?i)after a clean build|a clean build goes on|if all is clean, it closes|"
+                                          r"closes the ticket when (all|the result) is")
+                self.assertRegex(text, r"(?i)short (clean )?build")
+
     def test_the_build_skill_stays_small(self):
         self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 9000)
 
@@ -341,26 +358,20 @@ class RemovedPartsTest(unittest.TestCase):
 
     def test_only_the_token_script_uses_the_context_file(self):
         for path in self.MARKDOWN:
-            others = [line for line in read(path).splitlines() if "-context.json" in line
-                      and not re.search(r'(record-token-usage\.py"|"\$TU") .*--context ', line)]
             with self.subTest(path):
-                if path.endswith("wf-close/SKILL.md"):
-                    items = re.split(r"^(?=\d+\. |#)", read(path), flags=re.M)
-                    deleting = "".join(item for item in items if re.match(r"\d+\. Delete ", item))
-                    self.assertTrue(others, "/wf-close does not delete the file")
-                    others = [line for line in others if line not in deleting.splitlines()]
-                self.assertEqual([], others)
+                self.assertEqual([], [line for line in read(path).splitlines() if "-context.json" in line
+                                      and not re.search(r'(record-token-usage\.py"|"\$TU") .*--context ', line)])
 
     def test_design_and_close_start_from_the_state_of_the_ticket(self):
-        for skill in ("wf-design", "wf-close"):
+        for skill, script in (("wf-design", "ticket.py"), ("wf-close", "close-check.py")):
             with self.subTest(skill):
-                self.assertIn('!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`',
+                self.assertIn(f'!`python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/{script}" "$0"`',
                               read("skills", skill, "SKILL.md").splitlines())
 
     def test_close_runs_the_script_itself_when_the_build_reads_it(self):
         # A `!` line does not run in a file that is only read.
         self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
-                         r"\*\*Started by `/wf-build`:\*\*[^#]*\{SKILL_DIR\}/\.\./\.\./scripts/ticket\.py")
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*\{SKILL_DIR\}/\.\./\.\./scripts/close-check\.py")
 
     def test_what_a_skill_names_exists(self):
         found = 0
@@ -376,6 +387,62 @@ class RemovedPartsTest(unittest.TestCase):
                                       if not os.path.isfile(os.path.join(PLUGIN, "agents", name + ".md"))
                                       and not os.path.isfile(os.path.join(PLUGIN, "skills", name, "SKILL.md"))])
         self.assertGreater(found, 0)
+
+
+class CloseFactsTest(unittest.TestCase):
+    """/wf-close takes the facts of a close from close-check.py, and collects none of them itself."""
+
+    SKILL = "skills/wf-close/SKILL.md"
+
+    def step(self, number):
+        found = re.search(rf"^## Step {number}:.*?(?=^## |\Z)", read(self.SKILL), re.S | re.M)
+        return one_line(found.group(0))
+
+    def test_no_separate_command_collects_a_fact(self):
+        text = one_line(read(self.SKILL))
+        for command in ("ticket.py", "git diff", "symbolic-ref", "check-rule-citations.py", "check-rule-coverage.py",
+                        "git branch --merged", "in the `phase` column", "Delete the ticket's"):
+            with self.subTest(command):
+                self.assertNotIn(command, text)
+
+    def test_the_lines_that_the_close_names_are_those_of_the_script(self):
+        script, text = read("scripts/close-check.py"), read(self.SKILL)
+        for key in ("base", "drift", "diff", "not in the Chunks table", "in the Chunks table, not changed",
+                    "ledger", "phase-key", "rule never cited", "rule without a check", "stale rule mapping",
+                    "temp files", "worktree merged", "stale worktrees", "could not delete"):
+            with self.subTest(key):
+                self.assertIn(f"`{key}:`", text)
+                self.assertIn(f"{key}: ", script)
+
+    def test_a_fact_that_is_not_checked_does_not_stop_the_close(self):
+        self.assertRegex(self.step(0), r"`not checked: <reason>`.*[Ss]how .*to the user.*the close goes on")
+
+    def test_the_verification_judges_the_drift_and_the_table(self):
+        step = self.step(1)
+        self.assertRegex(step, r"`drift: none`.*don't re-run")
+        self.assertRegex(step, r"`drift: not reviewed` or `drift: not checked`.*whole branch.*item 4")
+        for key in ("`diff:`", "`not in the Chunks table:`", "`in the Chunks table, not changed:`", "`base:`"):
+            with self.subTest(key):
+                self.assertIn(key, step)
+        self.assertRegex(step, r"Whatever the answer says, run the report again")
+
+    def test_the_retrospective_reads_the_review_findings(self):
+        self.assertRegex(self.step(3), r"read `\.claude/workflow/\{TICKET\}-findings\.md` if it is there")
+
+    def test_the_rules_step_runs_the_report_again_after_a_change(self):
+        self.assertRegex(self.step(4), r"After a rule change, run the report again")
+
+    def test_the_token_step_takes_the_phase_key_of_the_report(self):
+        self.assertRegex(self.step(6), r"`\{phase-key\}` is what `phase-key:` says")
+        self.assertRegex(self.step(6), r"second recording[^.]*run the report again")
+        self.assertRegex(self.step(6), r"`closed`[^.]*no `phase-key:` line.*highest `wf-close` number in the ledger")
+
+    def test_the_clean_up_comes_after_the_pull_request_and_before_the_worktree_goes(self):
+        step = self.step(7)
+        self.assertRegex(step, r"Commit the doc.*\*\*Pull request\.\*\*.*close-check\.py\" \{TICKET\} --cleanup"
+                               r".*git worktree remove")
+        self.assertRegex(step, r"`--pr-open` when the pull request is open")
+        self.assertRegex(step, r"`could not delete:`[^#]*! rm ")
 
 
 class SpecStructureTest(unittest.TestCase):

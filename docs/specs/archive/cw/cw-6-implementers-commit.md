@@ -367,6 +367,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - Close: AC1 to AC13, AC16 and AC17 have passing tests. Those of AC7 to AC13 check the text of the prompts, not that an agent follows it. No live build with this version was made.
 - Close: `git fetch` was refused, but GitHub's API showed that `origin/main` was up to date and the branch not behind it. The local `main` was merged after the review; it brought only the CW-10 entry in `ROADMAP.md`.
 - Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-6 ticked) and the token ledger.
+- Changed by CW-19 (`docs/specs/archive/cw/cw-19-close-check.md`): a clean build closes the ticket by itself only when it was short.
 
 ### Accepted gaps
 - AC14 and AC15 are not done. The user accepted on 2026-12-31 to close the ticket without them and to do both later. Until AC15 is judged, 6.0.0 is not released (Rollout).

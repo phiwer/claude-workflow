@@ -40,8 +40,9 @@ Then, for a ticket:
 /phiwer:wf-build DEMO-1
 ```
 
-The design ends with your approval. The build makes one checked commit per chunk, has the result reviewed, and closes the ticket when all is
-clean. The [full quick start](docs/guide/quick-start.md) says what you are asked on the way, and what to do when something stops.
+The design ends with your approval. The build makes one checked commit per chunk, and has the result reviewed. When all is clean, it closes the ticket
+after a short build; after a long one it names the command that closes it in a new session. The
+[full quick start](docs/guide/quick-start.md) says what you are asked on the way, and what to do when something stops.
 
 ## How it works
 
@@ -59,7 +60,7 @@ flowchart LR
 | `/phiwer:wf-discover <idea>`, optional | Explore an idea that is not clear yet | Draws it, writes it down for engineers and product people, and proposes tickets. See [Discovery](docs/guide/discovery.md). |
 | `/phiwer:wf-design <ticket>` | Explain the problem, decide, approve | Researches the code, proposes a design, keeps the spec up to date, and has it read by fresh agents |
 | `/phiwer:wf-build <ticket>` | Answer when it asks | Builds chunk by chunk, runs the checks, and has the result reviewed against the spec and your rules |
-| `/phiwer:wf-close <ticket>` | Check what only a person can check | Verifies the criteria, records what was built differently, and offers the pull request. Runs by itself after a clean build. |
+| `/phiwer:wf-close <ticket>` | Check what only a person can check | Verifies the criteria, records what was built differently, and offers the pull request. Runs by itself after a short clean build. |
 
 It pushes and opens pull requests only when you say yes, and never merges.
 

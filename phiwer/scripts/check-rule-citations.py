@@ -123,6 +123,16 @@ def _find_citations(archive_dir=None, design_dir=None):
     return citations
 
 
+def never_cited(rule_files, design_dir):
+    """[(ticket, file, label)] of the tagged rules that no other ticket's doc in design_dir cites, with
+    the labels of the printed table."""
+    citations = _find_citations(design_dir=design_dir)
+    found = [(ticket, path, label) for path in rule_files
+             for ticket, labels in _extract_tags([path], set()).items() if ticket not in citations
+             for label in labels]
+    return sorted(found, key=lambda rule: rule[0])
+
+
 def main():
     parser = argparse.ArgumentParser(description="Report citation counts for tagged CLAUDE.md rules.")
     parser.add_argument("--rules", nargs="+", default=["CLAUDE.md"],
