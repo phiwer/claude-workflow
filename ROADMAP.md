@@ -78,7 +78,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   After confirming with the remaining concurrent Sonnet controls (or on the user's decision), default routine `medium` tickets
   in `/wf-design` Step 7, `implementer.md` and the templates to `sonnet` at `medium` effort, keeping `opus` for `large` or
   subtle `medium` tickets. No prereqs.
-- [ ] **CW-22** (small): add a strictly opt-in safety net for `small` tickets without adding a spec or `/wf-close`. In
+- [x] **CW-22** (small): add a strictly opt-in safety net for `small` tickets without adding a spec or `/wf-close`. In
   `/wf-design` Step 2 and `tiers.md`, offer a one-pass `phiwer:code-reviewer` check before commit when a small change
   touches more than two files or a risky path, and allow optional one-line token-ledger recording via
   `record-token-usage.py`. Needs CW-16 (and CW-21 first to avoid `wf-design/SKILL.md` overlap).

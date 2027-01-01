@@ -161,6 +161,9 @@ single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with
 of what each ticket cost and who ran it. Best-effort: if the helper
 (`scripts/record-token-usage.py`) is missing, the session proceeds without recording.
 
+A small ticket is recorded only if you want it: with the review that `/wf-design` offers for it, or when you ask. Its phase
+is `small`, and it has no `ALL_PHASES_TOTAL` row, since no `/wf-close` runs.
+
 A session that runs several phases counts each response once, for the first phase that recorded it.
 Before 5.1.0 every phase counted the whole session again, so older ledgers are too high for tickets
 whose phases shared a session.

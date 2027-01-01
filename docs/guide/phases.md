@@ -30,7 +30,7 @@ Runs by itself after a clean build; the command is there for when it did not. Ve
 
 | Tier | Typical | Ceremony |
 |---|---|---|
-| Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed. Guardrails and the pull request still apply |
+| Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed. Guardrails and the pull request still apply. One code review is offered when more than two files change (tests not counted) or a risky path is touched |
 | Medium | A feature within one module, an internal interface change | Doc, goldfish, critic optional |
 | Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish, critic plus optional lens critics, higher implementer effort optional |
 
