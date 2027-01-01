@@ -150,7 +150,7 @@ Workflow: TRA-1544 chunk 2
 - `Workflow:` always, as a line of its own, exactly in this form. For review fixes (`Chunk: all`) it is
   `Workflow: TRA-1544 fix`. Trailers that the project or Claude Code asks for may follow.
 
-Commit in a command of its own, with nothing but `git add` before it, and name every file of the chunk:
+Commit in a command of its own, with nothing but `git add` before it and nothing after it, and name every file of the chunk:
 ```bash
 git add -- <paths> && git commit -F .claude/workflow/<ID>-commit.txt
 ```

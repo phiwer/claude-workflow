@@ -72,6 +72,19 @@ spec names the file, you see it when you approve and when the build starts, and 
 A hook looks at each `git commit` that Claude makes in a repo with guardrails. It refuses one whose files are not exactly those that
 passed the last run. The agent can't forget the checks, or change "one small thing" after them.
 
+A commit also holds **everything** that passed. The checks ran on all changes together, so they say nothing about a part of them. If
+you have a stray file in the folder that doesn't belong in the commit, Claude asks you what to do with it.
+
+The gate reads a commit in one simple form, and refuses what it doesn't understand:
+
+```
+git add -- <paths> && git commit -F <file>
+```
+
+Claude sometimes writes it another way, such as `git commit -am` or with `&& git log` behind it. It then gets a refusal that shows the
+form, and tries again. You don't have to do anything. All variants are in the
+[reference](guardrails-reference.md#the-commit-gate).
+
 - Your own commits, outside Claude, are not affected.
 - Specs and the roadmap need no pass.
 - You commit changes to `.claude/guardrails.json` yourself, outside Claude.

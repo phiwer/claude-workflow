@@ -113,7 +113,7 @@ If it stopped before that, run `/phiwer:wf-close DEMO-1`.
 | A session was closed or got too long | Start a new one and run the same command with the same ticket. It goes on from the spec and the commits. |
 | You don't know where a ticket stands | Run `/phiwer:wf-build <ticket>`. If there is nothing to build, it says so and names the next step. |
 | The implementer `STOPPED` | It found something that the spec does not settle. Answer the question; the answer goes into the spec, and a new implementer goes on. |
-| A commit is refused | Files changed after the checks passed, or the checks did not run. The message says which command to run. See [the commit gate](guardrails.md#the-commit-gate). |
+| A commit is refused | Files changed after the checks passed, the checks did not run, the commit leaves out a file that passed, or the command has another form than the gate reads. The message says what to do, and Claude mostly does it by itself. See [the commit gate](guardrails.md#the-commit-gate). |
 | Every git command is refused | `python3` or the plugin's script is missing, often after an update in a running session. Restart the session. |
 | `/phiwer:wf-design` says that specs are ignored | A git ignore rule covers the spec folder. Remove the line that it shows. |
 | The approved design turns out wrong | Run `/phiwer:wf-design <ticket>` again. It offers to reopen the design, and keeps the chunks that are done. |
