@@ -19,7 +19,7 @@ def doc(status="approved", ticks="  ", ticket="CW-5", review="", rows=None, as_b
         rows = "".join(f"| {n} | `src/{n}.py` | change | AC{n} |\n" for n in range(1, len(ticks) + 1))
     progress = "".join(f"- [{tick}] Chunk {n}: Title {n}\n" for n, tick in enumerate(ticks, 1))
     return (f"---\ntitle: State\nticket: {ticket}\nstatus: {status}\n{tier}---\n\n# State\n\n"
-            f"## Implementation\n\n{TABLE}{rows}\n### Chunk progress\n{progress}{review}\n"
+            f"## Chunks\n\n{TABLE}{rows}\n### Chunk progress\n{progress}{review}\n"
             f"## Gates\n- [x] 1. Problem\n\n## As-built\n{as_built}")
 
 

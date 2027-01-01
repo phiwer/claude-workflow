@@ -125,8 +125,8 @@ def newest(docs, ticket):
 # --- read the state ------------------------------------------------------------------------
 
 def progress_lines(text):
-    """The lines under `### Chunk progress` in the Implementation section."""
-    section = re.search(r"^## Implementation[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    """The lines under `### Chunk progress` in the Chunks section."""
+    section = re.search(r"^## Chunks[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
     found = re.search(r"^### Chunk progress[ \t]*\n(.*?)(?=^#{1,3} |\Z)", section.group(1),
                       re.S | re.M) if section else None
     return found.group(1).splitlines() if found else []
@@ -136,7 +136,7 @@ def read_chunks(doc, commits):
     """({chunk of the table: done or not}, the output lines of all chunks)."""
     numbers = {chunk for chunk, _ in rg.parse_implementation_table(doc.text)}
     if not numbers:
-        raise Unclear("the Implementation table has no rows")
+        raise Unclear("the Chunks table has no rows")
     ticked, titles, committed = set(), {}, {}
     for line in progress_lines(doc.text):
         match = re.match(r"- \[([ xX])\] Chunk (\d+)\b:?(.*)", line)

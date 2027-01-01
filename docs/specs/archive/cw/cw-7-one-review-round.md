@@ -3,6 +3,7 @@ title: Review a design in one round
 ticket: CW-7
 status: built
 superseded-by:
+structure: legacy
 tier: medium
 implementer: opus
 implementer_effort: medium

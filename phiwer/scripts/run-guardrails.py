@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic guardrails for one /wf-build chunk.
 
-Reads `.claude/guardrails.json` and the design doc's Implementation table from a commit (never
+Reads `.claude/guardrails.json` and the design doc's table under `## Chunks` from a commit (never
 from the working tree), judges the uncommitted change in the working tree (doc untouched,
 protected paths, shrink-only and grow-only paths, scope) and runs the configured check commands. The same
 tree, config and check output always give the same verdict.
@@ -350,7 +350,7 @@ def write_record(path, record):
         print(f"guardrails: could not record the pass in {path}: {exc}", file=sys.stderr)
 
 
-# --- Implementation table ------------------------------------------------------------------
+# --- Chunks table --------------------------------------------------------------------------
 
 def _cells(line):
     body = line.strip()
@@ -378,7 +378,7 @@ def _invalid_token(token):
 
 
 def parse_implementation_table(text):
-    """Rows of the Implementation table as [(chunk, [token, ...]), ...]. Raises GuardrailError
+    """Rows of the table under `## Chunks` as [(chunk, [token, ...]), ...]. Raises GuardrailError
     on a missing table, a bad Chunk cell, a File cell without a token or an invalid token."""
     return [(chunk, tokens) for chunk, tokens, _ in _table_rows(text)]
 
@@ -394,11 +394,11 @@ def _table_rows(text):
     lines = text.splitlines()
     start = None
     for index, line in enumerate(lines):
-        if line.strip() == "## Implementation":
+        if line.strip() == "## Chunks":
             start = index + 1
             break
     if start is None:
-        raise GuardrailError("doc has no '## Implementation' section")
+        raise GuardrailError("doc has no '## Chunks' section")
     index = start
     table = None
     while index < len(lines):
@@ -414,24 +414,24 @@ def _table_rows(text):
         else:
             index += 1
     if table is None:
-        raise GuardrailError("no Implementation table with 'Chunk' and 'File' columns found")
+        raise GuardrailError("no table with 'Chunk' and 'File' columns under '## Chunks'")
     rows = []
     for line in table[1:]:
         cells = _cells(line)
         if all(re.fullmatch(r":?-+:?", c) for c in cells if c) and any(cells):
             continue  # separator row
         if len(cells) < 2:
-            raise GuardrailError(f"Implementation table row has fewer than two cells: {line.strip()}")
+            raise GuardrailError(f"Chunks table row has fewer than two cells: {line.strip()}")
         if not re.fullmatch(r"\d+", cells[0]):
-            raise GuardrailError(f"Implementation table: Chunk cell is not one integer: '{cells[0]}'")
+            raise GuardrailError(f"Chunks table: Chunk cell is not one integer: '{cells[0]}'")
         tokens = re.findall(r"`([^`]*)`", cells[1])
         if not tokens:
-            raise GuardrailError(f"Implementation table: chunk {int(cells[0])} has a File cell "
+            raise GuardrailError(f"Chunks table: chunk {int(cells[0])} has a File cell "
                                  f"without a backticked path: '{cells[1]}'")
         for token in tokens:
             reason = _invalid_token(token)
             if reason:
-                raise GuardrailError(f"Implementation table: chunk {int(cells[0])}: invalid "
+                raise GuardrailError(f"Chunks table: chunk {int(cells[0])}: invalid "
                                      f"token '{token}' ({reason})")
         rows.append((int(cells[0]), tokens, " | ".join(cells[2:])))
     return rows
@@ -750,7 +750,7 @@ def run_chunk_mode(args, root, doc, report):
     doc_text = show_from_commit(root, base_full, doc, "doc")
     rows = parse_implementation_table(doc_text)
     if args.chunk != "all" and not any(number == args.chunk for number, _ in rows):
-        raise GuardrailError(f"Implementation table has no rows for chunk {args.chunk}")
+        raise GuardrailError(f"Chunks table has no rows for chunk {args.chunk}")
     shell = select_shell()
     report.update({"doc": doc, "chunk": str(args.chunk), "attempt": args.attempt,
                    "base": base_full, "shell": shell, "result": "pass", "changedFiles": [],

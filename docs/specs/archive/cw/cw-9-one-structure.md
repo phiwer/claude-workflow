@@ -3,6 +3,7 @@ title: Give specs and ADRs one structure that is checked
 ticket: CW-9
 status: built
 superseded-by:
+structure: legacy
 tier: medium
 implementer: opus
 implementer_effort: medium

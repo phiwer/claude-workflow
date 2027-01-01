@@ -3,6 +3,7 @@ title: Reduce Jira to status changes and one closing comment
 ticket: CW-3
 status: built
 superseded-by:
+structure: legacy
 tier: medium
 implementer: opus
 implementer_effort: medium

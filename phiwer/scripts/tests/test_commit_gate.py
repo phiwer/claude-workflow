@@ -24,7 +24,7 @@ REFUSAL = "Commit refused: these files have not passed the guardrails as they ar
 OWN_COMMAND = "in a command of its own"
 DOC_TEXT = f"""# Spec
 
-## Implementation
+## Chunks
 
 | Chunk | File | Change |
 |-------|------|--------|

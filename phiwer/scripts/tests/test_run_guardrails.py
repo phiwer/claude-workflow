@@ -35,8 +35,8 @@ DEFAULT_ROWS = [
 
 
 def doc_text(rows, extra=""):
-    lines = ["---", "status: approved", "---", "", "# Spec", "", "## Plan", "Text.", "",
-             "## Implementation", "Intro.", "", "| Chunk | File | Change | Why |",
+    lines = ["---", "status: approved", "---", "", "# Spec", "", "## Decision", "Text.", "",
+             "## Chunks", "Intro.", "", "| Chunk | File | Change | Why |",
              "|-------|------|--------|-----|"]
     lines += [f"| {chunk} | {cell} | change | why |" for chunk, cell in rows]
     lines += ["", "### Chunk progress", "- [ ] Chunk 1", extra]
@@ -285,7 +285,7 @@ class ChunkModeTests(RepoCase):
     def test_08_usage_errors(self):
         self.write(DOC, "# no table\n")
         self.commit()
-        self._expect_error(contains="Implementation")
+        self._expect_error(contains="doc has no '## Chunks' section")
         self.set_rows([("x", "`src/a.py`")])
         self._expect_error(contains="Chunk cell")
         self.set_rows([(1, "src/a.py")])
@@ -925,13 +925,13 @@ class TableParserTests(unittest.TestCase):
         self.assertEqual(rows, [(1, ["a/x.py", "a/y.py"]), (2, ["b/*.py"]), (10, ["c.md"])])
 
     def test_skips_tables_with_other_headers(self):
-        text = ("## Implementation\n\n| Key | Value |\n|---|---|\n| `x` | y |\n\n"
+        text = ("## Chunks\n\n| Key | Value |\n|---|---|\n| `x` | y |\n\n"
                 "| chunk | FILE | Change |\n|---|---|---|\n| 02 | `p/q.md` | c |\nafter\n"
                 "| 3 | `ignored.md` | c |\n")
         self.assertEqual(rg.parse_implementation_table(text), [(2, ["p/q.md"])])
 
     def test_errors(self):
-        for text in ("no heading\n", "## Implementation\nno table\n",
+        for text in ("no heading\n", "## Chunks\nno table\n",
                      doc_text([("1, 2", "`a.py`")]), doc_text([(1, "none")]),
                      doc_text([(1, "``")]), doc_text([(1, "`a b.py`")]),
                      doc_text([(1, "`a\\b.py`")])):

@@ -2,20 +2,20 @@
 """Check a design doc before review and approval: python3 check-spec.py <doc>
 
 Checks form, not content: the frontmatter and the sections, as check-docs.py defines them for an
-approved spec, whatever the status is; the architecture decision, the C4 diagrams, the acceptance
-criteria and the chunks that cover them, and what was left over from the template. Exit 0: no
-problems (there may be a warning about length), 1: problems, 2: the doc cannot be read. Stdlib only.
+approved spec, whatever the status is, and Gates in a draft; the decision with its alternatives and C4
+diagrams, the acceptance criteria and the chunks that cover them, the scope, the rollout of a large
+spec, and what was left over from the template. Exit 0: no problems (there may be warnings about
+length), 1: problems, 2: the doc cannot be read. Stdlib only.
 """
 import importlib.util
 import os
 import re
 import sys
 
-DECISION = ["Placement", "Responsibility", "Because", "Rejected placement", "Expected sizes",
+PART_1 = ("Intent", "Decision", "Acceptance criteria", "Scope")  # what the user reads to approve
+DECISION = ["Placement", "Responsibility", "Because", "Downside", "Public interfaces", "Expected sizes",
             "Decided by"]
-LIMITS = {"medium": 1500, "large": 3000}
-
-CLOSING = ("As-built", "Retrospective", "Token Usage (all phases)")  # written after the approval
+LIMITS = {"medium": (600, 1500), "large": (1000, 3000)}  # words in part 1, and with the details
 
 
 def _load(name):
@@ -27,7 +27,7 @@ def _load(name):
 
 
 rg, docs = _load("run-guardrails"), _load("check-docs")
-split = docs.split  # c4-section.py takes it from here
+split, parts = docs.split, docs.parts  # c4-section.py takes them from here
 
 
 def prose(text):
@@ -35,14 +35,29 @@ def prose(text):
     return re.sub(r"`[^`\n]*`", "code", docs.without_code(text))
 
 
+def labelled(text, label):
+    """What stands after a label in a section: up to a table, a heading, the chunk notes or the next label."""
+    found = re.search(rf"\*\*{label}:\*\*(.*?)(?=^\s*\||^#|^\W*Chunk notes:|^[-*] \*\*[^*\n]+:\*\*|\Z)",
+                      docs.without_code(text), re.S | re.M)
+    return found.group(1).strip() if found else ""
+
+
+def words(text):
+    """The number of words, without diagrams, tables and code blocks."""
+    lines = [line for line in prose(text).splitlines() if not line.lstrip().startswith("|")]
+    return sum(1 for word in " ".join(lines).split() if re.search(r"\w", word))
+
+
 def check(text):
-    """(problems, warnings, counted words) of a doc."""
+    """(problems, warnings, (words in part 1, words with the details)) of a doc."""
     problems, warnings = docs.structure_problems(text, "spec", "approved"), []
     front, sections = split(text)
     body = dict(sections)
+    if front.get("status") == "draft" and "Gates" not in body:
+        problems.append("missing section: Gates")
 
     for name, content in sections:
-        if name in CLOSING:
+        if name == "As-built":  # written after the approval
             continue
         clean = prose(content)
         if "<!--" in clean:
@@ -52,15 +67,16 @@ def check(text):
             more = f" and {len(left) - 1} more" if len(left) > 1 else ""
             problems.append(f"{name}: placeholder left: {left[0]}{more} (real code goes in backticks)")
 
-    decision = body.get("Architecture decision", "")
-    for label in DECISION:
-        if not re.search(rf"\*\*{label}:\*\*[ \t]*\S", decision):
-            problems.append(f"Architecture decision: {label} is missing")
-
-    diagrams = re.split(r"^### ", body.get("C4 diagrams", ""), flags=re.M)[1:]
-    for level in ("C1", "C2", "C3"):
-        if not any(part.startswith(level) and "```mermaid" in part for part in diagrams):
-            problems.append(f"C4 diagrams: no {level} diagram")
+    if "Decision" in body:
+        for label in DECISION:
+            if not re.search(rf"\*\*{label}:\*\*[ \t]*\S", body["Decision"]):
+                problems.append(f"Decision: {label} is missing")
+        below = parts(body["Decision"], "###")[1:]
+        if not any(name == "Alternatives" and re.search(r"^[-*] +\S", prose(part), re.M) for name, part in below):
+            problems.append("Decision: ### Alternatives has no item")
+        for level in ("C1", "C2", "C3"):
+            if not any(re.match(rf"{level}\b", name) and "```mermaid" in part for name, part in below):
+                problems.append(f"Decision: no {level} diagram")
 
     criteria = {}
     content = body.get("Acceptance criteria", "")
@@ -79,11 +95,16 @@ def check(text):
         if not re.search(r"^- Default:[ \t]*\S", content, re.M):
             problems.append("Acceptance criteria: no '- Default:' line")
 
-    for label in ("Impact", "Out of scope", "Stop if"):
-        if "Boundaries" in body and not re.search(rf"\*\*{label}:\*\*\s*\S", body["Boundaries"]):
-            problems.append(f"Boundaries: {label} is missing")
+    for name, label in (("Scope", "Out of scope"), ("Scope", "Stop if"), ("Chunks", "Impact")):
+        if name in body and not labelled(body[name], label):
+            problems.append(f"{name}: {label} is missing")
 
-    if "Implementation" in body:
+    details = body.get("Interfaces and details", "")
+    if front.get("tier") == "large" and not any(name == "Rollout" and docs.filled(part)
+                                                for name, part in parts(details, "###")):
+        problems.append("Interfaces and details: ### Rollout is missing or empty")
+
+    if "Chunks" in body:
         try:
             rows = rg._table_rows(text)
         except rg.GuardrailError as exc:
@@ -93,21 +114,19 @@ def check(text):
             number = lambda ac: int(ac[2:])
             problems += [f"{ac}: no chunk covers it"
                          for ac in sorted(set(criteria) - covered, key=number)]
-            problems += [f"Implementation names {ac}, which does not exist"
+            problems += [f"Chunks names {ac}, which does not exist"
                          for ac in sorted(covered - set(criteria), key=number)]
-            ticks = {int(n) for n in re.findall(r"^- \[[ xX]\] Chunk (\d+)", body["Implementation"], re.M)}
+            progress = dict(parts(body["Chunks"], "###")).get("Chunk progress", "")
+            ticks = {int(n) for n in re.findall(r"^- \[[ xX]\] Chunk (\d+)", progress, re.M)}
             if ticks != {row[0] for row in rows}:
                 problems.append("Chunk progress does not list the same chunks as the table")
 
-    counted = 0
-    for name, content in sections:
-        if name in ("Implementation", "Open questions", "Gates") + CLOSING:
-            continue
-        lines = [ln for ln in prose(content).splitlines() if not ln.lstrip().startswith("|")]
-        counted += sum(1 for word in " ".join(lines).split() if re.search(r"\w", word))
-    limit = LIMITS.get(front.get("tier"))
-    if limit and counted > limit:
-        warnings.append(f"{counted} words, over the limit of {limit} for {front['tier']}: cut, or split the ticket")
+    part_1 = sum(words(content) for name, content in sections if name in PART_1)
+    counted = (part_1, part_1 + words(details) + words(labelled(body.get("Chunks", ""), "Impact")))
+    for count, limit, what in zip(counted, LIMITS.get(front.get("tier"), ()), ("to approve", "with the details")):
+        if count > limit:
+            warnings.append(f"{count} words {what}, over the limit of {limit} for {front['tier']}: "
+                            "cut, or split the ticket")
     return problems, warnings, counted
 
 
@@ -122,7 +141,7 @@ def main(argv):
         print(f"spec: cannot read {argv[0]}: {exc}", file=sys.stderr)
         return 2
     problems, warnings, counted = check(text)
-    print(f"spec: {'PROBLEMS' if problems else 'OK'} ({counted} words)")
+    print(f"spec: {'PROBLEMS' if problems else 'OK'} ({counted[0]} words to approve, {counted[1]} with the details)")
     for line in problems:
         print(f"- {line}")
     for line in warnings:

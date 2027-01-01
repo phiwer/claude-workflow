@@ -3,6 +3,7 @@ title: Let implementers commit their own chunk
 ticket: CW-6
 status: built
 superseded-by:
+structure: legacy
 tier: large
 implementer: opus
 implementer_effort: medium

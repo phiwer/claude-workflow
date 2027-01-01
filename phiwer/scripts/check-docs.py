@@ -10,8 +10,10 @@ and run it as a guardrail check and in CI:
   an accepted one has a line `**Rule:** ...`. A missing rule is a warning, or a problem with --require-rule. An ADR
   from before this structure has `structure: legacy` in its frontmatter: only its status and rule are checked.
 - Every spec has the frontmatter and the sections that its status asks for, in the order of SPEC_SECTIONS below.
-  Finished specs (built, superseded) are in <spec dir>/archive, and only they are. A finished one from before
-  this structure has `structure: legacy` in its frontmatter: only its status, ticket and place are checked.
+  Open questions and Gates go at the approval. As-built of a built one has text above its first `###` heading, and
+  a `### Retrospective` with text. Finished specs (built, superseded) are in <spec dir>/archive, and only they are.
+  A finished one from before this structure has `structure: legacy` in its frontmatter: only its status, ticket and
+  place are checked.
 
 SPEC_SECTIONS and ADR_SECTIONS are the one definition of the sections. check-spec.py and archive-spec.py import
 the check of the structure from here.
@@ -26,30 +28,20 @@ import sys
 
 STATUSES = ("proposed", "accepted", "rejected", "deprecated", "superseded")
 SPEC_STATUSES = ("draft", "approved", "built", "superseded")
-SPEC_SECTIONS = {  # in this order; the value says from when a section is required, "large": approved and tier large
-    "Problem": "approved",
-    "Context": "approved",
-    "Architecture decision": "approved",
-    "C4 diagrams": "approved",
-    "Plan": "approved",
-    "Domain model": "never",
-    "Screens and states": "never",
-    "State and data flow": "never",
-    "Access and texts": "never",
-    "Interfaces": "never",
-    "Rollout": "large",
+SPEC_SECTIONS = {  # in this order; the value says from when a section is required, "draft": only allowed in a draft
+    "Intent": "approved",
+    "Decision": "approved",
     "Acceptance criteria": "approved",
-    "Boundaries": "approved",
-    "Implementation": "approved",
-    "Open questions": "never",
-    "Gates": "approved",
+    "Scope": "approved",
+    "Interfaces and details": "approved",
+    "Chunks": "approved",
+    "Open questions": "draft",
+    "Gates": "draft",
     "As-built": "approved",  # empty until built
-    "Retrospective": "built",
-    "Token Usage (all phases)": "never",
 }
 ADR_SECTIONS = dict.fromkeys(("Context", "Decision", "Alternatives", "Consequences"), "accepted")
-# kind of document: its statuses, those that require no sections, the first that does (the later ones require the
-# same), its sections
+# kind of document: its statuses, those that require no sections and allow those of a draft, the first that requires
+# sections (the later ones require the same), its sections
 KINDS = {
     "spec": (SPEC_STATUSES, ("draft", "superseded"), "approved", SPEC_SECTIONS),
     "adr": (STATUSES, ("proposed",), "accepted", ADR_SECTIONS),
@@ -71,8 +63,29 @@ def without_code(text):
     return re.sub(rf"^[ \t]*({FENCE}).*?^[ \t]*\1[`~]*[ \t]*$", "", text, flags=re.S | re.M)
 
 
+def parts(text, mark):
+    """[(heading, body)] of a text, cut at the headings that start with this mark, "##" or "###". The first has the
+    heading '' and holds what stands above them. Headings in code blocks and comments don't count."""
+    found = [("", [])]
+    fence, comment = None, False
+    for line in text.splitlines():
+        if fence is None:
+            opens = None if comment else re.match(rf"\s*({FENCE})", line)
+            fence = opens.group(1) if opens else None
+        elif re.fullmatch(rf"\s*{fence}[`~]*\s*", line):
+            fence = None
+        if fence is None and (comment or re.match(r" {0,3}<!--", line)):
+            comment = "-->" not in line
+        heading = re.match(rf"{mark} (.+?)\s*$", line) if fence is None and not comment else None
+        if heading:
+            found.append((heading.group(1), []))
+        else:
+            found[-1][1].append(line)
+    return [(name, "\n".join(lines)) for name, lines in found]
+
+
 def split(text):
-    """(frontmatter dict, [(heading, body)]) of a document; headings in code blocks and comments don't count."""
+    """(frontmatter dict, [(heading, body)]) of a document."""
     text = text.replace("\r\n", "\n")
     front = {}
     match = re.match(r"---\n(.*?)\n---\n", text, re.S)
@@ -82,26 +95,25 @@ def split(text):
             if sep:
                 front[key.strip()] = re.sub(r"(^|\s+)#.*$", "", value).strip()
         text = text[match.end():]
-    sections = []
-    fence, comment = None, False
-    for line in text.splitlines():
-        if fence is None:
-            mark = None if comment else re.match(rf"\s*({FENCE})", line)
-            fence = mark.group(1) if mark else None
-        elif re.fullmatch(rf"\s*{fence}[`~]*\s*", line):
-            fence = None
-        if fence is None and (comment or re.match(r" {0,3}<!--", line)):
-            comment = "-->" not in line
-        heading = re.match(r"## (.+?)\s*$", line) if fence is None and not comment else None
-        if heading:
-            sections.append((heading.group(1), []))
-        elif sections:
-            sections[-1][1].append(line)
-    return front, [(name, "\n".join(lines)) for name, lines in sections]
+    return front, parts(text, "##")[1:]
+
+
+def filled(text):
+    """Whether a text says something, comments aside."""
+    return bool(re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.S).strip())
 
 
 def status_problem(status, statuses):
     return [] if status in statuses else [f"status is '{status or 'missing'}', not one of {', '.join(statuses)}"]
+
+
+def as_built_problems(body):
+    """What As-built of a built spec lacks."""
+    above, *below = parts(body, "###")
+    problems = [] if filled(above[1]) else ["As-built: no text above the first ### heading"]
+    if not any(name == "Retrospective" and filled(text) for name, text in below):
+        problems.append("As-built: ### Retrospective is missing or empty")
+    return problems
 
 
 def structure_problems(text, kind, status=None):
@@ -109,8 +121,9 @@ def structure_problems(text, kind, status=None):
     without it, with the status in the document."""
     statuses, loose, base, order = KINDS[kind]
     front, sections = split(text)
-    problems = status_problem(front.get("status", ""), statuses)
-    status = status or front.get("status", "")
+    own = front.get("status", "")
+    problems = status_problem(own, statuses)
+    status = status or own
 
     def unfilled(*keys):
         values = {key: front.get(key, "").strip("\"' ") for key in keys}
@@ -129,7 +142,7 @@ def structure_problems(text, kind, status=None):
     tier = front.get("tier", "")
     if kind == "spec" and tier not in ("medium", "large"):
         problems.append("frontmatter: tier must be medium or large")
-    problems += unfilled("title", *["ticket"] * (kind == "spec"), "updated",
+    problems += unfilled("title", "ticket" if kind == "spec" else "updated",
                          *["superseded-by"] * (status == "superseded"))
 
     names = [name for name, _ in sections]
@@ -138,18 +151,20 @@ def structure_problems(text, kind, status=None):
     problems += [f"section appears twice: {name}" for name in order if known.count(name) > 1]
     if known != sorted(known, key=list(order).index):
         problems.append("sections are not in order: " + ", ".join(order))
+    draft_only = [name for name in order if order[name] == "draft" and own in statuses and own not in loose]
+    problems += [f"{name}: only in a draft" for name in draft_only if name in names]
     if status not in statuses or status in loose:
         return problems
 
-    required = {base, status} | ({"large"} if tier == "large" else set())
-    problems += [f"missing section: {name}" for name, since in order.items() if since in required and name not in names]
+    problems += [f"missing section: {name}" for name, since in order.items() if since == base and name not in names]
     for name, body in sections:
-        body = re.sub(r"<!--.*?(-->|\Z)", "", body, flags=re.S).strip()
-        if name not in order or (name == "As-built" and status != "built"):
+        if name not in order or name in draft_only:
             continue
-        if not body:
+        if name == "As-built":
+            problems += as_built_problems(body) if status == "built" else []
+        elif not filled(body):
             problems.append(f"empty section: {name}")
-        elif name == "Open questions" and not re.fullmatch(r"[-*\s]*none\.?", body, re.I):
+        elif name == "Open questions" and not re.fullmatch(r"[-*\s]*none\.?", body.strip(), re.I):
             problems.append("Open questions: not empty; settle them or let the user accept them elsewhere")
     return problems
 

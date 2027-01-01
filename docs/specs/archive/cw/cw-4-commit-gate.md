@@ -3,6 +3,7 @@ title: Refuse a commit that has not passed the guardrails
 ticket: CW-4
 status: built
 superseded-by:
+structure: legacy
 tier: large
 implementer: opus
 implementer_effort: medium

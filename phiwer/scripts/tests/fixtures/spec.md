@@ -7,39 +7,35 @@ tier: medium
 implementer: opus
 implementer_effort: medium
 bounded-context: orders
-updated: 2026-12-31
 ---
 
 # Request a refund from the order page
 
-## Problem
+## Intent
 - **Who and what:** Customers who want a refund have to email support. An agent checks the order by hand,
   which takes two days on average.
 - **Why now:** Refund emails doubled this autumn, and support cannot keep up.
 - **Outcome:** A customer gets a refund within minutes. We see it in the number of refund emails, which
   should fall by half within a month.
 
-## Context
-`OrderController` serves the order page. `Order` knows the paid amount. Refunds are made today by an agent in
-the payment provider's own screens, so our system has no record of them.
+## Decision
+The order page posts to a new endpoint. `RequestRefund` loads the order, creates a `Refund` and stores it with
+an outbox row in one transaction. The outbox worker then calls `PaymentPort` and marks the refund as paid.
 
-Discovery: none. Earlier specs: `SHOP-7` (`docs/specs/shop/shop-7-payment-port.md`): changed: `PaymentPort`
-gets a refund operation.
-
-### Assumptions
-- A1: The provider refunds a payment by its id. Verified in `PaymentClient`.
-- A2: One refund for each order is enough. Accepted; if wrong: `Refund` needs an amount left to refund.
-
-## Architecture decision
 - **Placement:** new aggregate root `Refund` in the package `orders.refund`
 - **Responsibility:** `Refund` decides whether an order may be refunded and tracks the refund until it is paid.
 - **Because:** it has its own lifecycle, which goes on after the order is closed.
-- **Rejected placement:** extend `Order`: it would get a second reason to change, and every order would load
-  its refunds.
+- **Downside:** a refund is paid a little later than it is asked for, so the customer first sees "requested".
+- **Public interfaces:** the orders API gets an endpoint to ask for a refund. Nothing that exists changes.
 - **Expected sizes:** refunds: about 200 a day, 100 000 after two years, always read by order id.
 - **Decided by:** Philip, 2026-12-31
 
-## C4 diagrams
+### Alternatives
+- Extend `Order`: lost because it would get a second reason to change, and every order would load its refunds.
+- Call the provider inside the request: lost because a timeout leaves us not knowing whether it was refunded.
+
+### Assumptions
+- A1: One refund for each order is enough. If wrong: `Refund` needs an amount left to refund.
 
 ### C1 System context
 No change at this level but what the shop can do.
@@ -140,23 +136,6 @@ flowchart TB
   Legend ~~~ Web
 ```
 
-## Plan
-The order page posts to a new endpoint. `RequestRefund` loads the order, creates a `Refund` and stores it with
-an outbox row in one transaction. The outbox worker then calls `PaymentPort` and marks the refund as paid.
-
-### Alternatives
-- Call the provider inside the request: lost because a timeout leaves us not knowing whether it was refunded.
-
-## Domain model
-- **Aggregate:** `Refund`: states `REQUESTED` to `PAID` or `REJECTED`; identity from us; refers by id to `Order`
-- **Invariants:** I1: an order has at most one refund that is not rejected.
-- **Redelivery and order:** the refund id is the idempotency key towards the provider; order not assumed.
-
-## Interfaces
-- `POST /orders/{id}/refunds` in `openapi/orders.yaml`. Returns 202 with `{"refundId": "r-1", "state": "REQUESTED"}`,
-  or 409 with `{"code": "ALREADY_REFUNDED"}`.
-- `PaymentPort.refund(PaymentId, RefundId)`
-
 ## Acceptance criteria
 - AC1: When a customer asks for a refund of a paid order, the endpoint shall return 202 and store a refund in
   state `REQUESTED`. Test: `RequestRefundTest`
@@ -168,12 +147,29 @@ an outbox row in one transaction. The outbox worker then calls `PaymentPort` and
 - Default: any other order state returns 409 and changes nothing.
 - Unchanged: the order page of an order that is not paid.
 
-## Boundaries
-- **Impact:** `PaymentPort` is implemented by `PaymentClient` and `FakePaymentPort`: both in chunk 1.
+## Scope
 - **Out of scope:** partial refunds, and refunds to another card.
 - **Stop if:** `Order` has to change in any way.
 
-## Implementation
+## Interfaces and details
+Discovery: none. Earlier specs: `SHOP-7` (`docs/specs/shop/shop-7-payment-port.md`): changed: `PaymentPort`
+gets a refund operation.
+
+`OrderController` serves the order page. `Order` knows the paid amount. Refunds are made today by an agent in
+the payment provider's own screens, so our system has no record of them.
+
+### Domain model
+- **Aggregate:** `Refund`: states `REQUESTED` to `PAID` or `REJECTED`; identity from us; refers by id to `Order`
+- **Invariants:** I1: an order has at most one refund that is not rejected.
+- **Redelivery and order:** the refund id is the idempotency key towards the provider; order not assumed.
+
+### Interfaces
+- `POST /orders/{id}/refunds` in `openapi/orders.yaml`. Returns 202 with `{"refundId": "r-1", "state": "REQUESTED"}`,
+  or 409 with `{"code": "ALREADY_REFUNDED"}`.
+- `PaymentPort.refund(PaymentId, RefundId)`
+
+## Chunks
+- **Impact:** `PaymentPort` is implemented by `PaymentClient` and `FakePaymentPort`: both in chunk 1.
 
 | Chunk | File | Change | For |
 |-------|------|--------|-----|
