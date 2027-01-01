@@ -72,7 +72,7 @@ def is_doc_name(name, ticket):
 def docs_in(tree, ticket):
     """The docs of the ticket in one worktree: those in the archive only when there is no other."""
     root = tree[0]
-    spec_dir = rg.free_paths(root)[0]
+    spec_dir = rg.spec_dir(root)
     for folder in doc_folders(spec_dir, ticket):
         full, docs = os.path.join(root, folder), []
         for name in sorted(os.listdir(full)) if os.path.isdir(full) else []:

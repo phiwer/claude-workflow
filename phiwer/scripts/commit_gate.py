@@ -356,7 +356,9 @@ def refusal(rg, root):
         lines.append("A chunk or a review fix: run chunk mode again, never --change. Anything else: "
                      f"python3 {shlex.quote(GUARDRAILS)} --change --base {head} "
                      "--report .claude/workflow/guardrails.json")
-    lines.append('Only the spec or the roadmap? Name them: git commit -m "<message>" -- <paths>')
+    lines.append('Only files under `freePaths`? Name them: git commit -m "<message>" -- <paths>')
+    lines.append("Is the spec folder or the roadmap missing there? The user adds it to `freePaths` in "
+                 f"{rg.CONFIG_PATH} and commits that, in this branch too.")
     return "\n".join(lines)
 
 
@@ -382,7 +384,7 @@ def check_lines(lines, record):
         if record is None:
             raise Refused(says + "no changed file needs a pass.\n"
                           "Is the line missing in the last commit? git reset --soft HEAD~1, run chunk mode again "
-                          "and make the commit again. Did the chunk change only the spec or the roadmap? "
+                          "and make the commit again. Did the chunk change only files under `freePaths`? "
                           "Name them: git commit -F <file> -- <paths>")
         ticket, number = line.groups()
         chunk = "all" if number is None else str(int(number))
@@ -406,8 +408,7 @@ def judge(rg, commit):
         return []
     root = os.path.realpath(os.fsdecode(rg.git(["rev-parse", "--show-toplevel"], commit.folder).stdout).rstrip("\r\n"))
     config = rg.load_config(root, "HEAD")
-    free = rg.free_paths(root)
-    files = [(state, path) for state, path in dry_run(rg, root, commit) if not rg.is_free(path, free, config)]
+    files = [(state, path) for state, path in dry_run(rg, root, commit) if not rg.is_free(path, config)]
     if commit.paths and all(state[0] in " ?" for state, _ in files):
         return []
     state = rg.commit_state(root)

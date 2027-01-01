@@ -96,7 +96,7 @@ class Ticket:
         self.id, self.root, self.doc = ticket, root, doc
 
     def spec_dir(self):
-        return rg.free_paths(self.root)[0]
+        return rg.spec_dir(self.root)
 
     def read_doc(self):
         with open(os.path.join(self.root, self.doc), encoding="utf-8-sig", errors="replace") as handle:

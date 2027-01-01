@@ -835,30 +835,47 @@ class RecordTests(RepoCase):
         self.assertIn("could not record the pass", result.stderr.decode())
 
 
-class FreePathsTests(RepoCase):
+class SpecDirTests(RepoCase):
 
     CONFIG = ".claude/workflow/project-config.json"
 
     def test_a_worktree_uses_the_main_checkout(self):
-        self.write(self.CONFIG, json.dumps({"specDir": "specs/", "roadmapFile": "./R.md"}))
+        self.write(self.CONFIG, json.dumps({"specDir": "specs/"}))
         tree = os.path.join(self.tmp, "tree")
         self.git("worktree", "add", "-q", tree)
-        self.assertEqual(rg.free_paths(tree), ("specs", "R.md"))
-        self.assertEqual(rg.free_paths(self.repo), ("specs", "R.md"))
+        self.assertEqual(rg.spec_dir(tree), "specs")
+        self.assertEqual(rg.spec_dir(self.repo), "specs")
         # The first file that exists counts alone.
         self.write(os.path.join(tree, self.CONFIG), json.dumps({"specDir": "own"}))
-        self.assertEqual(rg.free_paths(tree), ("own", None))
+        self.assertEqual(rg.spec_dir(tree), "own")
+        self.write(os.path.join(tree, self.CONFIG), "{}")
+        self.assertEqual(rg.spec_dir(tree), "docs/specs")
 
     def test_defaults(self):
-        self.assertEqual(rg.free_paths(self.repo), ("docs/specs", None))
+        self.assertEqual(rg.spec_dir(self.repo), "docs/specs")
         for text in ("{", "[]", "{}"):
             self.write(self.CONFIG, text)
-            self.assertEqual(rg.free_paths(self.repo), ("docs/specs", None), text)
+            self.assertEqual(rg.spec_dir(self.repo), "docs/specs", text)
         for value in ("", "/abs", ".", "a/..", "..", "../x", 3, None):
-            self.write(self.CONFIG, json.dumps({"specDir": value, "roadmapFile": "R.md"}))
-            self.assertEqual(rg.free_paths(self.repo), ("docs/specs", "R.md"), value)
-            self.write(self.CONFIG, json.dumps({"specDir": "s", "roadmapFile": value}))
-            self.assertEqual(rg.free_paths(self.repo), ("s", None), value)
+            self.write(self.CONFIG, json.dumps({"specDir": value}))
+            self.assertEqual(rg.spec_dir(self.repo), "docs/specs", value)
+
+
+class FreePathsTests(RepoCase):
+
+    def test_the_key_and_its_default(self):  # AC3 of CW-33
+        self.assertEqual(rg.load_config(self.repo, "HEAD")["freePaths"], ["docs/specs/**"])
+        for value in ([], ["specs/**", "R.md"]):
+            self.set_config(config(freePaths=value))
+            self.assertEqual(rg.load_config(self.repo, "HEAD")["freePaths"], value)
+
+    def test_a_key_that_is_no_list_of_strings(self):  # AC5 of CW-33
+        for value in ("docs/**", [1], None, {}):
+            self.set_config(config(freePaths=value))
+            self.write("src/a.py", f"a = {value!r}\n")
+            for code, _, report in (self.chunk(), self.run_script(["--change", "--base", self.head()])):
+                self.assertEqual((code, report["error"]),
+                                 (2, "invalid config: freePaths must be a list of strings"), value)
 
 
 class PreflightTests(RepoCase):
