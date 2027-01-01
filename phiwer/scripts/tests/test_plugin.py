@@ -184,6 +184,20 @@ class BuildTest(unittest.TestCase):
             with self.subTest(text):
                 self.assertIn(text, loop)
 
+    def test_the_build_asks_when_the_fetch_fails(self):
+        # The fetch failed without a question in CW-6, CW-8, CW-9 and CW-13: it can need a touch of the security key.
+        review = self.section(self.SKILL, "Step 2")
+        self.assertRegex(review, r'If the fetch fails, show the error and ask.*touch .*security key.*"Try again".*'
+                                 r'as often as it takes.*"Go on without it".*local `\{BASE\}`.*`main: not checked: fetch failed`')
+        self.assertNotIn("If the fetch fails, say so and go on", review)
+
+    def test_the_subagent_that_runs_the_tests_is_a_cheap_one(self):
+        # Without a model it inherits that of the session.
+        self.assertRegex(self.section(self.SKILL, "Step 2"),
+                         r"A subagent with `model: haiku` runs the project's full test")
+        self.assertRegex(self.section("skills/wf-close/SKILL.md", "Step 1"),
+                         r"let a subagent with `model: haiku` run the test")
+
     def test_the_build_skill_stays_small(self):
         self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 9000)
 
