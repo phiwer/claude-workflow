@@ -222,6 +222,13 @@ class ContextFileTests(SharedSessionTests):
                 shutil.rmtree(os.path.join(self.tmp, "ledger"))
                 os.remove(os.path.join(self.project, "S.jsonl"))
 
+    def test_a_total_finds_the_phases_of_the_old_file_before_the_new_folder_exists(self):
+        self.respond("a", 1000)
+        self.run_script("--phase", "wf-build", "--context", self.old_file(self.main))
+        self.assertFalse(os.path.exists(os.path.dirname(self.shared)))
+        self.assertIn("| wf-build | 0 | 0 | 1,000 |", self.run_script("--mode", "total"))
+        self.assertTrue(os.path.isfile(self.shared))
+
     def test_outside_git_the_file_is_in_the_workflow_folder(self):
         self.respond("a", 1000)
         self.run_script("--phase", "wf-build", cwd=self.tmp)

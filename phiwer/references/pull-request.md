@@ -43,10 +43,10 @@ approval there is one only when the user asks for it. Follow the items above, bu
   diagrams.
 - **Diagrams:** always there. Copy them with the script, never by hand. They don't count towards the 200 words.
   ```bash
-  python3 "{SKILL_DIR}/../../scripts/c4-section.py" "{doc path}" >> ".claude/workflow/{TICKET}-pr.md"
+  python3 "{PLUGIN_ROOT}/scripts/c4-section.py" "{doc path}" >> ".claude/workflow/{TICKET}-pr.md"
   ```
   If it fails, fix the cause first: a wrong path, or diagrams that the spec lacks. Have those drawn as in
-  `{SKILL_DIR}/../../skills/wf-design/references/c4.md`, and commit the spec. Then run the script again.
+  `{PLUGIN_ROOT}/skills/wf-design/references/c4.md`, and commit the spec. Then run the script again.
 - **Always a draft,** so that nobody merges a design without its code. The options are "Push and open as draft" and
   "Not now".
 - **Ask before every push,** also one to a pull request that is open already. A push can need a touch of the user's

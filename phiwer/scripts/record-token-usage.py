@@ -576,6 +576,7 @@ def _record(args, cfg, sid):
 def _total(args):
     data = _load_context(args.context)
     if _merge_stray_contexts(args.context, data):
+        os.makedirs(os.path.dirname(args.context) or ".", exist_ok=True)
         with open(args.context, "w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2)
     usage = data.get("tokenUsage", {})

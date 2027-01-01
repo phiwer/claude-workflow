@@ -331,9 +331,10 @@ class ReviewRoundTest(unittest.TestCase):
                      "first round already has a `Changed:` line", "since the approval", "`unread:`"):
             with self.subTest(text):
                 self.assertIn(text, later)
-        for step in ("Step 1", "Step 7"):
-            with self.subTest(step):
-                self.assertRegex(self.section(self.SKILL, step), r"Later changes.{0,5} in Step 5")
+        for name, text in (("reopen.md", one_line(read("skills/wf-design/references/reopen.md"))),
+                           ("Step 7", self.section(self.SKILL, "Step 7"))):
+            with self.subTest(name):
+                self.assertRegex(text, r"Later changes.{0,5} in Step 5")
 
     def test_gate_6_holds_what_a_fresh_session_needs(self):
         gate = self.paragraph("The line of gate 6")
@@ -382,11 +383,19 @@ class RemovedPartsTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual([], [name for name in gone if name in text])
 
-    def test_only_the_token_script_uses_the_context_file(self):
+    def test_no_skill_passes_the_context_file_for_a_ticket(self):
+        # A discovery is no ticket: it has no close, and keeps its own file.
+        for path in self.MARKDOWN:
+            text = read(path)
+            with self.subTest(path):
+                self.assertNotIn("-context.json", text)
+                if not path.endswith("skills/wf-discover/SKILL.md"):
+                    self.assertNotRegex(text, r'(record-token-usage\.py"|"\$TU") .*--context ')
+
+    def test_no_file_uses_the_skill_folder(self):
         for path in self.MARKDOWN:
             with self.subTest(path):
-                self.assertEqual([], [line for line in read(path).splitlines() if "-context.json" in line
-                                      and not re.search(r'(record-token-usage\.py"|"\$TU") .*--context ', line)])
+                self.assertNotIn("SKILL_DIR", read(path))
 
     def test_design_and_close_start_from_the_state_of_the_ticket(self):
         for skill, script in (("wf-design", "ticket.py"), ("wf-close", "close-check.py")):
@@ -397,22 +406,54 @@ class RemovedPartsTest(unittest.TestCase):
     def test_close_runs_the_script_itself_when_the_build_reads_it(self):
         # A `!` line does not run in a file that is only read.
         self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
-                         r"\*\*Started by `/wf-build`:\*\*[^#]*\{SKILL_DIR\}/\.\./\.\./scripts/close-check\.py")
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*\$\{CLAUDE_PLUGIN_ROOT\}/scripts/close-check\.py")
 
-    def test_what_a_skill_names_exists(self):
+    @staticmethod
+    def named(path):
+        """(position, name, file) of each file of the plugin that the text names: a path from the plugin's root, or
+        `references/...`, which means the folder of the skill, also in a reference."""
+        text = read(path)
+        found = [(match.start(), match.group(0), PLUGIN + match.group(1))
+                 for match in re.finditer(r"\$?\{(?:CLAUDE_)?PLUGIN_ROOT\}(/[\w./-]*[\w/-])", text)]
+        skill = re.match(r"(.*/skills/[^/]+)/", path)
+        if skill:
+            found += [(match.start(), match.group(1), os.path.join(skill.group(1), match.group(1)))
+                      for match in re.finditer(r"`(references/[\w./-]*[\w/-])", text)]
+        return sorted(found)
+
+    def test_what_a_skill_or_reference_names_exists(self):
         found = 0
-        for path in SKILLS:
-            text = read(path)
-            roots = {"{SKILL_DIR}": os.path.dirname(path), "${CLAUDE_PLUGIN_ROOT}": PLUGIN}
-            files = re.findall(r"(\{SKILL_DIR\}|\$\{CLAUDE_PLUGIN_ROOT\})(/[\w./-]*[\w/-])", text)
-            names = re.findall(r"\bphiwer:([a-z][a-z-]*[a-z])", text)
+        for path in [path for path in self.MARKDOWN if "/skills/" in path or "/references/" in path]:
+            files = self.named(path)
+            names = re.findall(r"\bphiwer:([a-z][a-z-]*[a-z])", read(path))
             found += len(files) + len(names)
             with self.subTest(path):
-                self.assertEqual([], [root + rest for root, rest in files if not os.path.exists(roots[root] + rest)])
+                self.assertEqual([], [name for _, name, target in files if not os.path.exists(target)])
                 self.assertEqual([], [name for name in names
                                       if not os.path.isfile(os.path.join(PLUGIN, "agents", name + ".md"))
                                       and not os.path.isfile(os.path.join(PLUGIN, "skills", name, "SKILL.md"))])
         self.assertGreater(found, 0)
+
+    def test_a_skill_says_what_the_plugin_root_in_a_file_stands_for(self):
+        # Nothing expands in a file that is read. SKILL.md files are expanded, and wf-close says what holds when not.
+        found = 0
+        for path in SKILLS:
+            reads = [position for position, _, target in self.named(path)
+                     if os.path.isfile(target) and not target.endswith("SKILL.md") and "{PLUGIN_ROOT}" in read(target)]
+            if not reads:
+                continue
+            found += 1
+            with self.subTest(path):
+                self.assertRegex(one_line(read(path)[:reads[0]]), r"`\{PLUGIN_ROOT\}` is `\$\{CLAUDE_PLUGIN_ROOT\}`")
+        self.assertEqual(4, found)
+
+    def test_the_build_and_the_close_say_what_replaces_the_variable_in_a_file_that_is_only_read(self):
+        # wf-build cannot write the name with `${}`, which would expand.
+        self.assertRegex(one_line(read("skills/wf-build/SKILL.md")),
+                         r"skills/wf-close/SKILL\.md`[^#]*`CLAUDE_PLUGIN_ROOT` is not expanded[^.]*every path there[^.]*"
+                         r"`\$\{CLAUDE_PLUGIN_ROOT\}`")
+        self.assertRegex(one_line(read("skills/wf-close/SKILL.md")),
+                         r"\*\*Started by `/wf-build`:\*\*[^#]*`CLAUDE_PLUGIN_ROOT` is not expanded[^.]*every path")
 
 
 class CloseFactsTest(unittest.TestCase):
@@ -423,6 +464,9 @@ class CloseFactsTest(unittest.TestCase):
     def step(self, number):
         found = re.search(rf"^## Step {number}:.*?(?=^## |\Z)", read(self.SKILL), re.S | re.M)
         return one_line(found.group(0))
+
+    def test_the_close_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 17000)
 
     def test_no_separate_command_collects_a_fact(self):
         text = one_line(read(self.SKILL))
@@ -547,8 +591,7 @@ class ApprovalTest(unittest.TestCase):
     section = BuildTest.section
 
     def reopen(self):
-        found = re.search(r"^\*\*Reopen\.\*\*(.*?)(?=^\*\*|^## )", read(self.SKILL), re.S | re.M)
-        return one_line(found.group(1))
+        return one_line(read("skills/wf-design/references/reopen.md"))
 
     def test_the_user_approves_from_the_first_four_sections(self):
         self.assertIn("Intent, Decision, Acceptance criteria and Scope", self.section(self.SKILL, "Step 7"))
@@ -572,6 +615,37 @@ class ApprovalTest(unittest.TestCase):
 
     def test_no_skill_dates_a_spec(self):
         self.assertNotIn("updated:", read(self.SKILL))
+
+
+class RarePathsTest(unittest.TestCase):
+    """The paths that most runs of /wf-design skip are read only when taken."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+    SMALL = "skills/wf-design/references/small-ticket.md"
+    REOPEN = "skills/wf-design/references/reopen.md"
+    section = BuildTest.section
+
+    def assert_moved(self, path, sentences):
+        skill, reference = one_line(read(self.SKILL)), one_line(read(path))
+        for text in sentences:
+            with self.subTest(text):
+                self.assertIn(text, reference)
+                self.assertNotIn(text, skill)
+
+    def test_the_design_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 24500)
+
+    def test_the_small_ticket_is_read_when_the_tier_is_confirmed(self):
+        self.assertRegex(self.section(self.SKILL, "Step 2:"),
+                         r"user confirm or override.*For \*\*small\*\*: [^.]*\. Read `references/small-ticket\.md`")
+        self.assert_moved(self.SMALL, ("**Check it.**", "**Offer a review**", "**Commit** after a pass",
+                                       "**Pull request:** follow", "**Jira**, if active", "**Finish:**"))
+
+    def test_the_steps_to_reopen_are_read_when_the_user_agrees(self):
+        self.assertRegex(self.section(self.SKILL, "Step 1"),
+                         r"offer \(AskUserQuestion\) to reopen the design\. On yes, read `references/reopen\.md`")
+        self.assert_moved(self.REOPEN, ("--restore", "Set `status: draft`", "**With `structure: legacy`",
+                                        "**Put Gates back**", "Chunks that are done stay", "Earlier build review:"))
 
 
 class SectionNamesTest(unittest.TestCase):
@@ -652,7 +726,7 @@ class InitTest(unittest.TestCase):
     def test_the_skill_names_both_setups(self):
         for path in (self.JIRA, self.GUARDRAILS):
             with self.subTest(path):
-                self.assertIn("{SKILL_DIR}/../../" + path, read(self.SKILL))
+                self.assertIn("${CLAUDE_PLUGIN_ROOT}/" + path, read(self.SKILL))
 
     def test_the_jira_setup_names_every_operation(self):
         operations = re.findall(r"^\| `(\w+)`[^|]*\|", JiraTest.section(self, "Operations"), re.M)
@@ -743,10 +817,8 @@ class ImplementerModelTest(unittest.TestCase):
                 self.assertEqual(["medium"], re.findall(r"^implementer_effort:\s*(\w+)", text, re.M))
 
     def test_a_doc_without_a_model_gets_the_default_of_its_tier(self):
-        for skill in ("wf-build", "wf-close"):
-            with self.subTest(skill):
-                self.assertIn("`implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` "
-                              "(default `medium`)", one_line(read("skills", skill, "SKILL.md")))
+        self.assertIn("`implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` "
+                      "(default `medium`)", one_line(read("references/dispatch-implementer.md")))
 
     def test_the_design_proposes_the_model_by_tier(self):
         text = one_line(read("skills/wf-design/SKILL.md"))
@@ -755,14 +827,55 @@ class ImplementerModelTest(unittest.TestCase):
                                r"for a medium one that is subtle")
 
 
+class DispatchTest(unittest.TestCase):
+    """The brief and the model of an implementer stand in one reference, which /wf-build and /wf-close read."""
+
+    REFERENCE = "references/dispatch-implementer.md"
+    SKILLS = ("skills/wf-build/SKILL.md", "skills/wf-close/SKILL.md")
+    section = BuildTest.section
+
+    def test_the_reference_holds_the_brief(self):
+        brief = re.search(r"^```\n(.*?)^```", read(self.REFERENCE), re.S | re.M)
+        self.assertIsNotNone(brief, "no brief")
+        self.assertEqual(["Doc", "Chunk", "Guardrails", "Attempts", "Findings"],
+                         re.findall(r"^(\w+):", brief.group(1), re.M))
+        self.assertIn('"{PLUGIN_ROOT}/scripts/run-guardrails.py"', brief.group(1))
+
+    def test_the_reference_says_when_a_line_is_left_out_and_writes_the_real_path(self):
+        text = one_line(read(self.REFERENCE))
+        self.assertRegex(text, r"[Ll]eave the `Guardrails:` line out [^.]*inactive")
+        self.assertRegex(text, r"[Ll]eave the `Findings:` line out [^.]*chunk")
+        self.assertRegex(text, r"real path[^.]*never `\{PLUGIN_ROOT\}`")
+
+    def test_neither_skill_holds_the_brief_or_the_model_defaults(self):
+        for path in self.SKILLS:
+            text = read(path)
+            for part in (r"^\s*Doc: ", r"^\s*Attempts: \{", r"^\s*Guardrails: ", r"Findings: \.claude",
+                         r"default `(sonnet|medium)`", r"for a large tier"):
+                with self.subTest(path=path, part=part):
+                    self.assertNotRegex(text, re.compile(part, re.M))
+
+    def test_the_build_reads_it_before_the_first_dispatch(self):
+        self.assertRegex(self.section(self.SKILLS[0], "Step 1"),
+                         r"`\{PLUGIN_ROOT\}` is `\$\{CLAUDE_PLUGIN_ROOT\}`\. Before the first dispatch, and again when it is "
+                         r"no longer in context, read `\$\{CLAUDE_PLUGIN_ROOT\}/references/dispatch-implementer\.md`"
+                         r".*`phiwer:implementer`")
+
+    def test_the_close_reads_it_before_it_fixes_a_gap(self):
+        self.assertRegex(self.section(self.SKILLS[1], "Step 0"), r"`\{PLUGIN_ROOT\}` is `\$\{CLAUDE_PLUGIN_ROOT\}`")
+        self.assertRegex(self.section(self.SKILLS[1], "Step 1"),
+                         r"\*\*Small:\*\*.*Read `\$\{CLAUDE_PLUGIN_ROOT\}/references/dispatch-implementer\.md`, and again "
+                         r"when it is no longer in context.*`phiwer:implementer`")
+
+
 class SmallTicketTest(unittest.TestCase):
     """A small ticket has no spec and no /wf-close. A review and a ledger row are offered, never run unasked."""
 
-    SKILL = "skills/wf-design/SKILL.md"
+    SKILL = "skills/wf-design/references/small-ticket.md"
 
     def items(self):
         """The numbered items for a small ticket, each on one line, by their bold name."""
-        small = re.search(r"^For \*\*small\*\*.*?(?=^## )", read(self.SKILL), re.S | re.M).group(0)
+        small = re.search(r"^For \*\*small\*\*.*", read(self.SKILL), re.S | re.M).group(0)
         found = re.findall(r"^\d\. \*\*([^*]+?)[.:]?\*\*(.*?)(?=^\d\. |\Z)", small, re.S | re.M)
         return {name: one_line(text) for name, text in found}
 

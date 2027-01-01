@@ -22,7 +22,7 @@ An accepted ADR binds this ticket. Find the few that apply without loading the r
    section, and tell the user in one line. Don't search the repo for it.
 2. **List.** Titles and rules only, never the files:
    ```bash
-   python3 "{SKILL_DIR}/../../scripts/list-adrs.py" "<folder>"
+   python3 "{PLUGIN_ROOT}/scripts/list-adrs.py" "<folder>"
    ```
    If it says that some are not shown, run it again with `--match <word>` for three to six words: the
    business terms, the modules and the technology that this change touches.

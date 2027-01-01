@@ -4,8 +4,7 @@ For the `/wf-build` session, only when guardrails are active. The implementer ru
 chunk, repairs what they find and commits; its own instructions say how. This file is about what the
 session does itself. What the script judges is in `guardrails.md`; you don't need that file to build.
 
-`{GR}` = `{SKILL_DIR}/../../scripts/run-guardrails.py` (`{SKILL_DIR}` = the "Base directory for this
-skill" shown when this skill loaded). If it does not exist, tell the user and dispatch nothing. It
+`{GR}` = `{PLUGIN_ROOT}/scripts/run-guardrails.py`. If it does not exist, tell the user and dispatch nothing. It
 reads the config and the doc from commits, so what is not committed does not count.
 
 ## Every commit
