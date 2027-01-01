@@ -34,5 +34,83 @@ when the ticket starts; a small ticket has no spec in the repo.
   always in the description: if `c4-section.py` fails, the cause is fixed first. `/wf-build` asks the same at its start when
   the branch has no open pull request; "Not now" lets the build go on. A pull request before the approval is opened only
   when the developer asks for one.
+- [x] **CW-15** (small): make `ticket.py` fast on large repos and fix interrupted-close recovery. Replace full-history
+  `git log --name-only` in `ticket_commits()` with `--fixed-strings --grep` plus pathspec-filtered `git log` over both the
+  active and archived spec paths, preserving newest-first order so `read_chunks` keeps the latest commit per chunk. In
+  `judge()`, treat an archived `built` spec that has uncommitted changes or is not yet at `HEAD` as `built` instead of
+  `closed`, fixing the post-archive interrupted-close lockout noted in CW-6 As-built. No prereqs.
+- [x] **CW-16** (small): capture all subagent verdicts in the token ledger and simplify worktree temp-context handling in
+  `record-token-usage.py` only (skills switch in CW-19/CW-23). Expand `OUTCOME_RE` to record `goldfish`
+  (`READY`/`GAPS`/`UNCLEAR`), `outsider` (`CLEAR`/`GAPS`/`UNCLEAR`) and `diagrammer` (`RENDERED`/`NOT_RENDERED`/`FAILED`).
+  Add `--cleanup` to delete both main-root and any worktree stray context files for a ticket, and default `--context` to
+  `<git-common-dir>/phiwer-workflow/<ticket>-context.json` when omitted (keeping `--context` backward-compatible). No
+  prereqs.
+- [x] **CW-17** (small): remove build/close friction and wasted Opus calls. In `/wf-build` Step 2.1, handle a failed
+  `git fetch origin` like CW-14 handles push (ask to touch the security key and retry, or continue against local
+  `origin/main` — failed silently in CW-6, CW-8, CW-9 and CW-13). In `/wf-build` Step 2.5 and `/wf-close` Step 1.4,
+  dispatch the test-running subagent with `model: haiku` instead of inheriting the session's Opus (306k Opus tokens on
+  `general-purpose` in CW-13). Keep `wf-build/SKILL.md` under its 9,000-byte cap (currently 8,837 bytes — trim redundant
+  wording if needed). No prereqs.
+- [x] **CW-18** (small): fix small script bugs and drifts across four scripts. `check-spec.py`: run Decision label checks
+  against `without_code` so labels in code blocks or inline code do not pass, and hint when an indented `Out of scope`,
+  `Stop if` or `Impact` label is treated as missing (CW-13 As-built). `check-rule-citations.py`: drop the hardcoded `ORD`
+  default exclusion, avoid scanning default `docs/specs/archive` when `--design-dir` is given (since `--design-dir` already
+  globs `archive/` recursively), and add `test_check_rule_citations.py`. `check-rule-coverage.py`: align `INACTIVE_PREFIXES`
+  with `list-adrs.py` (`obsolete`, `withdrawn`). `run-agy.py`: retry once on `TimeoutExpired` only (never on sign-in or
+  quota errors), splitting `--timeout` across attempts so a stalled request does not burn 9.5 minutes as in CW-9. No
+  prereqs.
+- [ ] **CW-19** (medium): collapse mechanical `/wf-close` checks into one deterministic script (`close-check.py`, or a
+  `--close` mode on `ticket.py`) to cut `/wf-close` cost (2.3M–3.1M tokens in CW-8, CW-9 and CW-13, mostly main-session
+  cache-read). In one call, report code drift since `{head-sha}`, `git diff --stat` vs. the Chunks table,
+  `check-rule-citations.py` and `check-rule-coverage.py`, missing ledger phases, stale merged worktrees, and temp files to
+  clean up (with `--cleanup` calling `record-token-usage.py --cleanup` and removing `{TICKET}-*` temp files). Have
+  `/wf-build` suggest starting `/wf-close` in a fresh Sonnet session after long builds (>2 chunks or review fixes), staying
+  within `wf-build/SKILL.md`'s 9,000-byte cap. Needs CW-15, CW-16, CW-17 and CW-18.
+- [ ] **CW-20** (medium): make C4 diagrams proportional without losing architectural visibility. Revisits the CW-13 and
+  `docs/discovery/spec-sections/2027-01-01-discovery.md` decision to draw all three C4 levels on every medium spec: CW-7,
+  CW-9 and CW-13 spent 318k–504k tokens per ticket on three diagrammer dispatches, often drawing all-grey "No change at this
+  level" C1 diagrams. Decide between (a) requiring only C3 for medium (C1–C3 for large or when system/container boundaries
+  change), or (b) a repo-level baseline C1/C2 that unchanged levels copy verbatim without a diagrammer dispatch (keeping all
+  three levels in specs and PRs). Updates `c4.md`, `check-spec.py`, `c4-section.py` and templates. Needs CW-18 (and CW-21
+  first to avoid template overlap).
+- [x] **CW-21** (small): tie implementer model default to tier, acting on `docs/experiments/implementer-model.md`. Baseline
+  Sonnet-medium was 20/20 DONE with 0 STOPPED and 8/8 CLEAN; Opus-medium (CW-3..CW-13) also had 0 STOPPED at 2× the price.
+  After confirming with the remaining concurrent Sonnet controls (or on the user's decision), default routine `medium` tickets
+  in `/wf-design` Step 7, `implementer.md` and the templates to `sonnet` at `medium` effort, keeping `opus` for `large` or
+  subtle `medium` tickets. No prereqs.
+- [ ] **CW-22** (small): add a strictly opt-in safety net for `small` tickets without adding a spec or `/wf-close`. In
+  `/wf-design` Step 2 and `tiers.md`, offer a one-pass `phiwer:code-reviewer` check before commit when a small change
+  touches more than two files or a risky path, and allow optional one-line token-ledger recording via
+  `record-token-usage.py`. Needs CW-16 (and CW-21 first to avoid `wf-design/SKILL.md` overlap).
+- [ ] **CW-23** (medium): slim `/wf-design` (26.9 KB / 401 lines; target ≤12 KB) and `/wf-close` (17.2 KB / 230 lines;
+  target ≤10 KB) with lazy-loaded references, and standardize `${CLAUDE_PLUGIN_ROOT}`. Revisits CW-7's rejection of
+  `review-round.md`: lazy-loading `design-review.md` at Step 5 keeps it out of cache-read across the multi-turn Steps 0–4
+  dialogue. Also extract `small-ticket.md`, `reopen.md` and shared `dispatch-implementer.md` (deduplicating `/wf-build` and
+  `/wf-close`), switch skills to omit `--context` (using CW-16's `--git-common-dir` default), verify whether Claude Code
+  expands `${CLAUDE_PLUGIN_ROOT}` in skill body text before replacing `{SKILL_DIR}/../..`, and enforce byte budgets in
+  `test_plugin.py`. Needs CW-19, CW-20, CW-21 and CW-22.
+- [ ] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict canonical allowlist and close
+  partial-commit gaps (revisits CW-4, CW-6 and CW-11). Permit only Claude's simple commit shape (`cd <literal>`, `git add`
+  without `-f`/`--chmod`, `git commit -m <literal>` or `-F <existing file>`, optional `-- <paths>`) and fail closed on
+  exotic options (`--amend`, `-C`/`-c`, `--trailer`, `--fixup`, shell expansions). Preserve merges, free-paths-only commits,
+  `Workflow:` line matching and the user prompt on protected/grow-only files, and adapt CW-11's `git commit --help-all` test
+  for allowlist semantics. Reject guarded commits when the index differs from the working tree (`git diff --quiet` or
+  unstaged non-free files), closing the partial-commit and stale-staged-snapshot limits in `guardrails.md`. No prereqs.
+- [ ] **CW-25** (medium): replace brittle exact-sentence regexes in `test_plugin.py` (623 lines) with an opt-in behavioral
+  smoke harness. Keep structural invariants in `test_plugin.py` (frontmatter, valid paths/agents, banned legacy names,
+  word-limit sync, skill byte budgets), prune exact-sentence prose assertions, and promote CW-8's scripted scratch-repo
+  dry-run pattern into a separate opt-in/manual smoke harness (outside fast offline `unittest` CI, since live runs cost
+  tokens and need credentials) covering `/wf-init`, `/wf-build` and `/wf-close`, closing remaining manual verification debt
+  from CW-6 AC14/15 and CW-7 AC8. Needs CW-23.
+
+## Parallel waves
+
+Tickets in the same wave touch disjoint files and can run in parallel in separate worktrees (only `plugin.json` version
+bumps and `ROADMAP.md` ticks merge across PRs):
+
+- **Wave 1 (no prereqs):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
+- **Wave 2:** CW-19 (after CW-15, CW-16, CW-17, CW-18), CW-20 (after CW-18, CW-21), CW-22 (after CW-16, CW-21)
+- **Wave 3:** CW-23 (after CW-19, CW-20, CW-21, CW-22)
+- **Wave 4:** CW-25 (after CW-23)
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
