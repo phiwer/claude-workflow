@@ -211,6 +211,12 @@ class RuleFileTests(CoverageCase):
         self.assertIn("docs/adr/0004-active.md", rows)
         self.assertIn("docs/adr/0005-none.md", rows)
 
+    def test_the_same_statuses_are_inactive_as_in_the_list_of_adrs(self):
+        adrs = _load("list_adrs", os.path.join(HERE, "..", "list-adrs.py"))
+        self.assertEqual(sorted(crc.INACTIVE_PREFIXES), sorted(adrs.INACTIVE))
+        for status in ("Obsolete", "withdrawn by the team"):
+            self.assertTrue(crc.is_inactive(status), status)
+
     def test_inactive_adr_named_by_check(self):
         self.adr("0001-old.md", "# Old\n\nStatus: Rejected\n")
         self.set_config([{"id": "arch", "run": "true", "rules": ["docs/adr/0001-old.md"]}],
