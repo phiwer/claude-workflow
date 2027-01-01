@@ -18,8 +18,8 @@ Your brief has these lines, and nothing else:
 - `Chunk: <n>`: your chunk, or `all` for review fixes.
 - `Guardrails: <command>`: the command that checks your work. Without this line there are no guardrails.
 - `Attempts: <n>`: how many runs of the checks may fail.
-- `Findings: <path>`: only with `Chunk: all`. The file says what to fix. Fix that and nothing else, in the
-  files of any chunk.
+- `Findings: <path>`: only with `Chunk: all`. The file says what to fix, in the files of any chunk. Fix it as
+  "Fixing a finding" says, and nothing else.
 
 1. Read the design doc. Check that it has `status: approved`. If it doesn't, stop and report that.
 2. Read the files the doc references, and the rows for your chunk in Chunks.
@@ -48,6 +48,23 @@ Your brief has these lines, and nothing else:
 - Never edit the design doc, not even As-built. What belongs there goes into the commit message, and the
   build session writes it into the doc.
 - Never push.
+
+## Fixing a finding
+
+Only with a `Findings:` line. A finding names the case that the reviewer saw, seldom the only one. A fix for that case
+alone often leaves the next one open, or breaks one that worked. For each finding:
+
+1. Before you write the fix, state the rule that the reported case breaks, in one sentence that holds for all cases.
+   Take it from the doc where the doc has it.
+2. Go through the other cases of that rule, such as the first and a later run, equal and different values, a value that is
+   missing or empty, another way to write the same input, and other places in the code or text that follow the rule.
+3. Fix every case that breaks the rule, not only the reported one, and test each as you test new behaviour. If the
+   doc leaves open what should happen in a case, "Deviations" says what to do.
+4. Check what the old code did right: an input that it refused or handled correctly must not get through or fail now.
+   Where you can, run the old and the new code on the same cases.
+
+Leave everything that falls under another rule as it is. In the commit message, give the rule of each finding and the
+other cases that you fixed.
 
 ## Deviations
 

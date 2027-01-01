@@ -159,6 +159,16 @@ class BuildTest(unittest.TestCase):
         self.assertIn("After `Attempts` failed runs, answer `STOPPED` with the failed check, and commit nothing.",
                       self.section(self.AGENT, "Check"))
 
+    def test_the_implementer_goes_through_the_other_cases_of_a_finding(self):
+        # A fix of the reported case alone opened a new gap in CW-4 and again in CW-8.
+        self.assertIn('"Fixing a finding"', self.section(self.AGENT, "Before you start"))
+        fixing = self.section(self.AGENT, "Fixing a finding")
+        for text in ("Before you write the fix, state the rule", "Go through the other cases of that rule",
+                     "Fix every case that breaks the rule", "Check what the old code did right",
+                     "Leave everything that falls under another rule"):
+            with self.subTest(text):
+                self.assertIn(text, fixing)
+
     def test_the_build_starts_from_the_state_of_the_ticket(self):
         self.assertIn('!`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" "$0"`', read(self.SKILL).splitlines())
 
