@@ -62,13 +62,13 @@ class CloseCheckTests(unittest.TestCase):
         self.git("worktree", "add", "-q", path, *(args or ("-b", name)))
         return path
 
-    def built(self, files=("src/a.py",), changes=("src/a.py",), review=True):
+    def built(self, files=("src/a.py",), changes=("src/a.py",), review=True, name="cw-5"):
         """A built ticket in a worktree of its own; returns the worktree."""
         self.write(SPEC, spec(files=files))
         self.commit("CW-5 Doc")
-        tree = self.worktree("cw-5")
-        for name in changes:
-            self.write(name, "one\ntwo\n", tree)
+        tree = self.worktree(name)
+        for changed in changes:
+            self.write(changed, "one\ntwo\n", tree)
         end = self.commit("Do it\n\nWorkflow: CW-5 chunk 1", tree)
         if review:
             start = self.git("rev-parse", "main")
@@ -77,9 +77,9 @@ class CloseCheckTests(unittest.TestCase):
             self.commit("CW-5 Review", tree)
         return tree
 
-    def closed(self):
+    def closed(self, name="cw-5"):
         """A closed ticket: the archived spec is committed in its worktree."""
-        tree = self.built()
+        tree = self.built(name=name)
         os.makedirs(os.path.join(tree, os.path.dirname(ARCHIVED)))
         self.git("mv", SPEC, ARCHIVED, cwd=tree)
         self.write(ARCHIVED, spec("built"), tree)
@@ -289,17 +289,32 @@ class CloseCheckTests(unittest.TestCase):
         outside = self.write("outside/CW-5-commit.txt", root=self.tmp)
         os.makedirs(os.path.join(self.repo, ".claude"))
         os.symlink(os.path.dirname(outside), os.path.join(self.repo, ".claude/workflow"))
+        context = self.write("outside/CW-5-context.json", "{}", self.tmp)
+        there = self.write(".claude/workflow/CW-5-context.json", "{}", os.path.join(self.tmp, "cw-5"))
+        shared = self.write(".git/phiwer-workflow/CW-5-context.json", "{}")
         code, lines = self.run_script("CW-5", "--cleanup")
-        self.assertEqual((0, f"kept: {self.repo}/.claude/workflow/CW-5-commit.txt"), (code, lines[0]))
-        self.assertTrue(os.path.exists(outside))
+        linked = f"{self.repo}/.claude/workflow"
+        self.assertEqual((0, sorted([f"kept: {linked}/CW-5-commit.txt", f"kept: {linked}/CW-5-context.json",
+                                     f"deleted: {there}", f"deleted: {shared}"])), (code, sorted(lines[:-2])))
+        self.assertEqual([True, True, False, False],
+                         [os.path.exists(path) for path in (outside, context, there, shared)])
 
     def test_ac8_a_link_to_the_folder_of_another_checkout_adds_nothing(self):
         tree = self.closed()
         path = self.write(".claude/workflow/CW-5-commit.txt", root=tree)
         os.makedirs(os.path.join(self.repo, ".claude"))
         os.symlink(os.path.dirname(path), os.path.join(self.repo, ".claude/workflow"))
+        context = self.write(".claude/workflow/CW-5-context.json", "{}", tree)
         code, lines = self.run_script("CW-5", "--cleanup")
-        self.assertEqual((0, [f"deleted: {path}"]), (code, lines[:-2]))
+        self.assertEqual((0, [f"deleted: {path}", f"deleted: {context}"]), (code, lines[:-2]))
+
+    def test_ac8_a_link_to_the_shared_folder_of_the_contexts(self):
+        self.closed()
+        context = self.write(".git/phiwer-workflow/CW-5-context.json", "{}")
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        os.symlink(os.path.dirname(context), os.path.join(self.repo, ".claude/workflow"))
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual((0, [f"deleted: {context}"]), (code, lines[:-2]))
 
     def test_ac6_merged_and_stale_worktrees(self):
         tree = self.closed()
@@ -310,19 +325,47 @@ class CloseCheckTests(unittest.TestCase):
             self.write(name, root=path)
             self.commit("Work", path)
         self.worktree("empty")
-        self.worktree("detached", "--detach")
+        detached = self.worktree("detached", "--detach")
+        self.write("x.py", root=detached)
+        head = self.commit("Work", detached)
         self.commit("Main moves")
-        for branch in ("cw-16", "cw-17", "detached"):
-            if branch != "detached":
-                self.git("merge", "-q", "--no-ff", "-m", "Merge", branch)
+        for branch in ("cw-16", "cw-17", head):
+            self.git("merge", "-q", "--no-ff", "-m", "Merge", branch)
         self.write("d.py", "changed\n", dirty)
         code, lines = self.run_script("CW-5", "--cleanup")
         self.assertEqual((0, ["worktree merged: no", f"stale worktrees: {stale} (cw-16)"]), (code, lines))
         self.git("merge", "-q", "--no-ff", "-m", "Merge", "cw-5")
         code, lines = self.run_script("CW-5", "--cleanup", cwd=tree)
-        self.assertEqual(0, code)
-        self.assertEqual([f"stale worktrees: {stale} (cw-16)"],
-                         [line for line in lines if line.startswith("stale")])
+        self.assertEqual((0, ["worktree merged: yes", f"stale worktrees: {stale} (cw-16)"]), (code, lines))
+
+    def test_ac6_the_worktree_of_the_ticket_does_not_follow_the_copy_of_the_spec(self):
+        for name in ("cw-5", "feature"):
+            with self.subTest(name):
+                self.setUp()
+                self.closed(name)
+                self.git("merge", "-q", "--no-ff", "-m", "Merge", name)
+                newer = self.worktree("cw-50")
+                expected = (0, ["worktree merged: yes", "stale worktrees: none"])
+                self.assertEqual(expected, self.run_script("CW-5", "--cleanup"))
+                self.assertEqual(expected, self.run_script("CW-5", "--cleanup", cwd=newer))
+
+    def test_ac6_a_fast_forwarded_worktree_with_the_name_of_the_ticket(self):
+        self.closed()
+        self.git("merge", "-q", "--ff-only", "cw-5")
+        self.assertEqual((0, ["worktree merged: yes", "stale worktrees: none"]),
+                         self.run_script("CW-5", "--cleanup"))
+
+    def test_ac6_a_branch_on_top_of_the_ticket_is_not_its_worktree(self):
+        for name in ("cw-5", "feature"):
+            with self.subTest(name):
+                self.setUp()
+                self.closed(name)
+                self.git("merge", "-q", "--no-ff", "-m", "Merge", name)
+                stacked = self.worktree("next", "-b", "next", name)
+                self.write("n.py", root=stacked)
+                self.commit("Next\n\nWorkflow: CW-6 chunk 1", stacked)
+                self.assertEqual((0, ["worktree merged: yes", "stale worktrees: none"]),
+                                 self.run_script("CW-5", "--cleanup"))
 
     def test_ac6_the_main_checkout_has_no_merged_line(self):
         self.write(ARCHIVED, spec("built"))

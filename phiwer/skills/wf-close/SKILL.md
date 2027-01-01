@@ -154,7 +154,9 @@ skip this step; the ticket's status lives in the issue tracker.
 ## Step 6: Token totals
 
 `{phase-key}` is what `phase-key:` says in the latest report. For a second recording in one session, run the report
-again first. If it is `not checked`, ask the user for the key.
+again first. If it is `not checked`, ask the user for the key. After the close-out is committed the state is `closed`
+and the report has no `phase-key:` line: the key is then `wf-close-s{n}`, with `{n}` one above the highest `wf-close`
+number in the ledger (`wf-close` counts as 1), and `wf-close` when the ledger has none.
 ```bash
 TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
 LEDGER="{specDir}/token-ledger"

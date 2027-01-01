@@ -8,8 +8,10 @@ fails says `not checked: <reason>`. The report writes nothing, does not use the 
 worktrees can go. It exits 1 in any other state, and when a file could not be deleted. It does not follow
 links, and removes no worktree. Stdlib only.
 """
+import contextlib
 import csv
 import importlib.util
+import io
 import os
 import re
 import shutil
@@ -245,6 +247,7 @@ def delete_files(ticket, pr_open):
     lines, good = [], True
     folders = workflow_folders()
     real = {os.path.realpath(folder) for folder, linked in folders if not linked}
+    shared = os.path.realpath(os.path.join(rg.git_text(["rev-parse", "--git-common-dir"], None), "phiwer-workflow"))
     for folder, linked in folders:
         if linked and os.path.realpath(folder) in real:
             continue  # its files are seen where they are
@@ -256,8 +259,11 @@ def delete_files(ticket, pr_open):
             continue
         for name in names:
             path = os.path.join(folder, name)
-            if not name.startswith(f"{ticket}-") or (name == f"{ticket}-context.json" and os.path.isfile(path)):
-                continue  # record-token-usage.py deletes the context files
+            if not name.startswith(f"{ticket}-"):
+                continue
+            if (name == f"{ticket}-context.json" and os.path.isfile(path)
+                    and (not linked or os.path.realpath(folder) == shared)):
+                continue  # record-token-usage.py deletes this context file
             if linked or (name == f"{ticket}-pr.md" and not pr_open):
                 lines.append(f"kept: {path}")
             elif not is_known(path, ticket, pr_open):
@@ -275,30 +281,78 @@ def delete_files(ticket, pr_open):
     return lines, good
 
 
-def delete_contexts(ticket):
-    """(lines, whether all went well), from record-token-usage.py, which exits 0 also when it fails."""
+def run_token_cleanup(ticket):
+    """(exit code, stdout, stderr) of `record-token-usage.py --cleanup`."""
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "record-token-usage.py")
+    result = subprocess.run([sys.executable, script, "--cleanup", "--ticket", ticket], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, timeout=TOKEN_TIMEOUT,
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8:backslashreplace"})
+    return (result.returncode, *(data.decode("utf-8", "replace") for data in (result.stdout, result.stderr)))
+
+
+def run_token_cleanup_without(folders, ticket):
+    """The same clean-up, which does not look in `folders`. The command has no option for that and would
+    delete through a link, so the script is loaded here."""
+    usage = load("record-token-usage.py")
+    every = usage._context_dirs
+    usage._context_dirs = lambda: [folder for folder in every() if folder not in folders]
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        usage._cleanup(ticket)
+    return 0, out.getvalue(), err.getvalue()
+
+
+def delete_contexts(ticket):
+    """(lines, whether all went well). record-token-usage.py exits 0 also when it fails."""
     try:
-        result = subprocess.run([sys.executable, script, "--cleanup", "--ticket", ticket], stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, timeout=TOKEN_TIMEOUT,
-                                env={**os.environ, "PYTHONIOENCODING": "utf-8:backslashreplace"})
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        linked = [folder for folder, is_link in workflow_folders() if is_link]
+        if any(os.path.isfile(os.path.join(folder, f"{ticket}-context.json")) for folder in linked):
+            code, out, err = run_token_cleanup_without(linked, ticket)
+        else:
+            code, out, err = run_token_cleanup(ticket)
+    except Exception as exc:  # the other lines must still be printed
         return [f"could not delete: context files: {reason(exc)}"], False
-    out, err = (data.decode("utf-8", "replace") for data in (result.stdout, result.stderr))
     lines = [f"deleted: {line[len('token-usage: deleted '):]}" for line in out.splitlines()
              if line.startswith("token-usage: deleted ")]
     failed = [f"could not delete: {line[len('token-usage: could not delete '):]}" for line in err.splitlines()
               if line.startswith("token-usage: could not delete ")]
-    if result.returncode != 0 and not failed:
+    if code != 0 and not failed:
         failed = [f"could not delete: context files: {reason(err)}"]
     return lines + failed, not failed
 
 
+def last_ticket(root, head, first_parents):
+    """The ticket of the newest `Workflow:` line that a branch added on its own first-parent line, or None."""
+    chain = rg.git_text(["rev-list", "--first-parent", head], root).split()
+    fork = next((commit for commit in chain if commit in first_parents), None)
+    messages = rg.git(["log", "--first-parent", "--no-show-signature", "--no-color", "--format=%B",
+                       f"{fork}..{head}" if fork else head, "--"], root).stdout.decode("utf-8", "replace")
+    found = re.search(r"^Workflow: ([A-Z][A-Z0-9]*-[0-9]+) ", messages, re.M)
+    return found.group(1) if found else None
+
+
+def own_worktrees(ticket):
+    """[(root, HEAD, branch)] of the ticket's worktrees, never the main checkout. Which copy of the spec
+    counts does not tell: after a merge, the main checkout and every newer worktree have it too. So they are
+    those with the ticket's ID in the folder or branch name; else those whose branch ends with the ticket's
+    work; else the one that the state comes from."""
+    trees = tk.worktrees()[1:]
+    name = re.compile(rf"(?<![a-z0-9]){re.escape(ticket.id)}(?![0-9])", re.I)
+    found = [tree for tree in trees if name.search(os.path.basename(tree[0])) or name.search(tree[2])]
+    if not found and trees:
+        first_parents = set(rg.git_text(["rev-list", "--first-parent", base_ref(ticket.root)], ticket.root).split())
+        found = [(root, head, branch) for root, head, branch in trees
+                 if not branch.startswith("detached at ") and not tk.UNBORN.fullmatch(head)
+                 and head not in first_parents and last_ticket(root, head, first_parents) == ticket.id]
+    return found or [tree for tree in trees if os.path.realpath(tree[0]) == os.path.realpath(ticket.root)]
+
+
 def merged(ticket):
-    trees = tk.worktrees()
-    if os.path.realpath(trees[0][0]) == os.path.realpath(ticket.root):
+    own = own_worktrees(ticket)
+    if not own:
         return []
-    return [f"worktree merged: {'yes' if is_ancestor(ticket.root, 'HEAD', base_ref(ticket.root)) else 'no'}"]
+    base = base_ref(ticket.root)
+    return [f"worktree merged: {'yes' if all(is_ancestor(ticket.root, head, base) for _, head, _ in own) else 'no'}"]
 
 
 def stale_worktrees(ticket):
@@ -306,9 +360,10 @@ def stale_worktrees(ticket):
     commits of its own is on the first-parent line of the base."""
     base = base_ref(ticket.root)
     first_parents = set(rg.git_text(["rev-list", "--first-parent", base], ticket.root).split())
+    own = {root for root, _, _ in own_worktrees(ticket)}
     found = []
     for root, head, branch in tk.worktrees()[1:]:
-        if (os.path.realpath(root) == os.path.realpath(ticket.root) or branch.startswith("detached at ")
+        if (root in own or branch.startswith("detached at ")
                 or tk.UNBORN.fullmatch(head) or head in first_parents or not is_ancestor(ticket.root, head, base)):
             continue
         if not rg.git(["ls-files", "--unmerged"], root).stdout and not rg.changed_files(root):

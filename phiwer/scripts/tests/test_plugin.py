@@ -435,6 +435,7 @@ class CloseFactsTest(unittest.TestCase):
     def test_the_token_step_takes_the_phase_key_of_the_report(self):
         self.assertRegex(self.step(6), r"`\{phase-key\}` is what `phase-key:` says")
         self.assertRegex(self.step(6), r"second recording[^.]*run the report again")
+        self.assertRegex(self.step(6), r"`closed`[^.]*no `phase-key:` line.*highest `wf-close` number in the ledger")
 
     def test_the_clean_up_comes_after_the_pull_request_and_before_the_worktree_goes(self):
         step = self.step(7)
