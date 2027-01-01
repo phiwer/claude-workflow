@@ -208,16 +208,18 @@ temp files: /home/me/project/.claude/workflow/CW-19-pr.md
 - **`drift`:** files changed between the end of the last `- Build review:` range (`on <sha>..<sha>`) and `HEAD`. `progress_lines` of `ticket.py` gives the lines. Without such a line: `not reviewed`.
 - **`diff` and the two table lines:** `merge-base(HEAD, base)..HEAD`, without renames. If `HEAD` is in `base` already: `not checked: already merged`. The table comes from `parse_implementation_table`, and its globs match with
   `glob_match`, both in `run-guardrails.py`. The files that AC2 leaves out are left out here too: the spec and its assets in both folders of `doc_folders` in `ticket.py`, since an interrupted
-  close has moved them already, and the ledger. File lists show 20 names, then `and <n> more`, as in `ticket.py`.
-- **`ledger`, `phase-key`:** from the `phase` column of `{specDir}/token-ledger/{TICKET}.csv`. `wf-design-s2` counts as `wf-design`.
+  close has moved them already, and the ledger. File lists show 20 names, then `and <n> more`, as in `ticket.py`. The counts of `diff` are singular for 1, as git writes them.
+- **`ledger`, `phase-key`:** from the `phase` column of `{specDir}/token-ledger/{TICKET}.csv`. `wf-design-s2` counts as `wf-design`. `ledger` leaves out `ALL_PHASES_TOTAL`, which is not a phase.
 - **Rules:** the files `CLAUDE.md`, `AGENTS.md` and `.claude/rules/*.md`, a linked file once. `check-rule-citations.py` gets a function `never_cited(rule_files, design_dir)`
   that returns `[(ticket, file, label)]`, with the label of its table; its own output does not change. The three rule lines have one line for each rule, its text cut at
   60 characters, or `none`. Coverage comes from `load_config` and `coverage` of `check-rule-coverage.py`. Without
   `.claude/guardrails.json`, `rule without a check` and `stale rule mapping` are left out.
-- **`temp files`:** each `{TICKET}-*` in `.claude/workflow/` of every worktree, as an absolute path.
+- **`temp files`:** each `{TICKET}-*` in `.claude/workflow/` of every worktree, as an absolute path, cut after 20 like the other file lists.
+  `stale worktrees` and the `stale rule mapping` lines are not cut.
 
 `--cleanup` looks in `.claude/workflow/` of every worktree for `{TICKET}-c4/`, `-commit.txt`, `-findings.md`, `-guardrails*.json`, `-agy-*.md` and, with
-`--pr-open`, `-pr.md`. It does not follow links. For the context files it runs `record-token-usage.py --cleanup --ticket <TICKET>`, which exits 0 even when it
+`--pr-open`, `-pr.md`. It does not follow links: in a `.claude/workflow` folder that is a link it deletes nothing and lists the ticket's files as `kept:`, and a link to
+another checkout's folder adds no line. For the context files it runs `record-token-usage.py --cleanup --ticket <TICKET>`, which exits 0 even when it
 fails: a `could not delete` in its stderr makes the exit code 1. In a state other than `closed` it prints the lines of `ticket.py` and nothing else. Otherwise each file gives a line with an absolute path; then follow the two lines about worktrees:
 
 ```
@@ -257,8 +259,9 @@ runs. Any other `not checked` is shown to the user, and the close goes on. Befor
 Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 
 ### Chunk progress
-- [ ] Chunk 1: The script that reports and cleans up
+- [x] Chunk 1: The script that reports and cleans up
 - [ ] Chunk 2: The close uses the script
 - [ ] Chunk 3: A long build ends with the command for a fresh session
 
 ## As-built
+- CW-22, on a branch that is not in `main`, also releases 7.4.0. Built as the doc says; check the version when the two meet.
