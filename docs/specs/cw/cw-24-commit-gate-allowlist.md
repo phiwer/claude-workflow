@@ -317,6 +317,7 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - [x] Chunk 1: Read one form of a commit
 - [x] Chunk 2: Refuse a commit of a part
 - [x] Chunk 3: Docs and version
+- Build review: CLEAN after 1 pass(es) on 34aed2f..60c7a0d; `python3 -m unittest discover -s phiwer/scripts/tests` (356), `check-version.py origin/main`, `check-docs.py`, `check-spec.py`, `claude plugin validate phiwer` green; main: merged 34aed2f
 
 ## As-built
 - Chunk 1: the dry run also gets `-c core.splitIndex=false`, because git otherwise writes a sharedindex file into the repo (AC7).
@@ -336,3 +337,6 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - Chunk 3: the version is 7.5.0, because `origin/main` is at 7.4.0 since CW-22 was merged.
 - Open for AC13: if `/usr/bin/git commit` does not start the hook, add it to the limits in `phiwer/references/guardrails.md` and
   `docs/guide/guardrails-reference.md`; they do not name it yet.
+- Build review, minor: with `core.fileMode=false`, a mode that was staged by hand (`git update-index --chmod`) is still committed although it
+  is not on disk. Not in the limits of the docs yet.
+- Build review, nit: a submodule with `=` in its name and its own `ignore` setting can block the commit when it has changed files.
