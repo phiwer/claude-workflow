@@ -1,7 +1,7 @@
 ---
 title: Report the facts of a close in one call
 ticket: CW-19
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: sonnet
@@ -277,3 +277,19 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
   folders, instead of running the command: the command has no option for that and deletes through the link.
 - Not seen failing: the `worktree merged: yes` assertion in `test_ac6_merged_and_stale_worktrees`, since the behaviour was already there.
 - The "Long builds" paragraph of `/wf-build` is now headed "Many chunks", so that "long" has one meaning in the file.
+
+### Accepted gaps
+- `worktree merged:` prints no path and can speak of another worktree than `worktree:` does, when `--cleanup` runs from a worktree that is not the
+  ticket's. `/wf-close` runs it in the ticket's, and asks before it removes one.
+- From an unrelated worktree, when the ticket's is removed, or fast-forwarded without the ID in its name, `worktree merged:` speaks of the unrelated one.
+- The ID is matched anywhere in a folder or branch name, so a name such as `cw-6-after-cw-5` counts for both.
+- For a ledger with `wf-close-s2` and no `wf-close`, the skill's rule gives `s3` and the script `wf-close`.
+
+### Retrospective
+- **Gaps:** the doc did not say how the ticket's worktree is found, what the close does without a phase key, or how context files behave in a linked
+  folder (chunk gaps and review). AC6's `yes` was not asserted (review). The version was chosen at design time and CW-22 took it (merge).
+- **Went well:** three chunks without a stop, on Sonnet.
+- **To change:** review pass 1 reproduced its findings in throwaway repos; fixing them brought two new Minors, since the fix changed what `worktree merged:`
+  speaks of and no one checked the skill that reads it.
+- Seen before (CW-4): a fix for a minor review finding that opens a new hole, because only the reported case was tested.
+- Seen before (WF-2): a version number taken by another branch; `.github/check-version.py` catches it in CI, so no rule.

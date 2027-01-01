@@ -9,3 +9,9 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2027-01-01T19:13:03+00:00,CW-19,wf-build,Philip Werner,claude-sonnet-5-6,,,,,subagent,general-purpose,medium,1,,8,1372,100556,36982
 2027-01-01T19:13:03+00:00,CW-19,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,2,,18,10949,261200,100975
 2027-01-01T19:13:03+00:00,CW-19,wf-build,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:implementer,medium,4,DONE:4,88,66770,2172047,274952
+2027-01-01T19:54:23+00:00,CW-19,wf-close,Philip Werner,claude-sonnet-5-6,1759152,861632,3,2620784,phase,,,,,,,,
+2027-01-01T19:54:23+00:00,CW-19,wf-close,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,30,10942,1713788,34392
+2027-01-01T19:54:23+00:00,CW-19,wf-close,Philip Werner,claude-sonnet-5-6,,,,,subagent,general-purpose,medium,1,,4,577,28929,35494
+2027-01-01T19:54:23+00:00,CW-19,wf-close,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,CLEAN:1,10,7470,132789,47652
+2027-01-01T19:54:23+00:00,CW-19,wf-close,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:implementer,medium,1,DONE:1,20,19362,503573,85752
+2027-01-01T19:54:23+00:00,CW-19,ALL_PHASES_TOTAL,Philip Werner,,,,,14728603,phase,,,,,,,,

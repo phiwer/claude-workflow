@@ -59,7 +59,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   with `list-adrs.py` (`obsolete`, `withdrawn`). `run-agy.py`: retry once on `TimeoutExpired` only (never on sign-in or
   quota errors), splitting `--timeout` across attempts so a stalled request does not burn 9.5 minutes as in CW-9. No
   prereqs.
-- [ ] **CW-19** (medium): collapse mechanical `/wf-close` checks into one deterministic script (`close-check.py`, or a
+- [x] **CW-19** (medium): collapse mechanical `/wf-close` checks into one deterministic script (`close-check.py`, or a
   `--close` mode on `ticket.py`) to cut `/wf-close` cost (2.3M–3.1M tokens in CW-8, CW-9 and CW-13, mostly main-session
   cache-read). In one call, report code drift since `{head-sha}`, `git diff --stat` vs. the Chunks table,
   `check-rule-citations.py` and `check-rule-coverage.py`, missing ledger phases, stale merged worktrees, and temp files to
