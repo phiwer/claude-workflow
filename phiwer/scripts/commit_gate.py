@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, or
-when its message names a chunk and the pass was for something else.
+"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, when
+it leaves out a part of what passed, or when its message names a chunk and the pass was for something else.
 
 The hook in `phiwer/hooks/hooks.json` starts it before each git command, with the hook's JSON on
 standard input. It only decides: run-guardrails.py judges the files and records a pass.
@@ -277,7 +277,18 @@ def is_judged(rg, folder):
     return not os.path.exists(os.path.join(folder, rg.git_text(["rev-parse", "--git-path", "MERGE_HEAD"], folder)))
 
 
-def dry_run(rg, commit):
+def ignore_dirty_submodules(rg, root):
+    """Options that make git show a submodule only when it is on another commit. What the repo sets for
+    one submodule goes before diff.ignoreSubmodules."""
+    keys = ["diff.ignoreSubmodules"]
+    for source in ([], ["-f", ".gitmodules"]):
+        found = rg.git(["config", *source, "-z", "--name-only", "--get-regexp", r"^submodule\..*\.ignore$"], root,
+                       check=False)
+        keys += found.stdout.decode("utf-8", "surrogateescape").split("\0")[:-1]
+    return [word for key in keys for word in ("-c", key + "=dirty")]
+
+
+def dry_run(rg, root, commit):
     """[(the two letters of git, path)] for each changed file: the first letter says what the commit
     takes of it, the second what it leaves out. Git works on a copy of the index, and writes its objects
     beside it, so that the repo stays as it is."""
@@ -300,7 +311,7 @@ def dry_run(rg, commit):
                 result = rg.git([*options, "add", *args], commit.folder, check=False)
                 if result.returncode:
                     raise git_refusal(result)
-            result = rg.git([*options, "-c", "status.renames=false", "-c", "diff.ignoreSubmodules=dirty", "commit",
+            result = rg.git([*options, "-c", "status.renames=false", *ignore_dirty_submodules(rg, root), "commit",
                              "--dry-run", "--porcelain", "-z", "--untracked-files=all", "--", *commit.paths],
                             commit.folder, check=False)
         finally:
@@ -316,13 +327,11 @@ def git_refusal(result):
     return Refused("Commit refused: git cannot make this commit:\n" + result.stderr.decode("utf-8", "replace").strip())
 
 
-def takes_only_free(rg, root, commit):
-    """Whether the commit names its paths and nothing that it takes needs a pass."""
-    if not commit.paths:
-        return False
-    config = rg.load_config(root, "HEAD")
-    free = rg.free_paths(root)
-    return all(rg.is_free(path, free, config) for state, path in dry_run(rg, commit) if state[0] not in " ?")
+def left_out_refusal(paths):
+    more = [f"and {len(paths) - 10} more"] if len(paths) > 10 else []
+    return Refused("\n  ".join(["Commit refused: it would leave out changes that are part of what passed:",
+                               *paths[:10], *more])
+                   + "\nName them in git add too. Does a file not belong in this commit? Ask the user.")
 
 
 def read_record(rg, root):
@@ -396,12 +405,19 @@ def judge(rg, commit):
     if not is_judged(rg, commit.folder):
         return []
     root = os.path.realpath(os.fsdecode(rg.git(["rev-parse", "--show-toplevel"], commit.folder).stdout).rstrip("\r\n"))
-    if takes_only_free(rg, root, commit):
+    config = rg.load_config(root, "HEAD")
+    free = rg.free_paths(root)
+    files = [(state, path) for state, path in dry_run(rg, root, commit) if not rg.is_free(path, free, config)]
+    if commit.paths and all(state[0] in " ?" for state, _ in files):
         return []
     state = rg.commit_state(root)
     record = None if state is None else read_record(rg, root)
     if state is not None and (record is None or record["state"] != state):
         raise Refused(refusal(rg, root))
+    seen = rg.changed_files(root)  # the pass is about these: no dropped prefixes, nothing that git status hides
+    left_out = sorted({path for state, path in files if state[1] != " " and path in seen})
+    if left_out:
+        raise left_out_refusal(left_out)
     check_lines(message_lines(commit), record)
     return record["ask"] if record else []
 

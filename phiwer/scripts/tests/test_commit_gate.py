@@ -299,6 +299,141 @@ class NamedPathTests(GateCase):
         self.asks("git commit -m x -- docs", "docs/adr/1.md")
 
 
+class LeftOutTests(GateCase):
+    """A commit holds everything that passed, as it passed."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("src/b.txt", "b\n")
+        self.commit()
+        self.write("src/a.txt", "changed\n")
+        self.write("src/b.txt", "changed\n")
+
+    def leaves_out(self, command, *paths, cwd=None):
+        text = "".join(f"  {path}\n" for path in paths)
+        self.assertEqual("Commit refused: it would leave out changes that are part of what passed:\n" + text
+                         + "Name them in git add too. Does a file not belong in this commit? Ask the user.\n",
+                         self.refused(command, "", cwd), command)
+
+    def test_a_file_that_is_left_out(self):  # AC5
+        self.refused("git add -- src/a.txt && git commit -m x")  # the pass comes first
+        self.passes()
+        for command in ("git add -- src/a.txt && git commit -m x", "git commit -m x -- src/a.txt",
+                        "git add -- src && git commit -m x -- src/a.txt",
+                        "cd src && git add a.txt && git commit -F - <<'EOF'\nx\nEOF"):
+            self.leaves_out(command, "src/b.txt")
+        self.leaves_out("git commit -m x", "src/a.txt", "src/b.txt")
+        for command in (ALL, "git add -- src && git commit -m x", "git commit -m x -- src",
+                        "git add -- src/a.txt && git add -- src/b.txt && git commit -m x"):
+            self.goes_on(command)
+
+    def test_a_new_deleted_or_moved_file_that_is_left_out(self):  # AC5
+        self.git("checkout", "--", "src/b.txt")
+        self.write("src/new.txt", "n\n")
+        os.remove(os.path.join(self.repo, "sub/b.txt"))
+        self.passes()
+        self.leaves_out("git add -u && git commit -m x", "src/new.txt")
+        self.leaves_out("git add -- src && git commit -m x", "sub/b.txt")
+        self.leaves_out("git add -- src && git commit -m x -- src/a.txt", "src/new.txt", "sub/b.txt")
+        self.goes_on(ALL)
+        self.git("checkout", "--", "sub/b.txt")
+        os.rename(os.path.join(self.repo, "src/b.txt"), os.path.join(self.repo, "src/moved.txt"))
+        self.passes()
+        self.leaves_out("git add -- src/a.txt src/new.txt src/moved.txt && git commit -m x", "src/b.txt")
+        self.goes_on("git add -- src && git commit -m x")
+
+    def test_what_needs_no_pass_may_be_left_out(self):  # AC5
+        self.write(".gitignore", "ignored.txt\n")
+        self.write("ignored.txt", "i\n")
+        self.write(DOC, "changed\n")
+        self.write("docs/specs/new.md", "n\n")
+        self.passes()
+        self.write(".claude/workflow/new.txt", "n\n")
+        self.leaves_out("git add -- src/a.txt .gitignore && git commit -m x", "src/b.txt")
+        self.goes_on("git add -- src .gitignore && git commit -m x")
+
+    def test_many_files_that_are_left_out(self):  # AC5
+        self.git("checkout", "--", "src")
+        names = [f"new/{number:02}.txt" for number in range(12)]
+        for name in names[:10]:
+            self.write(name, "n\n")
+        self.passes()
+        self.leaves_out("git commit -m x", *names[:10])
+        for name in names[10:]:
+            self.write(name, "n\n")
+        self.passes()
+        self.leaves_out("git commit -m x", *names[:10], "and 2 more")
+
+    def test_another_version_than_the_one_on_disk(self):  # AC6
+        self.git("add", "-A")
+        self.write("src/a.txt", "changed again\n")
+        self.passes()
+        self.leaves_out("git commit -m x", "src/a.txt")
+        self.leaves_out("git commit -m x -- src/b.txt", "src/a.txt")
+        self.goes_on("git add -- src/a.txt && git commit -m x")
+        self.goes_on("git commit -m x -- src")
+        self.git("add", "-A")
+        os.chmod(os.path.join(self.repo, "src/a.txt"), 0o755)
+        self.passes()
+        self.leaves_out("git commit -m x", "src/a.txt")
+        self.goes_on(ALL)
+        self.git("add", "-A")
+        self.git("checkout", "HEAD", "--", "src/a.txt")
+        self.git("add", "-A")
+        self.write("src/a.txt", "staged\n")
+        self.git("add", "-A")
+        self.write("src/a.txt", "a\n")  # back to what HEAD has, but the commit takes the staged one
+        self.passes()
+        self.leaves_out("git commit -m x", "src/a.txt")
+
+    def test_a_file_that_git_converts_is_not_left_out(self):  # AC6
+        self.write(".gitattributes", "*.txt text\n")
+        with open(os.path.join(self.repo, "src/a.txt"), "wb") as handle:
+            handle.write(b"one\r\ntwo\r\n")
+        self.passes()
+        self.leaves_out("git add -- src/b.txt .gitattributes && git commit -m x", "src/a.txt")
+        self.goes_on(ALL)
+
+    def test_a_submodule_with_changed_files(self):  # AC15
+        other = os.path.join(self.tmp, "other")
+        self.write("f.txt", "1\n", root=other)
+        self.git("init", "-q", cwd=other)
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-q", "-m", "1", cwd=other)
+        self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "module")
+        self.commit()
+        module = os.path.join(self.repo, "module")
+        self.write("src/a.txt", "more\n")
+        self.git("commit", "-q", "--allow-empty", "-m", "2", cwd=module)
+        self.write("module/f.txt", "changed\n")
+        self.write("module/new.txt", "n\n")
+        for where in (None, ".gitmodules", ".git/config"):
+            for ignore in ("none", "untracked", "dirty") if where else ("",):
+                with self.subTest(where=where, ignore=ignore):
+                    if where:
+                        self.git("config", "-f", where, "submodule.module.ignore", ignore)
+                    self.passes()
+                    self.leaves_out("git add -- src .gitmodules && git commit -m x", "module")
+                    self.goes_on("git add -- src .gitmodules module && git commit -m x")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "c")
+        self.write("src/a.txt", "last\n")
+        self.passes()
+        self.goes_on("git add -- src && git commit -m x")
+
+    def test_a_change_that_git_status_hides_is_not_left_out(self):
+        other = self.guarded_repo("other")
+        self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "module")
+        self.commit()
+        self.git("commit", "-q", "--allow-empty", "-m", "2", cwd=os.path.join(self.repo, "module"))
+        self.git("config", "diff.ignoreSubmodules", "all")
+        self.write("src/a.txt", "more\n")
+        self.write("src/b.txt", "more\n")
+        self.passes()
+        self.leaves_out("git add -- src/a.txt && git commit -m x", "src/b.txt")
+        self.goes_on("git add -- src && git commit -m x")
+
+
 class FormTests(GateCase):
     """What the gate reads as a commit, and what it refuses because it can't."""
 
