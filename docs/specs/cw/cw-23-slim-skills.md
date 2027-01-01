@@ -227,5 +227,7 @@ AC8 is checked at the close.
 - [x] Chunk 2: Share the implementer dispatch
 - [x] Chunk 3: Write paths one way and drop `--context` (attempts: 4)
 - [x] Chunk 4: Cap the sizes and release
+- Build review: CLEAN after 1 pass(es) on 8117150..f2e9eb8; `python3 -m unittest discover -s phiwer/scripts/tests` green (406 tests); main: merged 8117150
 
 ## As-built
+- The release is 7.7.0. Chunk 4's commit says 7.6.0, but `main` had released 7.6.1 before it was merged in.
