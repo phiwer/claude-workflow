@@ -53,7 +53,7 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
 3. Compare the changed files (`git diff --stat $(git merge-base HEAD {base})..HEAD`) against the
    Chunks table. Every difference must be explained in As-built.
 4. **Review**, when `review` is not `clean` or item 1 asks for it. Dispatch a fresh `phiwer:code-reviewer` with the doc
-   path and the range (`$(git merge-base HEAD {base})..HEAD`, unless item 1 gave one), and let a subagent run the test and
+   path and the range (`$(git merge-base HEAD {base})..HEAD`, unless item 1 gave one), and let a subagent with `model: haiku` run the test and
    static-analysis commands in CLAUDE.md and report counts and failures only. Triage with the user. Then write the result under Chunk
    progress, below the older lines, with `CLEAN` only when no Blocker or Major is open and everything passed, and commit the doc alone:
    `- Build review: {CLEAN | VIOLATIONS: <what is open>} after 1 pass(es) on {base-sha}..{head-sha}; {commands} {green | <failures>}`
