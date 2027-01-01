@@ -745,16 +745,55 @@ class ImplementerModelTest(unittest.TestCase):
                 self.assertEqual(["medium"], re.findall(r"^implementer_effort:\s*(\w+)", text, re.M))
 
     def test_a_doc_without_a_model_gets_the_default_of_its_tier(self):
-        for skill in ("wf-build", "wf-close"):
-            with self.subTest(skill):
-                self.assertIn("`implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` "
-                              "(default `medium`)", one_line(read("skills", skill, "SKILL.md")))
+        self.assertIn("`implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` "
+                      "(default `medium`)", one_line(read("references/dispatch-implementer.md")))
 
     def test_the_design_proposes_the_model_by_tier(self):
         text = one_line(read("skills/wf-design/SKILL.md"))
         self.assertRegex(text, r"propose the implementer model and effort[^.]*\. Default `sonnet` at `medium` effort for "
                                r"a routine medium ticket[^.]*\. Default `opus` at `medium` effort for a large ticket, and "
                                r"for a medium one that is subtle")
+
+
+class DispatchTest(unittest.TestCase):
+    """The brief and the model of an implementer stand in one reference, which /wf-build and /wf-close read."""
+
+    REFERENCE = "references/dispatch-implementer.md"
+    SKILLS = ("skills/wf-build/SKILL.md", "skills/wf-close/SKILL.md")
+    section = BuildTest.section
+
+    def test_the_reference_holds_the_brief(self):
+        brief = re.search(r"^```\n(.*?)^```", read(self.REFERENCE), re.S | re.M)
+        self.assertIsNotNone(brief, "no brief")
+        self.assertEqual(["Doc", "Chunk", "Guardrails", "Attempts", "Findings"],
+                         re.findall(r"^(\w+):", brief.group(1), re.M))
+        self.assertIn('"{PLUGIN_ROOT}/scripts/run-guardrails.py"', brief.group(1))
+
+    def test_the_reference_says_when_a_line_is_left_out_and_writes_the_real_path(self):
+        text = one_line(read(self.REFERENCE))
+        self.assertRegex(text, r"[Ll]eave the `Guardrails:` line out [^.]*inactive")
+        self.assertRegex(text, r"[Ll]eave the `Findings:` line out [^.]*chunk")
+        self.assertRegex(text, r"real path[^.]*never `\{PLUGIN_ROOT\}`")
+
+    def test_neither_skill_holds_the_brief_or_the_model_defaults(self):
+        for path in self.SKILLS:
+            text = read(path)
+            for part in (r"^\s*Doc: ", r"^\s*Attempts: \{", r"^\s*Guardrails: ", r"Findings: \.claude",
+                         r"default `(sonnet|medium)`", r"for a large tier"):
+                with self.subTest(path=path, part=part):
+                    self.assertNotRegex(text, re.compile(part, re.M))
+
+    def test_the_build_reads_it_before_the_first_dispatch(self):
+        self.assertRegex(self.section(self.SKILLS[0], "Step 1"),
+                         r"`\{PLUGIN_ROOT\}` is `\$\{CLAUDE_PLUGIN_ROOT\}`\. Before the first dispatch, and again when it is "
+                         r"no longer in context, read `\$\{CLAUDE_PLUGIN_ROOT\}/references/dispatch-implementer\.md`"
+                         r".*`phiwer:implementer`")
+
+    def test_the_close_reads_it_before_it_fixes_a_gap(self):
+        self.assertRegex(self.section(self.SKILLS[1], "Step 1"),
+                         r"\*\*Small:\*\*.*`\{PLUGIN_ROOT\}` is `\{SKILL_DIR\}/\.\./\.\.`\. Read "
+                         r"`\{SKILL_DIR\}/\.\./\.\./references/dispatch-implementer\.md`, and again when it is no longer "
+                         r"in context.*`phiwer:implementer`")
 
 
 class SmallTicketTest(unittest.TestCase):

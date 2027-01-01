@@ -72,17 +72,10 @@ edits no code. Only `### Retrospective` stands below that heading, and every lat
 
 - **Small:** one fresh implementer fixes all of them, before Step 2, because it accepts only a doc with
   `status: approved`. Commit the doc alone first if you changed it. Write the gaps to
-  `.claude/workflow/{TICKET}-findings.md`, note `git rev-parse HEAD`, and start a `phiwer:implementer` with exactly this brief, and the `model` and
-  `effort` from the doc's `implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` (default `medium`):
-  ```
-  Doc: {doc path}
-  Chunk: all
-  Guardrails: python3 "{SKILL_DIR}/../../scripts/run-guardrails.py" --doc {doc path} --chunk all --report .claude/workflow/{TICKET}-guardrails.json
-  Attempts: {maxAttempts, else 3}
-  Findings: .claude/workflow/{TICKET}-findings.md
-  ```
-  Write the real path for `{SKILL_DIR}`. Leave the `Guardrails` line out when the report says `guardrails: inactive`; `maxAttempts` is in
-  `git show HEAD:.claude/guardrails.json`. Whatever the answer says, run the report again, and `git log -1 --format='%H, parent %P%n%B'`.
+  `.claude/workflow/{TICKET}-findings.md`. In `dispatch-implementer.md`, `{PLUGIN_ROOT}` is `{SKILL_DIR}/../..`. Read
+  `{SKILL_DIR}/../../references/dispatch-implementer.md`, and again when it is no longer in context. Note
+  `git rev-parse HEAD`, and start a `phiwer:implementer` as it says.
+  Whatever the answer says, run the report again, and `git log -1 --format='%H, parent %P%n%B'`.
   Go on only when `uncommitted` is `none` and exactly one commit was added (its only parent is the commit you noted), with the
   line `Workflow: {TICKET} fix`. Otherwise show the user what differs and ask; do not commit in the implementer's
   place, and never reset. On `STOPPED` or `BLOCKED`, bring the question to the user.

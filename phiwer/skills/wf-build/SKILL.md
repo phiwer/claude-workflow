@@ -51,16 +51,10 @@ Say in two lines which chunks are done and which is next.
 
 One chunk at a time: the first open one whose dependencies (chunk notes) are done.
 
-1. **Dispatch.** Note `git rev-parse HEAD` as `{base}`. Start a fresh `phiwer:implementer` with exactly this brief,
-   without the `Guardrails` line when they are inactive:
-   ```
-   Doc: {doc path}
-   Chunk: {n}
-   Guardrails: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --doc {doc path} --chunk {n} --report .claude/workflow/{TICKET}-guardrails.json
-   Attempts: {maxAttempts, else 3}
-   ```
-   If it needs more, fix the gap in the doc. Set the Agent call's `model` and `effort` from the doc's
-   `implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` (default `medium`), same for every dispatch.
+1. **Dispatch.** In `dispatch-implementer.md`, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`. Before the first dispatch, and
+   again when it is no longer in context, read `${CLAUDE_PLUGIN_ROOT}/references/dispatch-implementer.md`. Note
+   `git rev-parse HEAD` as `{base}`, and start a fresh `phiwer:implementer` as it says. If it needs more than that brief,
+   fix the gap in the doc.
 2. **Verify,** whatever the answer:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" {TICKET}; git log -1 --format='%H, parent %P%n%B'
@@ -93,9 +87,8 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 2. **Pass 1:** a fresh `phiwer:code-reviewer` (or the project's `.claude/agents/compliance-reviewer.md`) with the doc
    path and the range `$(git merge-base HEAD {BASE})..HEAD`. If `agy.roles` in `project-config.json` lists `code-reviewer`,
    follow `${CLAUDE_PLUGIN_ROOT}/references/agy.md`, in both passes.
-3. **Fixes.** Write all Blocker and Major findings into `.claude/workflow/{TICKET}-findings.md`. Dispatch one fresh implementer as in Step 1,
-   with `Chunk: all`, `--chunk all`, and a last line `Findings: .claude/workflow/{TICKET}-findings.md`. A fix is a
-   follow-up commit, never part of a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added, with
+3. **Fixes.** Write all Blocker and Major findings into `.claude/workflow/{TICKET}-findings.md`. Dispatch one fresh
+   implementer for these fixes, as in Step 1. A fix is a follow-up commit, never part of a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added, with
    the line `Workflow: {TICKET} fix`. Its lines go into the doc like a chunk's.
 4. **Pass 2,** only over the fixes (`{base}..HEAD`), by a new reviewer. If not CLEAN, stop fixing: a human decides.
 5. **Tests.** A subagent with `model: haiku` runs the project's full test and static-analysis commands (CLAUDE.md) and, with guardrails, first
