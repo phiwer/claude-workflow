@@ -1,0 +1,45 @@
+---
+title: What knows the sections of a spec
+config:
+  flowchart:
+    wrappingWidth: 320
+---
+flowchart LR
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+
+  Skills["Skills: wf-design, wf-build,<br/>wf-close, wf-init"]:::changed
+  Agents["Agents: implementer,<br/>code-reviewer, critic"]:::changed
+  Templates["Spec templates: default,<br/>DDD/hexagonal, frontend"]:::changed
+
+  subgraph Scripts
+    Archive["archive-spec.py:<br/>moves finished specs"]:::unchanged
+    CheckSpec["check-spec.py:<br/>content check before approval"]:::changed
+    Docs["check-docs.py: the one definition<br/>of the sections (SPEC_SECTIONS)"]:::changed
+    Ticket["ticket.py:<br/>reads chunk progress"]:::changed
+    Guard["run-guardrails.py:<br/>reads the chunk table"]:::changed
+    C4["c4-section.py: prints the C4<br/>diagrams for a pull request"]:::changed
+    Tokens["record-token-usage.py:<br/>no token table in the spec"]:::changed
+  end
+
+  Spec[("Spec: one file per ticket")]:::unchanged
+  Ledger[("Token ledger: CSV per ticket")]:::unchanged
+
+  Skills -->|copy| Templates
+  Skills -->|write| Spec
+  Agents -->|read| Spec
+  CheckSpec -->|imports the definition| Docs
+  Archive -->|imports the structure check| Docs
+  Docs -->|checks the structure| Spec
+  Ticket -->|reads| Spec
+  Guard -->|reads| Spec
+  C4 -->|reads| Spec
+  Tokens -->|writes the totals| Ledger
+
+  subgraph Legend
+    direction TB
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L2 ~~~ L3
+  end
+  Legend ~~~ Skills

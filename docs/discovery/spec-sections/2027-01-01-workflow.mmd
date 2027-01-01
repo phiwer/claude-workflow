@@ -1,0 +1,39 @@
+---
+title: Reading a spec, today and proposed
+config:
+  flowchart:
+    wrappingWidth: 400
+---
+flowchart TB
+  classDef new fill:#d4f4dd,stroke:#2e7d32,color:#000
+  classDef changed fill:#ffe9b3,stroke:#b26a00,color:#000
+  classDef unchanged fill:#eeeeee,stroke:#777777,color:#000
+  classDef removed fill:#ffffff,stroke:#c62828,stroke-dasharray:5 5,color:#000
+
+  subgraph Today
+    direction TB
+    T1["Claude drafts a spec<br/>with up to 15 sections"]:::unchanged --> T2["Developer reads through<br/>the whole spec to find<br/>what needs a decision"]:::removed
+    T2 --> T3["Developer approves"]:::unchanged
+    T3 --> T4["Builder works from<br/>the whole spec"]:::unchanged
+    T4 --> T5["Results and lessons are<br/>added in separate sections"]:::changed
+  end
+
+  subgraph Proposed
+    direction TB
+    P1["Claude drafts a spec with<br/>7 sections, in two parts"]:::changed --> P2["Critic, where one is used,<br/>checks that no decision<br/>hides in the builder's part"]:::new
+    P2 --> P3["Developer reads part 1:<br/>intent, decision with diagrams,<br/>acceptance criteria, scope"]:::new
+    P3 --> P4["Developer approves"]:::unchanged
+    P4 --> P5["Builder works from both parts:<br/>also interfaces,<br/>details and chunks"]:::changed
+    P5 --> P6["Results and lessons are<br/>added in one section"]:::changed
+  end
+
+  subgraph Legend
+    direction LR
+    L1[New]:::new
+    L2[Changed]:::changed
+    L3[Unchanged]:::unchanged
+    L4[Removed]:::removed
+    L1 ~~~ L2 ~~~ L3 ~~~ L4
+  end
+  Legend ~~~ Today
+  Legend ~~~ Proposed
