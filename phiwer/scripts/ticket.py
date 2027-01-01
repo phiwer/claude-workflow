@@ -89,24 +89,35 @@ def docs_in(tree, ticket):
 
 # --- choose the copy -----------------------------------------------------------------------
 
+def log(doc, *args):
+    """[(commit, message, names)] of the commits that the copy's HEAD reaches, without merge commits."""
+    out = rg.git(["-c", "core.quotePath=false", "-c", "log.showRoot=true", "log", "--no-merges",
+                  "--no-renames", "--no-show-signature", "--no-color", "--format=%x00%H%x00%B%x00",
+                  *args], doc.root).stdout
+    fields = out.decode("utf-8", "surrogateescape").split("\0")[1:]
+    return list(zip(fields[::3], fields[1::3], fields[2::3]))
+
+
 def ticket_commits(doc, ticket):
-    """{commit: [chunk, ...]} of the ticket's commits that the copy's HEAD reaches, in the order of
-    `git log`. Merge commits are left out."""
+    """{commit: [chunk, ...]} of the ticket's commits that the copy's HEAD reaches: first those with a
+    `Workflow:` line, in the order of `git log`, then the others that change its doc. Two narrow queries,
+    because the names of all files in the whole history take too long in a large repo."""
     if UNBORN.fullmatch(doc.head):
         return {}
-    out = rg.git(["-c", "core.quotePath=false", "-c", "log.showRoot=true", "log", "--no-merges",
-                  "--no-renames", "--no-show-signature", "--no-color", "--name-only",
-                  "--format=%x00%H%x00%B%x00", doc.head, "--"], doc.root).stdout
-    fields = out.decode("utf-8", "surrogateescape").split("\0")[1:]
-    folders = doc_folders(doc.spec_dir, ticket)
-    commits = {}
-    for commit, message, names in zip(fields[::3], fields[1::3], fields[2::3]):
-        lines = [line for line in message.split("\n") if line.startswith(f"Workflow: {ticket} ")]
-        # git puts a name with special characters in quotes
-        paths = [name.strip('"').rpartition("/") for name in names.split("\n")]
-        if lines or any(folder in folders and is_doc_name(name, ticket) for folder, _, name in paths):
+    start, commits = f"Workflow: {ticket} ", {}
+    for commit, message, _ in log(doc, "--fixed-strings", f"--grep={start}", doc.head, "--"):
+        lines = [line for line in message.split("\n") if line.startswith(start)]
+        if lines:
             found = [re.fullmatch(rf"Workflow: {ticket} chunk ([0-9]+)\s*", line) for line in lines]
             commits[commit] = [int(match.group(1)) for match in found if match]
+    folders = doc_folders(doc.spec_dir, ticket)
+    # without --full-history, git leaves out a merged branch that did not change the doc in the end
+    for commit, _, names in log(doc, "--full-history", "--name-only", doc.head, "--",
+                                *(f":(top,literal){folder}" for folder in folders)):
+        # git puts a name with special characters in quotes
+        paths = [name.strip('"').rpartition("/") for name in names.split("\n")]
+        if any(folder in folders and is_doc_name(name, ticket) for folder, _, name in paths):
+            commits.setdefault(commit, [])
     return commits
 
 
@@ -167,6 +178,13 @@ def read_review(text):
     return review
 
 
+def is_committed(doc):
+    """Whether HEAD has the doc as it is on disk."""
+    if rg.git(["cat-file", "-e", f"HEAD:{doc.path}"], doc.root, check=False).returncode != 0:
+        return False
+    return not rg.git(["status", "--porcelain", "--", f":(top,literal){doc.path}"], doc.root).stdout
+
+
 def judge(doc, status, done, review, ticket):
     """(state, next command)."""
     design, build, close = (f"/wf-{phase} {ticket}" for phase in ("design", "build", "close"))
@@ -176,9 +194,9 @@ def judge(doc, status, done, review, ticket):
         if all(done.values()):
             return "built", close if review == "clean" else build
         return ("building" if any(done.values()) else "approved"), build
-    if status == "superseded" or (status == "built" and doc.archived):
+    if status == "superseded" or (status == "built" and doc.archived and is_committed(doc)):
         return "closed", "nothing"
-    if status == "built":
+    if status == "built":  # also in the archive, when the close stopped before its commit
         return "built", close
     raise Unclear(f"the doc has the status '{status}'" if status else "the doc has no status")
 

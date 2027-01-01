@@ -185,6 +185,47 @@ class TicketTests(unittest.TestCase):
         self.assert_state("closed", "nothing", found)
         self.assertEqual(ARCHIVED, found["doc"])
 
+    def test_a_close_that_stopped_after_the_archive(self):
+        self.write(LIVE, doc("approved", "xx"))
+        self.commit("CW-5 Doc")
+        other = self.worktree("cw-5")
+        self.chunk(1, other)
+        self.write(LIVE, doc("built", "xx"), other)
+        os.makedirs(os.path.join(other, os.path.dirname(ARCHIVED)))
+        self.git("mv", LIVE, ARCHIVED, cwd=other)
+        for step in ("staged", "not staged"):
+            with self.subTest(step):
+                found = self.state()
+                self.assert_state("built", "/wf-close CW-5", found)
+                self.assertEqual((other, ARCHIVED), (found["worktree"], found["doc"]))
+            self.git("reset", "-q", cwd=other)
+        self.commit("CW-5 Close", other)
+        self.assert_state("closed", "nothing", self.state())
+
+    def test_an_archived_doc_with_uncommitted_changes(self):
+        self.write(ARCHIVED, doc("built", "xx"))
+        self.commit("CW-5 Close")
+        self.write("new.txt", "x\n")
+        self.assert_state("closed", "nothing", self.state())
+        self.write(ARCHIVED, doc("built", "xx", as_built="More.\n"))
+        for step in ("not staged", "staged"):
+            with self.subTest(step):
+                self.assert_state("built", "/wf-close CW-5", self.state())
+            self.git("add", "-A")
+        self.write(ARCHIVED, doc("superseded", "xx"))
+        self.assert_state("closed", "nothing", self.state())
+
+    def test_doc_commits_of_a_merged_branch_that_left_the_doc_as_it_was(self):
+        self.write(LIVE, doc())
+        self.commit("Doc")
+        other = self.worktree("cw-5")
+        for text in (doc(ticks="x "), doc()):
+            self.write(LIVE, text, other)
+            self.commit("Edit", other)
+        self.commit("Unrelated")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge", "cw-5")
+        self.assertEqual(self.repo, self.state().get("worktree"))
+
     def test_ac4_the_current_worktree_of_two_equal_ones(self):
         self.write(LIVE, doc())
         self.commit("CW-5 Doc")
