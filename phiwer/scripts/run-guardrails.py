@@ -293,11 +293,11 @@ def _commit_digest(root, path):
     return [file_digest(root, path), executable]
 
 
-def commit_state(root):
-    """A digest of HEAD and of every changed file that is not free, or None when there is none. It
-    does not depend on what is staged."""
+def commit_state(root, every=False):
+    """A digest of HEAD and of every changed file that is not free, or with `every` of the free ones
+    too. None when there is no such file. It does not depend on what is staged."""
     config = load_config(root, "HEAD")
-    files = [p for p in sorted(changed_files(root)) if not is_free(p, config)]
+    files = [p for p in sorted(changed_files(root)) if every or not is_free(p, config)]
     if not files:
         return None
     state = [git_text(["rev-parse", "HEAD"], root), [[p, _commit_digest(root, p)] for p in files]]
@@ -326,15 +326,17 @@ def doc_ticket(text):
 
 
 def make_record(root, report):
-    """The record of a pass, or None when no changed file needs one. `ask` holds the files that failed
+    """The record of a pass, or None when nothing changed. `state` covers the files that need a pass,
+    and is None when there are none; `all` covers every changed file. `ask` holds the files that failed
     if neither the doc nor --allow let them change: the user is asked about them at the commit. A pass
     of chunk mode also names its ticket and chunk."""
-    state = commit_state(root)
-    if state is None:
+    everything = commit_state(root, every=True)
+    if everything is None:
         return None
     failures, _ = judge_paths(root, changed_files(root), None, [], "all", load_config(root, "HEAD"), set())
     ask = sorted({f["path"] for f in failures if f["kind"] in ("protected", "grow-only")})
-    record = {"version": 1, "state": state, "mode": report["mode"], "ask": ask}
+    record = {"version": 1, "state": commit_state(root), "all": everything, "mode": report["mode"],
+              "ask": ask}
     if report["mode"] == "chunk":
         doc_text = show_from_commit(root, report["base"], report["doc"], "doc")
         record.update({"ticket": doc_ticket(doc_text), "chunk": report["chunk"]})

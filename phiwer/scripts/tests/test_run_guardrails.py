@@ -745,11 +745,13 @@ class RecordTests(RepoCase):
         self.write("src/a.py", "a = 2\n")
         self.assertEqual(self.chunk()[0], 0)
         self.assertEqual(self.record(), {"version": 1, "state": rg.commit_state(self.repo),
-                                         "mode": "chunk", "ask": [], "ticket": None, "chunk": "1"})
+                                         "all": rg.commit_state(self.repo, every=True), "mode": "chunk",
+                                         "ask": [], "ticket": None, "chunk": "1"})
         self.write("src/b.py", "b = 2\n")
         self.assertEqual(self.change("--allow", "src/b.py"), 0)
         self.assertEqual(self.record(), {"version": 1, "state": rg.commit_state(self.repo),
-                                         "mode": "change", "ask": ["src/b.py"]})
+                                         "all": rg.commit_state(self.repo, every=True), "mode": "change",
+                                         "ask": ["src/b.py"]})
 
     def test_the_record_names_the_ticket_and_the_chunk(self):
         rows = doc_text(DEFAULT_ROWS)
@@ -820,9 +822,29 @@ class RecordTests(RepoCase):
         self.assertEqual(self.run_script(["--all"])[0], 1)
         self.assertEqual(self.record(), before)
 
-    def test_only_free_files_leave_no_record(self):
+    def test_only_free_files_have_no_state(self):  # AC7 of CW-33
         self.write("docs/specs/a.md", "x\n")
         self.assertIsNone(rg.commit_state(self.repo))
+        self.assertEqual(self.change(), 0)
+        self.assertEqual(self.record(), {"version": 1, "state": None, "all": rg.commit_state(self.repo, every=True),
+                                         "mode": "change", "ask": []})
+        self.assertRegex(self.record()["all"], "^[0-9a-f]{64}$")
+
+    def test_all_covers_the_free_files_too(self):  # AC8 of CW-33
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.change(), 0)
+        only_code = self.record()
+        self.assertEqual(only_code["state"], only_code["all"])
+        self.write("docs/specs/a.md", "x\n")
+        self.assertEqual(self.change(), 0)
+        self.assertEqual(self.record()["state"], only_code["state"])
+        self.assertNotEqual(self.record()["all"], only_code["all"])
+
+    def test_no_record_when_nothing_changed(self):
+        self.write("src/a.py", "a = 2\n")
+        self.assertEqual(self.change(), 0)
+        self.git("checkout", "--", ".")
+        self.write(".claude/workflow/x.txt", "x\n")  # no run judges it
         self.assertEqual(self.change(), 0)
         self.assertIsNone(self.record())
 
