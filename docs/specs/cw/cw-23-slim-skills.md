@@ -226,6 +226,6 @@ AC8 is checked at the close.
 - [x] Chunk 1: Move the rare paths of the design into references
 - [x] Chunk 2: Share the implementer dispatch
 - [x] Chunk 3: Write paths one way and drop `--context` (attempts: 4)
-- [ ] Chunk 4: Cap the sizes and release
+- [x] Chunk 4: Cap the sizes and release
 
 ## As-built
