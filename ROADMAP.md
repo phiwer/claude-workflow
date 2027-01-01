@@ -21,8 +21,8 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [x] **CW-10** (small): a pull request opened during the design shows the C4 diagrams in its description.
 - [x] **CW-11** (small): a test goes through the options of `git commit --help-all` and fails for one that the commit gate does
   not know. Ways around the gate were found only by running it, in CW-4 and again in CW-6.
-- [ ] **CW-12** (small): an implementer that fixes a review finding goes through the other cases of the same rule before the
-  commit (`phiwer/agents/implementer.md`). Such a fix opened a new gap in CW-4 and again in CW-8. Has no draft spec yet.
+- [x] **CW-12** (small): an implementer that fixes a review finding goes through the other cases of the same rule before the
+  commit (`phiwer/agents/implementer.md`). Such a fix opened a new gap in CW-4 and again in CW-8.
 - [x] **CW-13** (medium): seven sections in a spec, four to approve: Intent, Decision, Acceptance criteria and Scope. Interfaces
   and details, and Chunks, are for the builder; As-built comes afterwards. C1, C2 and C3 stay in every spec. Open questions
   and Gates go at the approval, and the token table and `updated` go altogether. Finished specs get `structure: legacy`.
