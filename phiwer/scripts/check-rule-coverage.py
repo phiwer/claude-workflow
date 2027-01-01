@@ -6,7 +6,8 @@ A rule comes from one of two sources:
   bracketed id, for example `- [ARCH-3] Aggregates reference other aggregates by id only.`
   (pattern `[A-Z][A-Z0-9]*-\\d+`; ticket tags stay in parentheses and are not read);
 - a rule file (an ADR), one rule per file matched by the config's `ruleFiles` globs, with its
-  repo-relative path as id. ADRs whose status is superseded, deprecated or rejected are left out.
+  repo-relative path as id. ADRs whose status is superseded, deprecated, rejected, obsolete or
+  withdrawn are left out.
 
 A check in `.claude/guardrails.json` names the rules it enforces in `rules`: an entry with a `/`
 is a rule-file path, anything else a bracketed id. The script prints a Markdown table
@@ -32,7 +33,7 @@ import sys
 GIT_TIMEOUT = 60
 PROSE_RULE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([A-Z][A-Z0-9]*-\d+)\]\s+(.*)$")
 FENCE = re.compile(r"^\s*(```|~~~)")
-INACTIVE_PREFIXES = ("superseded", "deprecated", "rejected")
+INACTIVE_PREFIXES = ("superseded", "deprecated", "rejected", "obsolete", "withdrawn")  # as in list-adrs.py
 
 
 class CoverageError(Exception):

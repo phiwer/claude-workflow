@@ -5,7 +5,7 @@
 
 Prints "path | status | title", and "| rule" when the record has a line "**Rule:** ...". With --match only those that contain one of the words (any case),
 those with most of the words first, and a title hit before a hit in the text. Records that are
-superseded, deprecated or rejected are left out and counted. Stdlib only. Exit 2: no such folder.
+superseded, deprecated, rejected, obsolete or withdrawn are left out and counted. Stdlib only. Exit 2: no such folder.
 """
 import argparse
 import os

@@ -62,6 +62,9 @@ class CheckSpecTests(unittest.TestCase):
             self.assertEqual(self.problems(f"- **{label}:**", "-"), [f"Decision: {label} is missing"])
             self.assertEqual(self.problems(f"- **{label}:** ", f"- **{label}:**\n- "),
                              [f"Decision: {label} is missing"])
+            for code in (f"- `**{label}:** x` ", f"```\n- **{label}:** x\n```\n- "):
+                self.assertEqual(self.problems(f"- **{label}:** ", code), [f"Decision: {label} is missing"], code)
+            self.assertEqual(self.problems(f"- **{label}:** ", f"- **{label}:** `Order` "), [])
 
     def test_diagrams_of_the_decision(self):
         for level, heading in (("C1", "System context"), ("C2", "Containers"), ("C3", "Components")):
@@ -98,17 +101,27 @@ class CheckSpecTests(unittest.TestCase):
 
     def test_a_label_stands_at_the_start_of_a_line(self):
         missing = ["Scope: Stop if is missing"]
+        indented = ["Scope: Stop if is missing: its label is indented, start it at the margin"]
         for text, expected in (
                 ("- **Out of scope:** what `**Stop if:**` says.\n", missing),
                 ("- **Out of scope:** refunds.\n- `**Stop if:** x` is a label.\n", missing),
                 ("- **Out of scope:** refunds, and **Stop if:** is no label here.\n", missing),
-                ("- **Out of scope:**\n  - **Stop if:** `Order` changes.\n", missing),
-                ("- **Out of scope:**\n  **Stop if:** `Order` changes.\n", missing),
+                ("- **Out of scope:**\n  - **Stop if:** `Order` changes.\n", indented),
+                ("- **Out of scope:**\n  **Stop if:** `Order` changes.\n", indented),
                 ("- **Out of scope:** not `**Stop if:**`.\n- **Stop if:**\n", missing),
                 ("- **Out of scope:** not `**Stop if:**`.\n- **Stop if:** `Order` changes.\n", []),
                 ("- **Out of scope:**\n**Partial** refunds.\n- **Stop if:** `Order` changes.\n", []),
                 ("- **Out of scope:**\n`**Port:**` in a text.\n- **Stop if:** `Order` changes.\n", [])):
             self.assertEqual(self.with_scope(f"{text}\n"), expected, text)
+
+    def test_the_hint_about_an_indented_label(self):
+        hint = "its label is indented, start it at the margin"
+        self.assertEqual(self.problems("- **Impact:**", "  - **Impact:**"), [f"Chunks: Impact is missing: {hint}"])
+        self.assertEqual(self.problems("- **Out of scope:**", "\t**Out of scope:**"),
+                         [f"Scope: Out of scope is missing: {hint}"])
+        for text in ("```\n  - **Stop if:** x\n```\n", "- **Stop if:**\n- **Other:**\n  - **Stop if:** x\n"):
+            self.assertEqual(self.with_scope(f"- **Out of scope:** refunds.\n{text}\n"),
+                             ["Scope: Stop if is missing"], text)
 
     def test_impact_ends_at_the_next_label(self):
         start, end = GOOD.index("- **Impact:**"), GOOD.index("| Chunk | File")
