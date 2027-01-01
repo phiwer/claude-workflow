@@ -1,0 +1,51 @@
+# The phases in detail
+
+What each command does, in order. For a first ticket, the [quick start](quick-start.md) is the better page.
+
+## wf-discover
+
+Start the session with `claude --model opus`.
+
+Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](discovery.md).
+
+## wf-design
+
+Start the session with `claude --model opus`.
+
+The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed, gets your approval, commits the design, and asks whether to push it and open a draft pull request that shows the C4 diagrams.
+
+## wf-build
+
+Start the session with `claude --model sonnet`.
+
+New session. Resumes from the doc and the commits, asks about the design's draft pull request if none is open, dispatches one fresh **implementer** per chunk (at medium effort, Sonnet by default and Opus for a large or subtle ticket; the doc's `implementer` and `implementer_effort` keys override it), which checks and commits its chunk (when [guardrails](guardrails.md) are configured, only after they pass, with bounded retries), makes sure that each chunk is one commit, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**), whose findings a fresh implementer fixes. Before that review it merges `main` into the branch. If all is clean, it closes the ticket.
+
+## wf-close
+
+Start the session with `claude --model sonnet`.
+
+Runs by itself after a clean build; the command is there for when it did not. Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals, and offers to push and open a pull request, or to update the one from the design.
+
+## Tiers
+
+| Tier | Typical | Ceremony |
+|---|---|---|
+| Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed. Guardrails and the pull request still apply |
+| Medium | A feature within one module, an internal interface change | Doc, goldfish, critic optional |
+| Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish, critic plus optional lens critics, higher implementer effort optional |
+
+Size by risk and blast radius, not lines of code. The readers of a design work in parallel, in
+one round. A second one runs only if the fixes change what gets built, and there is no third: what is still open
+then goes to you.
+
+## Models
+
+The skills do not set a model: Claude Code would apply it to one turn only, so the session's model decides.
+The agents set their own, which holds for their whole run:
+
+| Agent | Model |
+|---|---|
+| `phiwer:implementer` | At medium effort, Sonnet by default and Opus for a large or subtle ticket, unless the spec has `implementer` or `implementer_effort` |
+| `phiwer:code-reviewer` | Opus at medium effort |
+| `phiwer:critic` | Opus |
+| `phiwer:researcher`, `phiwer:goldfish`, `phiwer:diagrammer`, `phiwer:outsider` | Sonnet |

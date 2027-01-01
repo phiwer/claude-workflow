@@ -8,6 +8,8 @@ import unittest
 PLUGIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SKILLS = sorted(glob.glob(os.path.join(PLUGIN, "skills/*/SKILL.md")))
 AGENTS = sorted(glob.glob(os.path.join(PLUGIN, "agents/*.md")))
+REPO = os.path.dirname(PLUGIN)
+DOCS = [os.path.join(REPO, "README.md"), *sorted(glob.glob(os.path.join(REPO, "docs/guide/*.md")))]
 
 
 def frontmatter(path):
@@ -317,7 +319,7 @@ class ReviewRoundTest(unittest.TestCase):
     def test_no_text_keeps_the_loop(self):
         paths = glob.glob(os.path.join(PLUGIN, "skills/wf-design/**/*.md"), recursive=True)
         self.assertTrue(paths)
-        for path in [*paths, os.path.join(PLUGIN, "..", "README.md")]:
+        for path in [*paths, *DOCS]:
             with self.subTest(path):
                 self.assertNotRegex(one_line(read(path)), r"(?i)3 rounds|goldfish loop|critic loop|round cap")
 
@@ -482,7 +484,7 @@ class ApprovalTest(unittest.TestCase):
 class SectionNamesTest(unittest.TestCase):
     """No text of the plugin names a section that a spec no longer has."""
 
-    FILES = [os.path.join(PLUGIN, "..", "README.md"),
+    FILES = [*DOCS,
              *sorted(path for folder in ("skills", "agents", "references")
                      for path in glob.glob(os.path.join(PLUGIN, folder, "**/*.md"), recursive=True))]
     ALLOWED = re.compile(r"Interfaces and details|### (?:Interfaces|Rollout)\b|Architecture decision made by the user"
@@ -525,7 +527,7 @@ class LimitsTest(unittest.TestCase):
         rules = read("skills/wf-design/references/writing-a-spec.md")
         self.assertIn(f"| Medium | {medium_1} | {medium_2} |", rules)
         self.assertIn(f"| Large | {large_1} | {large_2} |", rules)
-        self.assertRegex(one_line(read("../README.md")),
+        self.assertRegex(one_line(read("../docs/guide/specs.md")),
                          rf"medium spec has at most {medium_1} words to approve and {medium_2} with the details, "
                          rf"a large one {large_1} and {large_2}")
 
@@ -658,6 +660,38 @@ class ImplementerModelTest(unittest.TestCase):
         self.assertRegex(text, r"propose the implementer model and effort[^.]*\. Default `sonnet` at `medium` effort for "
                                r"a routine medium ticket[^.]*\. Default `opus` at `medium` effort for a large ticket, and "
                                r"for a medium one that is subtle")
+
+
+class DocsTest(unittest.TestCase):
+    """The README and the guide link to each other and to the plugin, and each link has to lead somewhere."""
+
+    @staticmethod
+    def prose(path):
+        return re.sub(r"^ *```.*?^ *```", "", read(path), flags=re.M | re.S)
+
+    def anchors(self, path):
+        """The anchors of the headings, as GitHub makes them."""
+        return [re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+                for heading in re.findall(r"^#{1,6} (.+)$", self.prose(path), re.M)]
+
+    def test_each_link_leads_somewhere(self):
+        self.assertGreater(len(DOCS), 5)
+        for path in DOCS:
+            for target in re.findall(r"\]\(([^)\s]+)\)", self.prose(path)):
+                if "://" in target:
+                    continue
+                with self.subTest(path, target=target):
+                    name, _, anchor = target.partition("#")
+                    file = os.path.normpath(os.path.join(os.path.dirname(path), name)) if name else path
+                    self.assertTrue(os.path.exists(file))
+                    if anchor:
+                        self.assertIn(anchor, self.anchors(file))
+
+    def test_the_readme_links_to_each_page_of_the_guide(self):
+        text = read(DOCS[0])
+        for path in DOCS[1:]:
+            with self.subTest(path):
+                self.assertIn(f"](docs/guide/{os.path.basename(path)})", text)
 
 
 if __name__ == "__main__":

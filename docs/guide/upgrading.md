@@ -1,0 +1,50 @@
+# Upgrading
+
+Newest first. A new project can skip this page.
+
+## Coming from 6.x
+
+In 7.0.0 a spec has seven sections, and you approve from the first four. See [Config](specs.md#sections-of-a-spec) for the list.
+
+- **Close open tickets first,** with 6.1.0. The skills no longer read a spec with the old sections.
+- **Finished specs keep their old sections.** Add `structure: legacy` to their frontmatter, or the docs check refuses them.
+- **A project template** needs the new sections. Compare it with a [bundled one](../../phiwer/skills/wf-design/references/templates/default.md).
+- **A copy of the docs check** in `.claude/checks/check-docs.py` has to be replaced by the new
+  [`check-docs.py`](../../phiwer/scripts/check-docs.py).
+
+## Coming from 5.x
+
+In 6.0.0 an implementer checks and commits its own chunk, and `/wf-build` only directs. The skills read where a
+ticket stands from its spec and its commits, not from a context file.
+
+- **Close open tickets first.** To go back, install 5.9.0: it reads the ticks in the spec, so a half-built ticket can go
+  on there.
+- **Specs have to be committed.** `deleteSpecOnClose` is gone, and so is hiding specs from git. If `/wf-init` once hid them
+  ("Local only"), remove the line with your spec folder from `.git/info/exclude`. The token ledger is in that
+  folder, so it becomes visible too.
+- **Specs in `docs/design`** (from before 2.5) are no longer found, and `designDir` and `archiveDir` are ignored. Move them
+  to `docs/specs/<ticket prefix>/` with 5.9.0 first, or by hand.
+- **`/wf-init` writes no agents and no rule excerpts.** Delete `.claude/context/`, and the line in each agent in
+  `.claude/agents/` that points to it, because nothing refreshes it. The agents themselves go on working; keep those
+  that are [worth it](configuration.md#project-agents).
+- **`/wf-clear-context` is gone.** There is no saved state left to clear.
+- **`/wf-build` and `/wf-close` take a ticket ID**, no longer the path of a spec.
+- **Chunks are always built one at a time**, also without guardrails.
+
+## Coming from 3.x or 4.x
+
+5.0.0 goes back to the workflow of 2.13.0, where every phase is a skill: `/wf-design`, `/wf-build` and
+`/wf-close`. The software factory that 3.x and 4.x needed is now a project of its own,
+[software-factory](https://github.com/phiwer/software-factory), and needs no plugin. Its last state in this repo has the
+git tag `factory-final`.
+
+- **Finish or close open tickets first.** `/wf-build` does not read the specs that 3.x and 4.x wrote.
+- **Guardrails** are read from `.claude/guardrails.json` again, not from `.factory/guardrails.json`. The
+  options are under [Guardrails](guardrails-reference.md).
+- **Rules** are read from `CLAUDE.md` and `.claude/rules/`, not from `AGENTS.md`. To keep them in `AGENTS.md`,
+  start `CLAUDE.md` with the line `@AGENTS.md`.
+
+## Coming from 1.x
+
+The old six-phase pipeline (`wf-plan`, `wf-phase1-spec` … `wf-phase6-retrospective`) was
+removed in 2.0.0. It is still available at the git tag `v1-final`.
