@@ -176,7 +176,9 @@ flowchart TB
 **The approval** removes both. Parts that no reviewer read go from the line of gate 6 to `unread:` in the frontmatter, which is absent when
 everything was read. Reopening puts Gates back with all ticked except gate 6, and moves the `unread:` parts out of the frontmatter into `next:` on that line, so that the first round reads them.
 A reopened `legacy` spec first gets the new sections, because it is no longer finished, and its `unread:` comes from its old gate 6 line; then `ticket.py` runs again, since only now it shows which chunk
-numbers are used.
+numbers are used. Its text goes where `SPEC_SECTIONS` and the default template say, without the token table and `updated`.
+No readers are chosen yet in a reopened design, so the line of gate 6 says `next: first round on <parts>`, and has no `next:` when nothing was unread.
+After the approval changed the spec, `/wf-design` runs `check-spec.py` once more.
 
 **Content checks** move with their content: the labels and diagrams to Decision, Impact to Chunks, Rollout (large only) under Interfaces and details,
 Retrospective under As-built.
@@ -282,7 +284,7 @@ script tests before the push.
 ### Chunk progress
 - [x] Chunk 1: The definition, the scripts that read it, and the templates
 - [x] Chunk 2: The close without the token table
-- [ ] Chunk 3: Design skill, agents, references and version
+- [x] Chunk 3: Design skill, agents, references and version
 
 ## Open questions
 None
@@ -309,3 +311,8 @@ None
 - Chunk 2: `/wf-close` says to write in As-built that nothing differs when that is so, because `check-docs.py` wants text there in a `built` spec.
 - Chunk 2, not seen failing: `SharedSessionTests.test_the_total_is_printed_and_goes_into_the_ledger` and
   `SharedSessionTests.test_a_close_that_goes_on_adds_a_total_with_every_phase`: the script did this before, the tests keep it.
+- Chunk 3: README has a part "Coming from 6.x", which the spec did not ask for: open tickets, finished specs, project templates and copies of
+  `check-docs.py` need a step by hand.
+- Chunk 3: the search for old section names (AC14) also covers `README.md`, and "Verification in older docs".
+- Chunk 3: a new test compares the word limits in `writing-a-spec.md` and `README.md` with those in `check-spec.py`.
+- Chunk 3, not seen failing: `SectionNamesTest.test_the_search_finds_the_old_names_and_lets_the_new_ones_pass`: it tests the search of the test itself.
