@@ -58,8 +58,8 @@ nothing before the last answer.
 - `default`: everything else, and when unsure.
 - A path to a template of the project, relative to the root. It must exist, and keep the frontmatter,
   Alternatives and the C4 headings in Decision, and Chunk progress in Chunks. Its sections are those of `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py`
-  (`{SKILL_DIR}` is the "Base directory for this skill"), in that order: every one required from `approved`, Gates and Open questions
-  for the draft, and no others. Other content goes under a `###` heading in one of them.
+  (`{SKILL_DIR}` is the "Base directory for this skill"), in that order: every one required from `approved`, and Gates
+  for the draft. Open questions is optional, and no others are allowed. Other content goes under a `###` heading in one of them.
 
 ### 3. Roadmap
 Only when `ROADMAP.md`, `BACKLOG.md` or `TODO.md` is in the root: "Use {file} as the roadmap? `/wf-design` reads a

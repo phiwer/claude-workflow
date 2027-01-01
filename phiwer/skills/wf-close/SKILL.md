@@ -175,7 +175,8 @@ fi
 The second command prints a table of all phases and adds a total row to the ledger. After an interrupted close there can
 be more than one: the last `ALL_PHASES_TOTAL` row counts. Nothing goes into the doc. Check that the printed table lists
 every phase that the ledger has for the ticket (`wf-design*`, `wf-build*`, `wf-close*`). One is missing when it was
-recorded on another machine: tell the user which phases are not in the total, and leave the ledger as it is.
+recorded on another machine, or before a closed ticket was reopened, since the first close deleted the context file: tell
+the user which phases are not in the total, and leave the ledger as it is.
 
 ## Step 7: Commit, pull request and finish
 

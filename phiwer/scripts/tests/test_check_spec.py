@@ -85,6 +85,42 @@ class CheckSpecTests(unittest.TestCase):
         start, end = GOOD.index("- **Out of scope:**"), GOOD.index("- **Stop if:**")
         self.assertEqual(cs.check(GOOD[:start] + "- **Out of scope:**\n" + GOOD[end:])[0],
                          ["Scope: Out of scope is missing"])
+        for bullet in ("", "- ", "* ", "+ ", "-   ", "2. "):
+            scope = f"{bullet}**Out of scope:**{{}}\n{bullet}**Stop if:**{{}}\n\n"
+            for texts, expected in (((" refunds.", " `Order` changes."), []),
+                                    (("", " `Order` changes."), ["Scope: Out of scope is missing"]),
+                                    ((" refunds.", ""), ["Scope: Stop if is missing"])):
+                self.assertEqual(self.with_scope(scope.format(*texts)), expected, (bullet, texts))
+
+    def with_scope(self, text):
+        start, end = GOOD.index("- **Out of scope:**"), GOOD.index("## Interfaces and details\n")
+        return cs.check(GOOD[:start] + text + GOOD[end:])[0]
+
+    def test_a_label_stands_at_the_start_of_a_line(self):
+        missing = ["Scope: Stop if is missing"]
+        for text, expected in (
+                ("- **Out of scope:** what `**Stop if:**` says.\n", missing),
+                ("- **Out of scope:** refunds.\n- `**Stop if:** x` is a label.\n", missing),
+                ("- **Out of scope:** refunds, and **Stop if:** is no label here.\n", missing),
+                ("- **Out of scope:**\n  - **Stop if:** `Order` changes.\n", missing),
+                ("- **Out of scope:**\n  **Stop if:** `Order` changes.\n", missing),
+                ("- **Out of scope:** not `**Stop if:**`.\n- **Stop if:**\n", missing),
+                ("- **Out of scope:** not `**Stop if:**`.\n- **Stop if:** `Order` changes.\n", []),
+                ("- **Out of scope:**\n**Partial** refunds.\n- **Stop if:** `Order` changes.\n", []),
+                ("- **Out of scope:**\n`**Port:**` in a text.\n- **Stop if:** `Order` changes.\n", [])):
+            self.assertEqual(self.with_scope(f"{text}\n"), expected, text)
+
+    def test_impact_ends_at_the_next_label(self):
+        start, end = GOOD.index("- **Impact:**"), GOOD.index("| Chunk | File")
+        def details(more):
+            problems, _, counted = cs.check(GOOD[:start] + f"- **Impact:** none.\n{more}\n\n" + GOOD[end:])
+            self.assertEqual(problems, [], more)
+            return counted[1]
+        for more in ("- **Order:** one two", "**Order:** one two", "* **Order:** one two"):
+            self.assertEqual(details(more), details(""), more)
+        for more in ("  - **Order:** one two", "  **Order:** one two", "**Order** one two", "`**Order:**` one two",
+                     "and **Order:** one"):
+            self.assertEqual(details(more), details("") + 3, more)
 
     def test_large_needs_a_rollout(self):
         large = GOOD.replace("tier: medium", "tier: large")
@@ -97,6 +133,16 @@ class CheckSpecTests(unittest.TestCase):
     def test_gates_and_open_questions_in_a_draft(self):
         self.assertEqual(self.problems("## Gates", "## Open questions\nNone\n\n## Gates"), [])
         self.assertEqual(cs.check(GOOD.replace(GATES, ""))[0], ["missing section: Gates"])
+        comment = ["Open questions: a comment from the template is left"]
+        open_question = "Open questions: not empty; settle them or let the user accept them elsewhere"
+        for text, expected in (
+                ("<!-- This section and Gates go at the approval. -->\nNone", comment),
+                ("None\n<!-- two\nlines -->", comment),
+                ("<!-- x -->", ["empty section: Open questions"] + comment),
+                ("<!-- x -->\n- Who pays?", [open_question] + comment),
+                ("<!-- x -->\nNone\n- Who pays?", [open_question] + comment),
+                ("```\n<!-- x -->\n```\nNone", [open_question])):
+            self.assertEqual(self.problems("## Gates", f"## Open questions\n{text}\n\n## Gates"), expected, text)
         self.assertEqual(cs.check(GOOD.replace(GATES, "## Gates\n\n"))[0], ["empty section: Gates"])
 
     def test_an_approved_spec_has_no_gates(self):

@@ -98,9 +98,14 @@ def split(text):
     return front, parts(text, "##")[1:]
 
 
+def without_comments(text):
+    """The text without its HTML comments; one that is not closed goes on to the end."""
+    return re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.S).strip()
+
+
 def filled(text):
     """Whether a text says something, comments aside."""
-    return bool(re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.S).strip())
+    return bool(without_comments(text))
 
 
 def status_problem(status, statuses):
@@ -164,7 +169,7 @@ def structure_problems(text, kind, status=None):
             problems += as_built_problems(body) if status == "built" else []
         elif not filled(body):
             problems.append(f"empty section: {name}")
-        elif name == "Open questions" and not re.fullmatch(r"[-*\s]*none\.?", body.strip(), re.I):
+        elif name == "Open questions" and not re.fullmatch(r"[-*\s]*none\.?", without_comments(body), re.I):
             problems.append("Open questions: not empty; settle them or let the user accept them elsewhere")
     return problems
 

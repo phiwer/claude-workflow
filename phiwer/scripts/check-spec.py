@@ -15,6 +15,7 @@ import sys
 PART_1 = ("Intent", "Decision", "Acceptance criteria", "Scope")  # what the user reads to approve
 DECISION = ["Placement", "Responsibility", "Because", "Downside", "Public interfaces", "Expected sizes",
             "Decided by"]
+BULLET = r"(?:(?:[-*+]|\d+[.)])[ \t]+)?"  # of a list item, if it is one
 LIMITS = {"medium": (600, 1500), "large": (1000, 3000)}  # words in part 1, and with the details
 
 
@@ -36,8 +37,10 @@ def prose(text):
 
 
 def labelled(text, label):
-    """What stands after a label in a section: up to a table, a heading, the chunk notes or the next label."""
-    found = re.search(rf"\*\*{label}:\*\*(.*?)(?=^\s*\||^#|^\W*Chunk notes:|^[-*] \*\*[^*\n]+:\*\*|\Z)",
+    """What stands after a label in a section: up to a table, a heading, the chunk notes or the next label. A label
+    starts a line that is not indented, with or without a bullet; elsewhere it is only text."""
+    found = re.search(rf"^{BULLET}\*\*{label}:\*\*(.*?)"
+                      rf"(?=^\s*\||^#|^\W*Chunk notes:|^{BULLET}\*\*[^*\n]+:\*\*|\Z)",
                       docs.without_code(text), re.S | re.M)
     return found.group(1).strip() if found else ""
 

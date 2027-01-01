@@ -379,6 +379,7 @@ class SpecStructureTest(unittest.TestCase):
     def test_the_close_names_a_phase_that_the_total_lacks(self):
         self.assertRegex(self.step(6), r"every phase that the ledger has for the ticket.*"
                                        r"tell the user which phases are not in the total")
+        self.assertRegex(self.step(6), r"recorded on another machine, or before a closed ticket was reopened")
         self.assertRegex(self.step(7), r"token total, with the phases that are not in it")
 
     def test_build_and_close_name_the_sections_of_the_definition(self):
@@ -541,6 +542,10 @@ class InitTest(unittest.TestCase):
         keys = [row.split("|")[1].strip() for row in tables[0].splitlines()]
         self.assertEqual(sorted(["`specDir`", "`designTemplate`", "`roadmapFile`", "`discoveryDir`",
                                  "`worktreesEnabled`", "`jira`", "`agy`"]), sorted(keys))
+
+    def test_a_project_template_needs_gates_but_not_open_questions(self):
+        self.assertRegex(one_line(read(self.SKILL)),
+                         r"every one required from `approved`, and Gates for the draft\. Open questions is optional")
 
     def test_every_skill_gets_a_permission_rule(self):
         text = read(self.SKILL)
