@@ -1,0 +1,409 @@
+"""Tests for close-check.py: each runs the script as a subprocess in a temporary git repository."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+SCRIPT = os.path.join(SCRIPTS, "close-check.py")
+TICKET_SCRIPT = os.path.join(SCRIPTS, "ticket.py")
+SPEC = "docs/specs/cw/cw-5-state.md"
+ARCHIVED = "docs/specs/archive/cw/cw-5-state.md"
+LEDGER = "docs/specs/token-ledger/CW-5.csv"
+FACTS = ["base", "drift", "diff", "not in the Chunks table", "in the Chunks table, not changed", "ledger",
+         "phase-key", "rule never cited", "temp files"]
+
+
+def spec(status="approved", files=("src/a.py",), review=""):
+    rows = "".join(f"| 1 | `{name}` | change | AC1 |\n" for name in files)
+    return (f"---\ntitle: State\nticket: CW-5\nstatus: {status}\n---\n\n# State\n\n## Chunks\n\n"
+            f"| Chunk | File | Change | For |\n|---|---|---|---|\n{rows}\n### Chunk progress\n"
+            f"- [x] Chunk 1: Title\n{review}\n## As-built\n")
+
+
+class CloseCheckTests(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="close-check-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+                         "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+                         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(self.repo)
+        self.git("init", "-q", "-b", "main")
+        self.write(".gitignore", ".claude/workflow/\n.claude/worktrees/\n")
+        self.commit("Start")
+
+    # helpers
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", *args], cwd=cwd or self.repo, env=self.env, check=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode().strip()
+
+    def write(self, path, text="x\n", root=None):
+        full = os.path.join(root or self.repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return full
+
+    def commit(self, message, cwd=None):
+        self.git("add", "-A", cwd=cwd)
+        self.git("commit", "-q", "--allow-empty", "-m", message, cwd=cwd)
+        return self.git("rev-parse", "HEAD", cwd=cwd)
+
+    def worktree(self, name, *args):
+        path = os.path.join(self.tmp, name)
+        self.git("worktree", "add", "-q", path, *(args or ("-b", name)))
+        return path
+
+    def built(self, files=("src/a.py",), changes=("src/a.py",), review=True, name="cw-5"):
+        """A built ticket in a worktree of its own; returns the worktree."""
+        self.write(SPEC, spec(files=files))
+        self.commit("CW-5 Doc")
+        tree = self.worktree(name)
+        for changed in changes:
+            self.write(changed, "one\ntwo\n", tree)
+        end = self.commit("Do it\n\nWorkflow: CW-5 chunk 1", tree)
+        if review:
+            start = self.git("rev-parse", "main")
+            line = f"- Build review: CLEAN after 1 pass(es) on {start}..{end[:10]}; tests green\n"
+            self.write(SPEC, spec(files=files, review=line), tree)
+            self.commit("CW-5 Review", tree)
+        return tree
+
+    def closed(self, name="cw-5"):
+        """A closed ticket: the archived spec is committed in its worktree."""
+        tree = self.built(name=name)
+        os.makedirs(os.path.join(tree, os.path.dirname(ARCHIVED)))
+        self.git("mv", SPEC, ARCHIVED, cwd=tree)
+        self.write(ARCHIVED, spec("built"), tree)
+        self.commit("CW-5 Close", tree)
+        return tree
+
+    def run_script(self, *args, cwd=None, script=SCRIPT):
+        result = subprocess.run([sys.executable, script, *args], cwd=cwd or self.repo, env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual("", result.stderr.decode())
+        return result.returncode, result.stdout.decode("utf-8").splitlines()
+
+    def report(self, *args, cwd=None):
+        code, lines = self.run_script(*(args or ("CW-5",)), cwd=cwd)
+        self.assertEqual(0, code)
+        return lines
+
+    def facts(self, cwd=None):
+        """The fact lines of a built ticket: {key: [values]}."""
+        lines = self.report(cwd=cwd)
+        _, own = self.run_script("CW-5", cwd=cwd, script=TICKET_SCRIPT)
+        self.assertEqual(own, lines[:len(own)])
+        found = {}
+        for line in lines[len(own):]:
+            key, _, value = line.partition(": ")
+            found.setdefault(key, []).append(value)
+        return found
+
+    def one(self, key, cwd=None):
+        values = self.facts(cwd)[key]
+        self.assertEqual(1, len(values), values)
+        return values[0]
+
+    def snapshot(self):
+        found = {}
+        for folder, _, names in os.walk(self.tmp):
+            for name in names:
+                path = os.path.join(folder, name)
+                with open(path, "rb") as handle:
+                    found[path] = (handle.read(), os.stat(path).st_mtime_ns)
+        return found
+
+    # the report
+
+    def test_ac1_facts_follow_the_lines_of_ticket(self):
+        tree = self.built()
+        before = self.snapshot()
+        facts = self.facts()
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual(FACTS, list(facts))
+        self.assertEqual("main", facts["base"][0])
+        self.assertEqual("1 file, 2 insertions(+), 0 deletions(-)", facts["diff"][0])
+        self.assertEqual(facts, self.facts(cwd=tree))
+
+    def test_ac1_only_the_lines_of_ticket_in_other_states(self):
+        for args, status in ((("CW-5",), None), (("CW-5",), "draft"), (("CW-5",), "approved"), (("nonsense",), None),
+                             ((), None), (("",), None)):
+            with self.subTest(args=args, status=status):
+                if status:
+                    self.write(SPEC, spec(status).replace("- [x]", "- [ ]"))
+                self.assertEqual(self.run_script(*args, script=TICKET_SCRIPT), (0, self.report(*args) if args else
+                                 self.run_script()[1]))
+
+    def test_base_is_origin_head_else_the_first_that_exists(self):
+        self.built()
+        head = self.git("rev-parse", "main")
+        self.git("tag", "origin/main", head)
+        self.assertEqual("main", self.one("base"))
+        self.git("update-ref", "refs/remotes/origin/main", head)
+        self.assertEqual("origin/main", self.one("base"))
+        self.git("update-ref", "refs/remotes/origin/trunk", head)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        self.assertEqual("origin/trunk", self.one("base"))
+
+    def test_ac2_drift(self):
+        tree = self.built()
+        self.assertEqual("none", self.one("drift"))
+        for name in (SPEC, "docs/specs/cw/cw-5-assets/a.svg", "docs/specs/archive/cw/cw-5-assets/b.svg",
+                     "docs/specs/archive/cw/cw-5-state.md", LEDGER):
+            old = ""
+            if name == SPEC:
+                with open(os.path.join(tree, SPEC), encoding="utf-8") as handle:
+                    old = handle.read()
+            self.write(name, old + "more\n", tree)
+        self.commit("Docs", tree)
+        self.assertEqual("none", self.one("drift", cwd=tree))
+        self.write("src/b.py", root=tree)
+        self.write("docs/specs/token-ledger/CW-6.csv", root=tree)
+        self.commit("Later", tree)
+        self.assertEqual("docs/specs/token-ledger/CW-6.csv, src/b.py", self.one("drift", cwd=tree))
+
+    def test_ac2_not_reviewed(self):
+        self.built(review=False)
+        tree = os.path.join(self.tmp, "cw-5")
+        self.write(SPEC, spec("built", review="- Earlier build review: CLEAN on abcd..abcd\n"), tree)
+        self.commit("Built", tree)
+        self.assertEqual("not reviewed", self.one("drift"))
+
+    def test_ac3_the_chunks_table(self):
+        self.built(files=("src/a.py", "src/*.md", "gone.py", "lib/**"), changes=("src/a.py", "src/b.py", "new.py"))
+        facts = self.facts()
+        self.assertEqual(["new.py, src/b.py"], facts["not in the Chunks table"])
+        self.assertEqual(["src/*.md, gone.py, lib/**"], facts["in the Chunks table, not changed"])
+
+    def test_ac3_long_lists_are_cut(self):
+        self.built(changes=["src/a.py", *(f"n{i:02}.py" for i in range(23))])
+        shown = self.one("not in the Chunks table")
+        self.assertEqual(", ".join(f"n{i:02}.py" for i in range(20)) + ", and 3 more", shown)
+
+    def test_ac4_ledger_and_phase_key(self):
+        tree = self.built()
+        header = "timestamp,ticket,phase\n"
+        cases = [([], "none; missing: wf-design, wf-build", "wf-close"),
+                 (["wf-design-s2", "wf-design-s2", "wf-buildx"], "wf-design-s2, wf-buildx; missing: wf-build",
+                  "wf-close"),
+                 (["wf-design", "wf-build", "wf-close"], "wf-design, wf-build, wf-close; missing: none", "wf-close-s2"),
+                 (["wf-build", "wf-close", "wf-close-s2"], "wf-build, wf-close, wf-close-s2; missing: wf-design",
+                  "wf-close-s3")]
+        for phases, ledger, key in cases:
+            with self.subTest(phases):
+                self.write(LEDGER, header + "".join(f"t,CW-5,{phase}\n" for phase in phases), tree)
+                facts = self.facts()
+                self.assertEqual(([ledger], [key]), (facts["ledger"], facts["phase-key"]))
+
+    def test_ac5_rules(self):
+        tree = self.built()
+        long = "- [GIT-1] " + "Read the full ref of a branch, never the short name of it. " * 2
+        self.write("AGENTS.md", f"# Rules\n\n{long}(WF-23)\n- [GIT-2] Cited. (CW-1)\n", tree)
+        os.symlink("AGENTS.md", os.path.join(tree, "CLAUDE.md"))
+        self.write("docs/specs/cw/cw-2-x.md", "---\nticket: CW-2\n---\nCW-1\n", tree)
+        facts = self.facts()
+        self.assertEqual(["WF-23 in CLAUDE.md: [GIT-1] Read the full ref of a branch, never the short name"],
+                         facts["rule never cited"])
+        self.assertNotIn("rule without a check", facts)
+        self.assertNotIn("stale rule mapping", facts)
+        self.write(".claude/guardrails.json", json.dumps({"version": 1, "checks": [
+            {"id": "arch", "run": "true", "rules": ["GIT-2", "ARCH-9"]}]}), tree)
+        facts = self.facts()
+        self.assertEqual(["GIT-1 Read the full ref of a branch, never the short name of it. R"],
+                         facts["rule without a check"])
+        self.assertEqual(["arch: ARCH-9 (unknown id)"], facts["stale rule mapping"])
+
+    def test_ac5_none(self):
+        tree = self.built()
+        self.write(".claude/guardrails.json", json.dumps({"version": 1, "checks": []}), tree)
+        facts = self.facts()
+        for key in ("rule never cited", "rule without a check", "stale rule mapping"):
+            self.assertEqual(["none"], facts[key])
+
+    def test_ac7_a_fact_that_fails(self):
+        tree = self.built(files=("src/a.py",))
+        self.write(".claude/guardrails.json", "{", tree)
+        self.write(LEDGER, root=tree)
+        os.remove(os.path.join(tree, LEDGER))
+        os.makedirs(os.path.join(tree, LEDGER))
+        self.git("branch", "-m", "main", "trunk")
+        facts = self.facts()
+        for key in ("base", "diff", "not in the Chunks table", "in the Chunks table, not changed", "ledger",
+                    "phase-key", "rule without a check", "stale rule mapping"):
+            self.assertTrue(facts[key][0].startswith("not checked: "), (key, facts[key]))
+        self.assertEqual((["none"], ["none"], ["none"]),
+                         (facts["drift"], facts["rule never cited"], facts["temp files"]))
+
+    def test_ac7_already_merged(self):
+        self.built()
+        self.git("merge", "-q", "--no-ff", "-m", "Merge", "cw-5")
+        facts = self.facts()
+        for key in ("diff", "not in the Chunks table", "in the Chunks table, not changed"):
+            self.assertEqual(["not checked: already merged"], facts[key])
+
+    def test_temp_files_of_every_worktree(self):
+        tree = self.built()
+        here = self.write(".claude/workflow/CW-5-pr.md")
+        there = self.write(".claude/workflow/CW-5-notes.md", root=tree)
+        self.write(".claude/workflow/CW-50-pr.md")
+        self.assertEqual(", ".join(sorted([here, there])), self.one("temp files"))
+
+    # the clean-up
+
+    def test_ac8_cleanup(self):
+        tree = self.closed()
+        gone = [self.write(f".claude/workflow/CW-5-{name}", root=tree) for name in
+                ("c4/a.mmd", "commit.txt", "findings.md", "guardrails.json", "guardrails-2.json", "agy-1.md")]
+        gone[0] = os.path.dirname(gone[0])
+        gone.append(self.write(".claude/workflow/CW-5-commit.txt"))
+        context = self.write(".claude/workflow/CW-5-context.json", "{}")
+        kept = self.write(".claude/workflow/CW-5-pr.md")
+        unknown = self.write(".claude/workflow/CW-5-notes.md", root=tree)
+        other = self.write(".claude/workflow/CW-50-commit.txt")
+        outside = self.write("outside/keep.txt", root=self.tmp)
+        link = os.path.join(self.repo, ".claude/workflow/CW-5-c4")
+        os.symlink(os.path.dirname(outside), link)
+        gone.append(link)
+
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual(0, code, lines)
+        self.assertEqual(sorted([f"deleted: {path}" for path in gone + [context]] + [f"kept: {kept}",
+                                f"unknown: {unknown}"]), sorted(lines[:-2]))
+        self.assertEqual([False] * 9, [os.path.lexists(path) for path in gone + [context]])
+        self.assertEqual([True] * 4, [os.path.exists(path) for path in (kept, unknown, other, outside)])
+
+        code, lines = self.run_script("CW-5", "--cleanup", "--pr-open", cwd=tree)
+        self.assertEqual((0, [f"deleted: {kept}", f"unknown: {unknown}"]), (code, lines[:-2]))
+
+    def test_ac8_a_linked_folder_is_not_followed(self):
+        self.closed()
+        outside = self.write("outside/CW-5-commit.txt", root=self.tmp)
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        os.symlink(os.path.dirname(outside), os.path.join(self.repo, ".claude/workflow"))
+        context = self.write("outside/CW-5-context.json", "{}", self.tmp)
+        there = self.write(".claude/workflow/CW-5-context.json", "{}", os.path.join(self.tmp, "cw-5"))
+        shared = self.write(".git/phiwer-workflow/CW-5-context.json", "{}")
+        code, lines = self.run_script("CW-5", "--cleanup")
+        linked = f"{self.repo}/.claude/workflow"
+        self.assertEqual((0, sorted([f"kept: {linked}/CW-5-commit.txt", f"kept: {linked}/CW-5-context.json",
+                                     f"deleted: {there}", f"deleted: {shared}"])), (code, sorted(lines[:-2])))
+        self.assertEqual([True, True, False, False],
+                         [os.path.exists(path) for path in (outside, context, there, shared)])
+
+    def test_ac8_a_link_to_the_folder_of_another_checkout_adds_nothing(self):
+        tree = self.closed()
+        path = self.write(".claude/workflow/CW-5-commit.txt", root=tree)
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        os.symlink(os.path.dirname(path), os.path.join(self.repo, ".claude/workflow"))
+        context = self.write(".claude/workflow/CW-5-context.json", "{}", tree)
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual((0, [f"deleted: {path}", f"deleted: {context}"]), (code, lines[:-2]))
+
+    def test_ac8_a_link_to_the_shared_folder_of_the_contexts(self):
+        self.closed()
+        context = self.write(".git/phiwer-workflow/CW-5-context.json", "{}")
+        os.makedirs(os.path.join(self.repo, ".claude"))
+        os.symlink(os.path.dirname(context), os.path.join(self.repo, ".claude/workflow"))
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual((0, [f"deleted: {context}"]), (code, lines[:-2]))
+
+    def test_ac6_merged_and_stale_worktrees(self):
+        tree = self.closed()
+        stale = self.worktree("cw-16")
+        dirty = self.worktree("cw-17")
+        open_one = self.worktree("cw-18")
+        for path, name in ((stale, "s.py"), (dirty, "d.py"), (open_one, "o.py")):
+            self.write(name, root=path)
+            self.commit("Work", path)
+        self.worktree("empty")
+        detached = self.worktree("detached", "--detach")
+        self.write("x.py", root=detached)
+        head = self.commit("Work", detached)
+        self.commit("Main moves")
+        for branch in ("cw-16", "cw-17", head):
+            self.git("merge", "-q", "--no-ff", "-m", "Merge", branch)
+        self.write("d.py", "changed\n", dirty)
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual((0, ["worktree merged: no", f"stale worktrees: {stale} (cw-16)"]), (code, lines))
+        self.git("merge", "-q", "--no-ff", "-m", "Merge", "cw-5")
+        code, lines = self.run_script("CW-5", "--cleanup", cwd=tree)
+        self.assertEqual((0, ["worktree merged: yes", f"stale worktrees: {stale} (cw-16)"]), (code, lines))
+
+    def test_ac6_the_worktree_of_the_ticket_does_not_follow_the_copy_of_the_spec(self):
+        for name in ("cw-5", "feature"):
+            with self.subTest(name):
+                self.setUp()
+                self.closed(name)
+                self.git("merge", "-q", "--no-ff", "-m", "Merge", name)
+                newer = self.worktree("cw-50")
+                expected = (0, ["worktree merged: yes", "stale worktrees: none"])
+                self.assertEqual(expected, self.run_script("CW-5", "--cleanup"))
+                self.assertEqual(expected, self.run_script("CW-5", "--cleanup", cwd=newer))
+
+    def test_ac6_a_fast_forwarded_worktree_with_the_name_of_the_ticket(self):
+        self.closed()
+        self.git("merge", "-q", "--ff-only", "cw-5")
+        self.assertEqual((0, ["worktree merged: yes", "stale worktrees: none"]),
+                         self.run_script("CW-5", "--cleanup"))
+
+    def test_ac6_a_branch_on_top_of_the_ticket_is_not_its_worktree(self):
+        for name in ("cw-5", "feature"):
+            with self.subTest(name):
+                self.setUp()
+                self.closed(name)
+                self.git("merge", "-q", "--no-ff", "-m", "Merge", name)
+                stacked = self.worktree("next", "-b", "next", name)
+                self.write("n.py", root=stacked)
+                self.commit("Next\n\nWorkflow: CW-6 chunk 1", stacked)
+                self.assertEqual((0, ["worktree merged: yes", "stale worktrees: none"]),
+                                 self.run_script("CW-5", "--cleanup"))
+
+    def test_ac6_the_main_checkout_has_no_merged_line(self):
+        self.write(ARCHIVED, spec("built"))
+        self.commit("CW-5 Close")
+        self.assertEqual((0, ["stale worktrees: none"]), self.run_script("CW-5", "--cleanup"))
+
+    def test_ac6_without_a_base(self):
+        self.closed()
+        self.git("branch", "-m", "main", "trunk")
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual(0, code)
+        self.assertEqual(["worktree merged", "stale worktrees"], [line.split(": ")[0] for line in lines])
+        self.assertTrue(all(": not checked: " in line for line in lines), lines)
+
+    def test_ac9_nothing_is_deleted_in_another_state(self):
+        self.built()
+        kept = self.write(".claude/workflow/CW-5-commit.txt")
+        for args in (("CW-5",), ("CW-6",), ("nonsense",)):
+            with self.subTest(args):
+                _, own = self.run_script(*args, script=TICKET_SCRIPT)
+                self.assertEqual((1, own), self.run_script(*args, "--cleanup", "--pr-open"))
+        self.assertTrue(os.path.exists(kept))
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "needs folder permissions")
+    def test_ac9_a_file_that_cannot_be_deleted(self):
+        tree = self.closed()
+        stuck = self.write(".claude/workflow/CW-5-commit.txt")
+        context = self.write(".claude/workflow/CW-5-context.json", "{}")
+        gone = self.write(".claude/workflow/CW-5-findings.md", root=tree)
+        folder = os.path.dirname(stuck)
+        os.chmod(folder, 0o500)
+        self.addCleanup(os.chmod, folder, 0o700)
+        code, lines = self.run_script("CW-5", "--cleanup")
+        self.assertEqual(1, code, lines)
+        self.assertIn(f"could not delete: {stuck}: Permission denied", lines)
+        self.assertIn(f"deleted: {gone}", lines)
+        self.assertTrue(any(line.startswith(f"could not delete: {context}: ") for line in lines), lines)
+
+
+if __name__ == "__main__":
+    unittest.main()

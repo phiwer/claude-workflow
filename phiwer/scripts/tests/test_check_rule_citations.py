@@ -1,4 +1,5 @@
 """Tests for check-rule-citations.py: which rules count as tagged, and which files can cite them."""
+import importlib.util
 import os
 import subprocess
 import sys
@@ -6,6 +7,9 @@ import tempfile
 import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "check-rule-citations.py"))
+_spec = importlib.util.spec_from_file_location("check_rule_citations", SCRIPT)
+citations = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(citations)
 
 
 class RuleCitationsTests(unittest.TestCase):
@@ -51,6 +55,21 @@ class RuleCitationsTests(unittest.TestCase):
         self.assertEqual(cited("--design-dir", "specs"), ("TRA-2", "1"))
         self.assertEqual(cited("--design-dir", "specs", "--archive-dir", "docs/specs/archive"), ("TRA-2, TRA-4", "2"))
         self.assertEqual(cited("--design-dir", "docs/specs"), ("TRA-4", "1"))
+
+    def test_never_cited_agrees_with_the_printed_report(self):
+        self.write("AGENTS.md", "- [GIT-1] Read the full ref. (TRA-9)\n- Lock it. (TRA-1)\n- Both. (TRA-9)\n")
+        self.write("specs/tra/tra-2-x.md", "---\nticket: TRA-2\n---\nTRA-1\n")
+        files = [os.path.join(self.root, name) for name in ("CLAUDE.md", "AGENTS.md")]
+        found = citations.never_cited(files, os.path.join(self.root, "specs"))
+        self.assertEqual([("ORD-5", files[0], "CLAUDE.md: Lock the order."),
+                          ("TRA-9", files[1], "AGENTS.md: [GIT-1] Read the full ref."),
+                          ("TRA-9", files[1], "AGENTS.md: Both.")], found)
+        result = subprocess.run([sys.executable, SCRIPT, "--rules", *files, "--design-dir", "specs"], cwd=self.root,
+                                stdout=subprocess.PIPE, check=True)
+        rows = [line.strip("| ").split(" | ") for line in result.stdout.decode().splitlines()
+                if line.startswith("| ") and not line.startswith("| Origin")]
+        self.assertEqual([(ticket, label) for ticket, _, label in found],
+                         [(row[0], row[1]) for row in rows if row[3] == "0"])
 
     def test_nothing_to_report(self):
         self.write("CLAUDE.md", "- No tag.\n")
