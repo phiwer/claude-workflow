@@ -36,6 +36,10 @@ A commit that takes a file under `.claude/workflow/` or `.claude/worktrees/` is 
 - **Expected sizes:** 1 to 5 globs; up to a few hundred changed files, hashed twice instead of once.
 - **Decided by:** Philip, 2027-01-01
 
+`/wf-init` always writes `freePaths`, also when the spec folder is the default: the list replaces the default, and a roadmap added later would
+else drop the specs. A build whose spec folder is not free asks the user to add it to `freePaths` and to commit that in its branch
+(`guardrails-build.md`).
+
 ### Alternatives
 - Only the default folder, without a key: lost because every roadmap commit would need a pass.
 - Commit `project-config.json`: lost because it also holds settings of one machine.
@@ -290,7 +294,7 @@ until the order in `judge()` changes.
 ### Chunk progress
 - [x] Chunk 1: Free paths from the config in HEAD (attempts: 2)
 - [x] Chunk 2: A Workflow line needs its pass, and temp folders are refused
-- [ ] Chunk 3: Setup, docs and version
+- [x] Chunk 3: Setup, docs and version
 
 ## As-built
 
@@ -299,3 +303,5 @@ until the order in `judge()` changes.
 - Chunk 2: `left_out_refusal` and the temp folder check share a helper, `paths_refusal`, so that both name at most 10 files in the same way.
 - Chunk 2, not seen failing: `TempFolderTests.test_a_commit_that_leaves_it_out_is_judged_as_before` and
   `RecordTests.test_no_record_when_nothing_changed`: behaviour that stays as it is.
+- Chunk 3: the tests also cover the close-out of `/wf-close` and the roadmap and ledger of a small ticket, because those instructions decide
+  whether the gate refuses the commit.
