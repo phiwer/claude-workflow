@@ -214,13 +214,16 @@ Sections, in this order:
 
 - **Labels of Decision:** Placement, Responsibility, Because, Downside, Public interfaces, Expected sizes, Decided by; ADRs is optional. Above them stands the approach in prose, below
   them Alternatives (the rejected placement first), `### Assumptions` (only what is not proven; optional) and the diagrams.
+  The prose is not checked, but the placeholder that the templates have there is refused when it is left.
 - **Interfaces and details** starts with the line `Discovery: … Earlier specs: …`. The extra sections of the domain and frontend templates
   become `###` headings in it. With nothing to say it holds `None.`
 - **As-built** of a `built` spec has text above its first `###` heading, then `### Accepted gaps` if there are any, then `### Retrospective` with
-  text. Later lines go above the first `###` heading. `check-docs.py` checks the text and the Retrospective.
+  text. Later lines go above the first `###` heading. `check-docs.py` checks the text and the Retrospective,
+  not the order of the two headings.
 - **Frontmatter:** `updated` goes from specs and stays required in ADRs. `unread: AC4, chunk 2` is optional.
 - **A draft section in an `approved` or `built` spec:** `Gates: only in a draft`. A `superseded` one may have it.
 - **Length:** medium 600 and 1,500 words, large 1,000 and 3,000. Counted as today, without diagrams, tables and code.
+  Impact ends at a table, a heading, "Chunk notes:" or the next label that is not indented.
 
 ```
 spec: OK (540 words to approve, 900 with the details)
@@ -277,7 +280,7 @@ Chunk notes: 2 and 3 need 1; 3 needs 2. This spec keeps its old sections, also i
 script tests before the push.
 
 ### Chunk progress
-- [ ] Chunk 1: The definition, the scripts that read it, and the templates
+- [x] Chunk 1: The definition, the scripts that read it, and the templates
 - [ ] Chunk 2: The close without the token table
 - [ ] Chunk 3: Design skill, agents, references and version
 
@@ -294,3 +297,12 @@ None
 - [x] 7. Architecture decision made by the user
 
 ## As-built
+
+- Chunk 1: `run-guardrails.py` and `ticket.py` call the table "Chunks table" in their messages; `parse_implementation_table` keeps its name, since
+  renaming functions is out of scope.
+- Chunk 1: `check-spec.py` reads the chunk ticks only under `### Chunk progress`, the one place where `ticket.py` reads them; before, ticks anywhere in
+  the section counted.
+- Chunk 1: an empty Impact, Out of scope or Stop if no longer passes because a table or another label follows it.
+- Chunk 1, not seen failing: `CheckSpecTests`, the cases about Alternatives, labels, Rollout, Gates and word limits: first they failed only because every
+  section name was unknown; each was seen failing afterwards with its check taken out.
+- Chunk 1, not seen failing: `C4SectionTests.test_without_a_diagram_it_prints_nothing`: the exit code was 1 before too.
