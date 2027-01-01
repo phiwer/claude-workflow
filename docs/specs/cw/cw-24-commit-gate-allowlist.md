@@ -316,7 +316,7 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 ### Chunk progress
 - [x] Chunk 1: Read one form of a commit
 - [x] Chunk 2: Refuse a commit of a part
-- [ ] Chunk 3: Docs and version
+- [x] Chunk 3: Docs and version
 
 ## As-built
 - Chunk 1: the dry run also gets `-c core.splitIndex=false`, because git otherwise writes a sharedindex file into the repo (AC7).
@@ -333,3 +333,6 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
   goes before `diff.ignoreSubmodules` and a submodule with changed files then blocked every commit (AC15).
 - Chunk 2: only a file that `git status` shows counts as left out, because the pass does not cover a hidden one, such as a submodule with
   `diff.ignoreSubmodules=all`; this also drops the paths under `DROPPED_PREFIXES`.
+- Chunk 3: the version is 7.5.0, because `origin/main` is at 7.4.0 since CW-22 was merged.
+- Open for AC13: if `/usr/bin/git commit` does not start the hook, add it to the limits in `phiwer/references/guardrails.md` and
+  `docs/guide/guardrails-reference.md`; they do not name it yet.
