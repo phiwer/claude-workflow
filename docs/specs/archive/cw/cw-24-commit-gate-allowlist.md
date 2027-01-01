@@ -1,7 +1,7 @@
 ---
 title: Let the commit gate accept one simple form of a commit
 ticket: CW-24
-status: approved
+status: built
 superseded-by:
 tier: large
 implementer: opus
@@ -318,6 +318,7 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - [x] Chunk 2: Refuse a commit of a part
 - [x] Chunk 3: Docs and version
 - Build review: CLEAN after 1 pass(es) on 34aed2f..60c7a0d; `python3 -m unittest discover -s phiwer/scripts/tests` (356), `check-version.py origin/main`, `check-docs.py`, `check-spec.py`, `claude plugin validate phiwer` green; main: merged 34aed2f
+- Build review: CLEAN after 1 pass(es) on 1ef9e3a..14fe38c (the fix of the close: two limits in the docs); `python3 -m unittest discover -s phiwer/scripts/tests` (356), `check-version.py origin/main`, `check-docs.py`, `check-spec.py`, `claude plugin validate phiwer` green; main: merged 0a9d120 after the review (CW-19), all commands green again on 1453d7a (392 tests)
 
 ## As-built
 - Chunk 1: the dry run also gets `-c core.splitIndex=false`, because git otherwise writes a sharedindex file into the repo (AC7).
@@ -334,7 +335,10 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
   goes before `diff.ignoreSubmodules` and a submodule with changed files then blocked every commit (AC15).
 - Chunk 2: only a file that `git status` shows counts as left out, because the pass does not cover a hidden one, such as a submodule with
   `diff.ignoreSubmodules=all`; this also drops the paths under `DROPPED_PREFIXES`.
-- Chunk 3: the version is 7.5.0, because `origin/main` is at 7.4.0 since CW-22 was merged.
+- The version is 7.6.0, not 7.4.0: CW-22 took 7.4.0 and CW-19 took 7.5.0 while this ticket was built.
+- Close: `main` with CW-19 was merged after the review. No reviewer read that merge; it had no conflict, only the version was set by hand, and the
+  commit commands in the changed skills still have the form.
+- Close: also changed, not in the Chunks table: `ROADMAP.md` (CW-24 ticked), the token ledger, and a line in the specs of CW-4 and CW-6.
 - AC13, run on 2027-01-01 with `claude -p --plugin-dir phiwer` (Claude Code 2.1.358) in throwaway repos with guardrails, and accepted by
   Philip: an implementer committed its chunk (with `-m`, because that session could not write under `.claude/`; the command with `-F` went on in a
   session of its own), and Claude got through after a refused `git commit -am`. `/usr/bin/git commit -am` was made without a pass: `hooks.json` starts the gate only for
@@ -342,3 +346,13 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - Build review, minor: with `core.fileMode=false`, a mode that was staged by hand (`git update-index --chmod`) is still committed although it
   is not on disk. A limit too, in the same two files.
 - Build review, nit: a submodule with `=` in its name and its own `ignore` setting can block the commit when it has changed files.
+
+### Retrospective
+- **Gaps:** no chunk stopped. The implementer of chunk 1 compared the gate with real bash and zsh on random commands and found three commits that it
+  missed; the goldfish and the critic, who only read the text, had not. The review found that a limit had been taken out of the docs although it still held.
+- **Went well:** the allowlist ended at 471 lines in place of 704, and the review found no way around the form itself. The manual check ran headless, so
+  the user only had to judge the result.
+- **To change:** the script was tested on `/usr/bin/git commit`, but the hook never starts for it. Only the manual check, after the build, showed that: what
+  starts the gate (`if` in `hooks.json`) should be tried while designing, since it decides what the gate can see.
+- The version clashed twice with tickets built at the same time, as in WF-2. No rule: `check-version.py` in the CI catches it.
+- Seen once: a limit removed from the docs because the code around it changed, without a check that it was gone.

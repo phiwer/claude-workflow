@@ -321,6 +321,7 @@ Chunk notes: 2 needs 1.
   in a subagent. The user confirmed the question for a protected file in auto mode.
 - Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-9 added, CW-4 ticked) and the token ledger.
 - Changed by CW-6 (`docs/specs/archive/cw/cw-6-implementers-commit.md`): the gate also compares the `Workflow:` lines of the message with the chunk that the pass was for, and refuses a message that it cannot read. The move of docs from before 2.5 is gone.
+- Changed by CW-24 (`docs/specs/archive/cw/cw-24-commit-gate-allowlist.md`): the gate no longer imitates a shell; it accepts one form of a commit and refuses every other. Less may come before a commit and nothing after it, and a commit of only a part of what passed is refused.
 
 ## Retrospective
 - **Gaps:** the implementer found common commands that are refused and four ways past the gate that the doc did not name; the build review found two
