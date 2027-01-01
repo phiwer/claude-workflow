@@ -271,7 +271,7 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 - Build review: CLEAN after 1 pass(es) on e55b2fe..534d8aa; `python3 -m unittest discover -s phiwer/scripts/tests` (383) and `python3 .github/check-version.py origin/main` green, on Python 3.14 and 3.10
 
 ## As-built
-- Version 7.5.0, not 7.4.0: CW-22 released 7.4.0 on `main` first. CW-20's branch also has 7.4.0 and needs its own number when it merges.
+- Version 7.5.0, not 7.4.0: CW-22 released 7.4.0 on `main` first.
 - `ROADMAP.md` is not in the Chunks table: CW-26 was added to it on this branch.
 - When a linked folder holds the context file, `close-check.py` loads `record-token-usage.py` and runs its clean-up without the linked
   folders, instead of running the command: the command has no option for that and deletes through the link.
