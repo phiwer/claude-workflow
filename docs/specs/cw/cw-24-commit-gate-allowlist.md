@@ -6,7 +6,7 @@ superseded-by:
 tier: large
 implementer: opus
 implementer_effort: high
-unread: Decision, AC12, AC13, AC14, Default, Scope, Interfaces
+unread: Decision, AC12, AC13, AC14, Default, Scope, Interfaces, Impact, chunk 3
 ---
 
 # Let the commit gate accept one simple form of a commit
@@ -291,8 +291,8 @@ It names at most 10 files, then how many more there are.
 
 ## Chunks
 - **Impact:** `Splitter`, `Part`, `Heredoc`, `Commit`, `find_commits`, `read_options`, `named_paths`, `all_free`, `message_lines` and the constants for them go or change: used only in
-  `commit_gate.py` and `test_commit_gate.py` (chunk 1). `REVIEWED_OPTIONS` goes (chunk 1). The limits in `guardrails.md` and `README.md`: chunk 3. The commands in
-  `wf-design`, `wf-build` and `wf-close` have the form already, so they stay. `docs/guide/` in the main checkout also describes the gate, but is not committed: the user's.
+  `commit_gate.py` and `test_commit_gate.py` (chunk 1). `REVIEWED_OPTIONS` goes (chunk 1). The limits in `phiwer/references/guardrails.md` and in the guide: chunk 3. The commands in
+  `wf-design`, `wf-build` and `wf-close` have the form already, so they stay. The other mentions in `docs/guide/` and `README.md` stay true.
 
 | Chunk | File | Change | For |
 |-------|------|--------|-----|
@@ -303,8 +303,10 @@ It names at most 10 files, then how many more there are.
 | 3 | `phiwer/references/guardrails.md` | "The commit gate": the form, what is refused, the shorter limits | AC2, AC5 |
 | 3 | `phiwer/references/guardrails-build.md` | "Every commit": nothing after the commit either, and every changed file in it | AC2, AC5 |
 | 3 | `phiwer/agents/implementer.md` | "Commit": nothing after the commit either | AC13 |
-| 3 | `README.md` | "The commit gate" and "Limits" under Guardrails | AC2, AC5 |
-| 3 | `phiwer/.claude-plugin/plugin.json` | version 7.3.0 | AC13 |
+| 3 | `docs/guide/guardrails.md` | "The commit gate": the form, and a commit holds everything that passed | AC2, AC5 |
+| 3 | `docs/guide/guardrails-reference.md` | "The commit gate" and the limits: the form, what is refused, the shorter limits | AC2, AC5 |
+| 3 | `docs/guide/quick-start.md` | the row "A commit is refused": also a command in another form, or a file left out | AC2, AC5 |
+| 3 | `phiwer/.claude-plugin/plugin.json` | the next minor version after the one on `main` (7.4.0 if that is 7.3.0) | AC13 |
 
 Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a valid pass, so that it can't be refused for another reason.
 
