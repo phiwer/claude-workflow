@@ -105,7 +105,9 @@ when the ticket starts; a small ticket has no spec in the repo.
   cache-read (5.2M–8.4M Opus tokens) in CW-19 and CW-24. Tighten Step 4 (and Step 5): read directly only for 1–2 small
   already-known files (or the spec itself); dispatch `phiwer:researcher` (Sonnet) in parallel for codebase exploration,
   impact searches across callers/tests/docs, and reading earlier specs or ADRs. Needs CW-23 (avoids `wf-design/SKILL.md`
-  overlap and keeps it within CW-23's byte cap).
+  overlap and keeps it within CW-23's byte cap). Added 2027-01-01: no researcher ran in any of the ten CW designs from
+  CW-3 to CW-24, and eleven design sessions read about 2.7 MB of command output themselves. A sentence in a prompt did
+  not hold for CW-12 (the mistake came back in CW-19), so judge this ticket by the counts of CW-39.
 - [ ] **CW-28** (small): resolve Minor review findings once inside `/wf-build` so they stop spilling into `/wf-close`. In
   five consecutive tickets (CW-8, CW-9, CW-13, CW-19, CW-24), `/wf-build` marked the review `CLEAN` and `/wf-close` then
   dispatched a second `implementer`, `code-reviewer` and test runner to fix Minor findings or small doc polish (472k–862k
@@ -129,7 +131,180 @@ when the ticket starts; a small ticket has no spec in the repo.
   still ran two full critic + two full goldfish rounds (1.1M subagent tokens plus extra Opus Elephant turns). Keep full-pair
   Round 2 for `large` (and after `UNCLEAR`), but for `medium` allow Round 2 to run only the reader whose concern changed, or
   skip Round 2 when fixes are local clarifications that do not change placement, public interfaces or acceptance criteria.
-  Needs CW-23 and CW-27.
+  Needs CW-23 and CW-27. Added 2027-01-01: the second round found new Majors in two of four medium designs (CW-13, CW-19)
+  and none in the other two (CW-9, CW-23), so decide by what the first round found and not by the tier alone; the numbers
+  are in CW-43.
+- [ ] **CW-32** (small): the ledger says which plugin ran, and what the critic found. The sessions of CW-19, CW-23 and CW-24
+  loaded the plugin from the cache at 7.0.2 or 7.1.0 (`Base directory for this skill` in their transcripts) while `main`
+  went from 7.2.0 to 7.6.0, so none of CW-15 to CW-24 has run in a ticket, and no row shows it. The `outcomes` column is
+  empty for 14 of 22 `code-reviewer` dispatches because old copies of the script wrote those rows; today's `OUTCOME_RE`
+  finds all 22. In `record-token-usage.py`, add a `plugin_version` column to `LEDGER_HEADER`, read from
+  `.claude-plugin/plugin.json` next to the script; rows from before stay empty. Give `phiwer/agents/critic.md` one fixed
+  last line, `Findings: <n> Blocker, <n> Major, <n> Minor, <n> Nit` (its reports have three spellings and no verdict word,
+  so 0 of 15 critic dispatches have an outcome), and record its Blocker and Major counts in `outcomes`. Take the `model`
+  of a phase row from the responses of that phase, not from the whole session (`_extract_primary_model`). Done when a new
+  row names the version and a critic row its counts. Needs CW-23, which changes the same script.
+- [ ] **CW-33** (medium): the commit gate takes its free paths from a commit, and a `Workflow:` line always needs its pass.
+  Three ways to commit without a pass, each tried in a scratch repo with guardrails. (1) `free_paths()` in
+  `run-guardrails.py` reads `specDir` and `roadmapFile` from `.claude/workflow/project-config.json`, which git ignores and
+  no run judges: with a changed `src/a.txt` and no pass, `git add -A && git commit -m x` is refused; once
+  `{"specDir":"src"}` is written to that file, the same command goes on. `docs/guide/guardrails-reference.md` says that
+  the script reads "from commits, never from the working tree". (2) In `judge()` of `commit_gate.py`, a commit that names
+  only free paths returns before `check_lines()`, so
+  `git add -- ROADMAP.md && git commit -m note -m 'Workflow: CW-1 chunk 2' -- ROADMAP.md` goes on and `ticket.py` counts
+  chunk 2 as done. A test pins this, for a chunk that changes only free files. (3) A file under `.claude/workflow/` or
+  `.claude/worktrees/` (`DROPPED_PREFIXES`) that the commit takes is never judged, when git does not ignore the folder.
+  Decide where the free paths come from: keys in `.claude/guardrails.json` of `HEAD`, which `/wf-init` writes (proposed),
+  or the default folder only. Let a `Workflow:` line go on with free paths only when every File cell of that chunk is a
+  free path, and refuse a taken file under a dropped prefix. A test for each; update `phiwer/references/guardrails.md` and
+  the guide. Needs CW-23, which changes `guardrails-setup.md`.
+- [ ] **CW-34** (small): `run-guardrails.py` gives a verdict where it crashes or fails wrongly today. (1) A changed file
+  whose name is not UTF-8 makes `write_report()` raise `UnicodeEncodeError`, and one that cannot be read (`chmod 000`) a
+  `PermissionError`: a traceback, exit 1 and a cut-off report, where the contract says exit 2 with an `error` report. Such
+  a tree can never pass. (2) `grow_only_failures()` takes an append to a test file without a final newline for a removed
+  line (`printf 'one\ntwo' > t`, commit, `printf '\nthree\n' >> t` gives `grow-only`, -1 lines), which an implementer
+  cannot repair: pass when the old content is the start of the new. (3) A `--report` path that `git status` shows makes
+  its own pass invalid, since the state is taken before the report is written: refuse such a path. A test for each. Needs
+  CW-33, which changes the same script.
+- [ ] **CW-35** (medium): start the commit gate for every command that can commit, and name the Claude Code version that it
+  needs. `hooks.json` starts the gate only for `"if": "Bash(git *)"`. Claude Code's docs call that filter best-effort:
+  each part of a compound command is checked and a leading `VAR=value` is dropped, but they say nothing about `env git`,
+  `command git`, `/usr/bin/git`, `(git …)`, `time`, `nohup`, `exec` or `xargs`. AC13 of CW-24 showed that
+  `/usr/bin/git commit -am` is made without a pass, although `commit_gate.py` refuses it, and the other forms, when it gets
+  them (exit 2). As the retrospective of CW-24 asks, try it before the design is settled: a headless run as in AC13
+  (`claude -p --plugin-dir phiwer`, with a hook that logs what it gets) for each of those forms. Then decide: no `if` at
+  all, with an early exit in the gate before it loads `run-guardrails.py` (one call took 100 to 280 ms on a busy machine),
+  or more hook entries with wider patterns. Without `if`, a missing `python3` refuses every Bash command and not only git,
+  in every repo (`onFailure: block`): say how that is kept apart. By its docs, `onFailure` needs Claude Code 2.1.295 or
+  later, and an older one lets the command go on when the hook fails: check that, and name the lowest version in
+  `README.md` and `docs/guide/quick-start.md`. Manual criterion: the same run with the new `hooks.json`. Needs CW-33.
+- [ ] **CW-36** (small): `close-check.py` reports the ticket's own drift, and its facts on the default branch too.
+  (1) `drift()` runs `git diff {head-sha} HEAD`, so a merge of `main` after the review counts: a replay of the close of
+  CW-24 lists 17 files, none of them its own, and `/wf-close` Step 1 then asks for a review of them (As-built of CW-24: "No
+  reviewer read that merge"). List the files of the first-parent commits that are no merges, and name a merge of the base
+  on a line of its own. (2) `changes()` raises "already merged" when `HEAD` is in the base, so a ticket that was built on
+  the default branch gets `diff: not checked` and no lines about the Chunks table, and a file outside the plan is never
+  named: fall back to the `{base-sha}` of the review line, or to the parent of the ticket's first commit. (3) `run()`
+  ignores an option that it does not know (`--clean-up` prints the report, exit 0): refuse it. Needs CW-30, which changes
+  the same script.
+- [ ] **CW-37** (medium): `ticket.py` finds a ticket that is not checked out, or that was merged as one commit.
+  (1) `docs_in()` reads only the folders of the worktrees on disk. Without worktrees, which is the default: an approved
+  doc on branch `cw-5`, with `main` checked out, gives `state: none` and `next: /wf-design`, which starts a new design;
+  with the chunks on a branch whose worktree is gone, `/wf-build` builds them again on `main`. (2) `newest()` wants one
+  copy with every commit of the ticket, so after a squash or rebase merge the state is `unclear` ("the copies of the doc
+  have diverged") and `close-check.py --cleanup` exits 1; `merged()` and `stale_worktrees()` ask `is_ancestor`, so such a
+  worktree never counts as merged or stale. (3) `judge()` says `closed` at the first of the two commits of `/wf-close`
+  Step 7, and the skill goes on only with `built`: a close that stops there cannot resume its rule commit, pull request
+  and clean-up. (4) `progress_lines()`, and `_table_rows()` of `run-guardrails.py`, take the first `## Chunks`, also inside
+  a code block: a fenced sample with a ticked chunk and a `Build review: CLEAN` line makes an unbuilt spec `built`. Read
+  the sections as `check-docs.py` does. (5) One worktree with a broken `.git` link makes every ticket `unclear`. (6) A
+  ticket without a spec is `state: none` although commits have its ID (11 of 21 finished CW tickets): print
+  `commits: <n>`, and let `--cleanup` remove its temp files (five `*-pr.md` of small tickets are left in
+  `.claude/workflow/`). Decide how far to look (`git log --all --grep`, `for-each-ref`), and whether a newer copy on a
+  branch gives a `hint:` line or changes the state. Needs CW-34 and CW-36.
+- [ ] **CW-38** (medium): the ledger counts the whole phase, and each response once. (1) Each skill records before its last
+  steps (`/wf-close` Step 6 before Step 7, `/wf-design` Step 8 item 1, `/wf-build` Step 3 item 1), and what follows is in
+  no row: about a quarter of the tokens of the 23 recorded sessions, and most of a close (the `wf-close` row of CW-5 has
+  104,599 tokens, and 1.68M follow it). `docs/guide/configuration.md` says "main session plus every subagent", and the
+  target of CW-19 for a close cannot be judged. (2) `_record()` reads the live transcript four times while the response
+  that called it is still being written: 8 of 33 record calls are off by one response (179,076 tokens of CW-6 and 94,482
+  of CW-24 are in both build and close). (3) `_total()` takes `ALL_PHASES_TOTAL` from the context JSON by the name of the
+  phase, and that row has `scope=phase`, so a sum over the phase rows counts a closed ticket twice. Decide: record as the
+  very last step, or give what no phase owns to the session's next record, or to the clean-up, as a row `<phase>-tail`.
+  Read each file once. Compute the total from the CSV, and drop the context JSON with `--context`, `--cleanup` and
+  `_merge_stray_contexts`; say what then keeps a response from being counted twice, and who deletes it (26
+  `token-session-*.json` and one `discovery-*.context.json` are left in `.claude/workflow/`). Done when the rows of a
+  session equal a recount from its transcript. Needs CW-32.
+- [ ] **CW-39** (small): a report of what ran, against what the plugin says. `test_plugin.py` checks with about 150
+  assertions that the prompts say something, not that a session does it (retrospectives of CW-6 and CW-7). The ledger has
+  the facts, and read by hand it showed: no `phiwer:researcher` in ten designs, 9 of 10 builds on Opus, the test runner on
+  the session's model where the skill says `haiku`, and a second review round in 5 of 5 designs. Add a script, or
+  `--mode report` of `record-token-usage.py`, that reads only the CSVs and prints for a ticket: the plugin version, the
+  model of each phase, the dispatches by agent and model, the outcomes with the critic's counts, and a `differs:` line for
+  each fact that is not what the plugin states (the model in an agent's frontmatter, the phase models, a design without a
+  researcher, an empty outcome). Decide whether `/wf-close` shows it before the retrospective. A fact that the CSV lacks
+  and `_breakdown()` can count in the same pass may get a column, such as the bytes of command output that the main
+  session of a design read (2.7 MB in eleven designs), by which CW-27 can be judged. CW-25 then removes the sentence tests
+  that a fact covers. Needs CW-38.
+- [ ] **CW-40** (small): no two tickets take the same version. A spec names its version when it is designed, and tickets
+  are built side by side: 7.2.0 (CW-16, CW-21), 7.4.0 (CW-19, CW-22) and 7.5.0 (CW-19, CW-24) were each taken twice on
+  2027-01-01 and set by hand in a merge, and chunk 4 of CW-23 names 7.6.0 while `main` is at 7.7.0.
+  `.github/workflows/test.yml` runs on `push` only, so a branch that was green stays green when `main` moves: two branches
+  that both go from 1.9.0 to 1.10.0 pass, and `main` fails after the second merge. Decide between: (a) no spec names a
+  version, it is set at the close, after `main` is merged, one step above the base, and the workflow also runs on
+  `pull_request`; or (b) a workflow on `main` raises the version after each merge that changes the plugin, and
+  `check-version.py` fails a branch that touches it. Say where the convention stands: a check before a line in
+  `AGENTS.md`. `check-version.py` also gives exit 2 for a version with a suffix. No prereqs.
+- [ ] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
+  small. Seven changed four files or more, where `tiers.md` says "a couple of files"; ten have no ledger, since CW-22 made
+  the record a choice; and CW-18 was ticked although the `run-agy.py` retry that its entry names was not built (now in
+  CW-30). In the small path of `/wf-design` (Step 2; `references/small-ticket.md` after CW-23): before the commit, list
+  each thing that the description or the roadmap entry asks for as done, or as left out with the reason; show the list,
+  put it in the commit message, and tick the roadmap only when nothing is left out without the user's yes. Record the
+  tokens by default, in one call. In `tiers.md`: a tier in the roadmap is a proposal, and a ticket that names more than
+  three things to do, or changes more than four files, tests not counted, is proposed as medium or as two. Needs CW-23.
+- [ ] **CW-42** (small): this repo builds with its own guardrails. `HEAD` has had no `.claude/guardrails.json` since 5.0.0
+  (`88ff5f6`), so `ticket.py` says `guardrails: inactive` for every ticket: the gate and the runner, 1,441 lines with
+  1,799 lines of tests and three tickets (CW-4, CW-6, CW-24), have never judged a build of this repo, and the allowlist of
+  7.6.0 has run only in throwaway repos. CW-24 found `/usr/bin/git` only in a live run. (1) Run the test files side by
+  side, in a small runner that CI uses too: 392 tests take about four minutes in a row, `test_commit_gate.py` alone 88 to
+  146 s, and an implementer runs the checks at every attempt. (2) Write the config as `references/guardrails-setup.md`
+  says: the docs check and the tests; `AGENTS.md`, `CLAUDE.md` and `.github/**` protected; decide on `growOnlyPaths` for
+  `phiwer/scripts/tests/**` (specs already write `may change existing tests`). The user commits the config outside Claude.
+  (3) For the next two tickets, the retrospective counts the refusals by kind, the form of a command or a missing pass:
+  in the transcripts of another project, with the older gate, about 16 of 19 were about the form. Needs CW-33, CW-34 and
+  CW-40.
+- [ ] **CW-43** (medium): a design review that ends when it stops finding things, and leaves nothing important unread. In
+  the five designs since the rule of CW-7, the second round always ran, and brought new Majors in three (Majors of the
+  critics in round 1 and round 2: CW-9 1 and 0, CW-13 1 and 1, CW-19 2 and 2, CW-23 1 and 0, CW-24 7 and 5 with two
+  critics); the goldfish still said `GAPS` in three. A fix brings new findings and there is no third round, so every spec
+  since `unread:` exists has it: CW-19, CW-23, and CW-24, a large ticket, with Decision and Scope unread. The readers were
+  about a sixth of the recorded cost of ten tickets (an estimate), six retrospectives say that they missed what running
+  the code found, and implementers settled 5, 9 and 8 gaps in CW-8, CW-9 and CW-13 without a stop. In `/wf-design` Step 5,
+  `critic.md` and `gates.md`: (1) in a second round the critic reports Blocker and Major only (its reports there still
+  have 2 to 5 Minors); (2) when the second round has as many Majors as the first, or the goldfish as many guesses, say
+  that the doc is not getting better, and offer to split, to accept, or to have named parts read once more; (3) for a
+  large ticket, Decision, Scope and the acceptance criteria may not be `unread:` at the approval: one goldfish reads those
+  parts. Decide whether (3) is a third round, which CW-7 ruled out. (4) The line of gate 6 keeps the counts of each round,
+  and CW-31 is tried on every second medium ticket and judged by the `Gap:` lines and the review findings of the build.
+  Needs CW-31 and CW-32.
+- [ ] **CW-44** (small): one question for the plan of a design. In 22 sessions, 149 of 156 answers were the first,
+  recommended option: tier 10 of 10, placement 11 of 11, critic 5 of 5, implementer 9 of 9, branch 5 of 5, approval 11 of
+  11. A ticket asks 13 to 20 questions (CW-24: 20). In `/wf-design`, ask for the tier, the branch and the readers (a critic
+  or not) in one question, with the proposed plan first and an option to change a part. Name the implementer's model and
+  effort in the text of the approval, without a question of its own: "Change something first" covers it. Keep as
+  questions of their own: the problem, the placement (gate 7), findings that need a decision, the approval, and the pull
+  request, which stays after the approval because a push needs the user's key. Done when a medium design that takes every
+  proposal asks five questions besides those about its findings. Needs CW-43, which changes the same steps.
+- [ ] **CW-45** (small): `run-agy.py` reads a verdict as the agents write it, or `agy` goes. Decide that first: this
+  checkout's config sets no role for `agy` today, its reviews of CW-8 and CW-13 confirmed five findings of its own, all
+  Minor, and it gave no report in two of its three runs in CW-9. If it goes: `run-agy.py`, `references/agy.md`, its lines
+  in the skills, its question in `/wf-init` and its part of the guide, and CW-30 keeps only `close-check.py`. If it stays:
+  `VERDICTS["critic"]` is in lower case and wants "blocker" before "major", so `Findings: 0 Blocker, 2 Major, …` and
+  `Blocker: 0, Major: 0, …` count as no report (14 of 31 critic reports in local transcripts). `VERDICTS["code-reviewer"]`
+  is found anywhere and `find_verdict()` takes the last match, so `**Verdict:** VIOLATIONS: 2 …` followed by "not CLEAN
+  until …" is printed as `CLEAN`, and so is a report that only says "CLEANUP", against `agy.md` ("never counts as a clean
+  one"). Read the verdict from its own line, as `OUTCOME_RE` does. The script waits `--timeout` plus 30 s, which with the
+  570 of `agy.md` is the longest that a Bash call may take, and a `--doc` that does not exist gives a traceback and exit
+  1, where `agy.md` knows 0 and 2. Needs CW-30 and CW-32.
+- [ ] **CW-46** (small): four fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
+  takes `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reports them as never cited, which the prefixes of
+  CW-30 do not cover: count a tag only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skips a doc with
+  `ticket: CW-6  # note`. (2) `check-rule-coverage.py`: `adr_status()` reads fewer forms than `parse()` of `list-adrs.py`
+  (`**Status:** Superseded`, `- Status: deprecated`, `### Status`), so it lists a superseded ADR as active; CW-18 aligned
+  only the prefixes. One reader for both. (3) `archive-spec.py`, run from a subfolder, archives into that subfolder and
+  corrects no link, and it moves a doc from outside `--spec-dir` into the archive: work from the root of the repo, and
+  refuse the second. (4) `check-spec.py` takes `<https://…>` for a placeholder that was left, and `status: "approved"` or
+  a byte order mark is read by `ticket.py` and refused by `check-docs.py`: one reading of the frontmatter. At the end,
+  name each of the four as done or not: CW-18 lost one. Needs CW-30.
+- [ ] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
+  project's `.claude/agents/compliance-reviewer.md`, and `code-reviewer.md` the "Constitution Alignment" sections of
+  project agents: both are from the agents that `/wf-init` wrote until CW-8. Remove them, or describe them under "Project
+  agents" in `docs/guide/configuration.md`. In `docs/guide/upgrading.md`, the link called "Config" leads to the sections
+  of a spec. The gate's limits stand twice, written by hand, in `phiwer/references/guardrails.md` and
+  `docs/guide/guardrails-reference.md`, and no test compares them; the review of CW-24 found a limit that was taken out
+  although it still held. Add a test that each limit of the reference has its line in the guide, or let the guide link to
+  it. Needs CW-28 and CW-35, which change the same files.
 
 ## Parallel waves
 
@@ -142,6 +317,19 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 - **Wave 4:** CW-27 (after CW-23), CW-28 (after CW-23)
 - **Wave 5:** CW-31 (after CW-23, CW-27)
 - **Wave 6:** CW-25 (after CW-23; best run after CW-27, CW-28, CW-29 and CW-31 to avoid `test_plugin.py` churn)
+
+CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01. By what they wait
+for:
+
+- **After CW-23 and CW-30:** CW-32, CW-33, CW-36, CW-40 (no prereqs), CW-41, CW-46
+- **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
+  CW-30, CW-32)
+- **Then:** CW-37 (after CW-34, CW-36), CW-39 (after CW-38), CW-42 (after CW-33, CW-34, CW-40), CW-43 (after CW-31,
+  CW-32), CW-47 (after CW-28, CW-35)
+- **Last:** CW-44 (after CW-43)
+
+The ledgers that CW-27, CW-28 and CW-31 cite were written by sessions on plugin 7.1.0 or older. Update the installed
+plugin and build two or three tickets before these three, so that they are judged on what `main` does.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
 
