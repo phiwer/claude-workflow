@@ -252,6 +252,8 @@ Only the user adds the folder to .gitignore, or commits such a file or its remov
 ```
 It names at most 10 files, as the refusal for left-out files does. The texts that say "the spec or the roadmap" say "files under `freePaths`" instead, and that
 the user adds a missing folder or roadmap to `freePaths` in `.claude/guardrails.json` and commits it, in this branch too. They are left out for a commit with a `Workflow:` line, where naming the paths no longer helps.
+With a `Workflow:` line and nothing changed, the refusal keeps "no changed file needs a pass" and the advice about the missing line, without the advice
+to name free paths.
 
 ## Chunks
 - **Impact:** `free_paths` is used in `commit_gate.py`, `run-guardrails.py`, `ticket.py`, `close-check.py` and `test_run_guardrails.py`: chunk 1. The sentence
@@ -287,10 +289,13 @@ until the order in `judge()` changes.
 
 ### Chunk progress
 - [x] Chunk 1: Free paths from the config in HEAD (attempts: 2)
-- [ ] Chunk 2: A Workflow line needs its pass, and temp folders are refused
+- [x] Chunk 2: A Workflow line needs its pass, and temp folders are refused
 - [ ] Chunk 3: Setup, docs and version
 
 ## As-built
 
 - Chunk 1: the refusal of a `Workflow:` line when no changed file needs a pass says "files under `freePaths`" but not that the user adds a
   missing folder, since a file that is not under the key needs a pass and never gets that text.
+- Chunk 2: `left_out_refusal` and the temp folder check share a helper, `paths_refusal`, so that both name at most 10 files in the same way.
+- Chunk 2, not seen failing: `TempFolderTests.test_a_commit_that_leaves_it_out_is_judged_as_before` and
+  `RecordTests.test_no_record_when_nothing_changed`: behaviour that stays as it is.
