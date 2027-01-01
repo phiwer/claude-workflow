@@ -10,7 +10,8 @@ Typical: a bug fix with a clear cause, a config change, a local refactor, anythi
 couple of files where the right approach is obvious and easy to revert.
 
 Requires: no doc. State which files you will change and why, then proceed. The rules in CLAUDE.md, the
-guardrails and the pull request still apply (`/wf-design` Step 2).
+guardrails and the pull request still apply (`/wf-design` Step 2). One code review before the commit is offered when more than
+two files change, tests not counted, or a risky path is touched. It runs only if the user says yes.
 
 Escalate to medium if you discover the change touches more than expected, involves a decision
 the user would want a say in, needs a new aggregate, component, feature package or service, or the "obvious" approach turns out to have alternatives.
