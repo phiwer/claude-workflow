@@ -1,7 +1,16 @@
 {
   "name": "phiwer",
   "description": "A design-first feature workflow (Elephant-Goldfish): /wf-discover -> /wf-design -> /wf-build -> /wf-close, with fresh-context researcher, goldfish, critic, implementer, diagrammer and outsider agents.",
-  "version": "7.6.1",
+  "version": "7.7.0",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "phaseModels": {
+      "type": "boolean",
+      "title": "Pick the model of each workflow phase",
+      "description": "/wf-discover and /wf-design put the session on Opus, /wf-build and /wf-close on Sonnet, until /clear or /model.",
+      "default": true
+    }
+  },
   "author": {
     "name": "phiwer",
     "url": "https://github.com/phiwer"

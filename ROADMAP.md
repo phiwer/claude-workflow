@@ -95,13 +95,10 @@ when the ticket starts; a small ticket has no spec in the repo.
   dry-run pattern into a separate opt-in/manual smoke harness (outside fast offline `unittest` CI, since live runs cost
   tokens and need credentials) covering `/wf-init`, `/wf-build` and `/wf-close`, closing remaining manual verification debt
   from CW-6 AC14/15 and CW-7 AC8. Needs CW-23.
-- [ ] **CW-26** (small): add a launcher script that starts a phase in a fresh session with the right model, so that nobody has
-  to remember `claude --model <model>`: for example `<launcher> build CW-19` runs
-  `claude --model sonnet "/phiwer:wf-build CW-19"`. A skill cannot do this itself, since a model in its frontmatter holds for
-  one turn only. Defaults as in `docs/guide/phases.md`: `opus` for discover and design, `sonnet` for build and close, with a
-  way to override. Decide how it gets on the user's `PATH`, since an installed plugin lives in a folder per version. Update
-  `README.md` and the guide, which name the `claude --model` lines. Needs CW-19, which changes the same pages and ends a long
-  build with the command for a fresh session.
+- [x] **CW-26** (small): a phase command puts the session on the phase's model until `/clear`: `opus` for discover and design,
+  `sonnet` for build and close. A skill cannot do this, since a model in its frontmatter holds for one turn only, so the
+  plugin has a mod that names the model on each request. It replaced a planned launcher script, which would have started a
+  new `claude` process per phase, while phases are in practice started with `/clear` in the same session.
 - [ ] **CW-27** (small): make `phiwer:researcher` the actual default in `/wf-design` Step 4 instead of reading code into the
   Opus Elephant context. Zero `phiwer:researcher` subagents were dispatched across CW-8, CW-9, CW-13, CW-19 and CW-24, even
   though `docs/guide/working-effectively.md` says researchers keep code out of the design session—driving 78–84% main-session

@@ -2,27 +2,43 @@
 
 What each command does, in order. For a first ticket, the [quick start](quick-start.md) is the better page.
 
-## wf-discover
+## The model of each phase
 
-Start the session with `claude --model opus`.
+You don't have to pick it. From the moment you type a phase command, the session's requests go to the phase's model:
+
+| Command | Model |
+|---|---|
+| `/wf-discover`, `/wf-design` | Opus |
+| `/wf-build`, `/wf-close` | Sonnet |
+
+- It lasts **until `/clear`** or the next phase command, so other work in between runs on that model too. A resumed session
+  keeps it. The status line names it, such as `wf-build: sonnet`.
+- **`/model` wins.** Pick a model after the phase command and it is used instead. A model that you picked before the command
+  is replaced, unless it is of the same family: `opus[1m]` stays when you design.
+- Subagents are not touched: each of the plugin's agents names its own model. Your session's model setting stays as it was,
+  so a subagent of your own that names none gets that one.
+- Only a command that you type does this, not a skill that Claude starts by itself.
+- The model is told which one it is, so a `Co-Authored-By` line names it, by family only: `Claude Sonnet`.
+- **To turn it off,** set "Pick the model of each workflow phase" to off in `/config`. Installing the plugin asks it;
+  it is on by default.
+
+A skill cannot do this, since a `model:` in it holds for one turn only, so the plugin does it with a
+[mod](../../phiwer/hooks/register.ts). It is tried on Claude Code 2.1.354 and 2.1.358. If the status line shows nothing after
+a phase command, the mod does not run there: start the session with `claude --model opus` or `claude --model sonnet` instead.
+
+## wf-discover
 
 Optional, before design. Explores a fuzzy idea with you and turns it into dated, shareable artifacts: a discovery doc readable by product people and engineers, diagrams drawn by a **diagrammer** (Mermaid or Graphviz, rendered to SVG and PNG), a comprehension test by an **outsider** (a fresh subagent playing a product manager), and proposed tasks for `/wf-design`. See [Discovery](discovery.md).
 
 ## wf-design
 
-Start the session with `claude --model opus`.
-
 The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed, gets your approval, commits the design, and asks whether to push it and open a draft pull request that shows the C4 diagrams.
 
 ## wf-build
 
-Start the session with `claude --model sonnet`.
-
-New session. Resumes from the doc and the commits, asks about the design's draft pull request if none is open, dispatches one fresh **implementer** per chunk (at medium effort, Sonnet by default and Opus for a large or subtle ticket; the doc's `implementer` and `implementer_effort` keys override it), which checks and commits its chunk (when [guardrails](guardrails.md) are configured, only after they pass, with bounded retries), makes sure that each chunk is one commit, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**), whose findings a fresh implementer fixes. Before that review it merges `main` into the branch. If all is clean and the build was short, it closes the ticket. After a long one, where the session built more than two chunks or a review fix, it ends with the `/wf-close` command for a new session instead, unless you say to close: that is cheaper.
+Start it after `/clear` or in a new session. Resumes from the doc and the commits, asks about the design's draft pull request if none is open, dispatches one fresh **implementer** per chunk (at medium effort, Sonnet by default and Opus for a large or subtle ticket; the doc's `implementer` and `implementer_effort` keys override it), which checks and commits its chunk (when [guardrails](guardrails.md) are configured, only after they pass, with bounded retries), makes sure that each chunk is one commit, handles STOPPED escalations with you, then runs a capped rule-compliance review (**code-reviewer**), whose findings a fresh implementer fixes. Before that review it merges `main` into the branch. If all is clean and the build was short, it closes the ticket. After a long one, where the session built more than two chunks or a review fix, it ends with the `/wf-close` command for a new session instead, unless you say to close: that is cheaper.
 
 ## wf-close
-
-Start the session with `claude --model sonnet`.
 
 Runs by itself after a short clean build; the command is there for after a long one, and for when it did not run. Verifies against the doc, fills in As-built, sets `status: built`, writes a short retrospective into the doc, feeds lessons into CLAUDE.md / `.claude/rules`, records token totals, and offers to push and open a pull request, or to update the one from the design.
 

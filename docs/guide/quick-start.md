@@ -59,9 +59,11 @@ Start a new session and describe the change. The ID is letters, a dash and a num
 Take it from your tracker, or make one up, such as `DEMO-1`.
 
 ```
-claude --model opus
 /phiwer:wf-design DEMO-1 Let support staff filter the order list by status, and keep the filter in the URL
 ```
+
+The command puts the session on Opus, and `/wf-build` later on Sonnet
+([the model of each phase](phases.md#the-model-of-each-phase)).
 
 Say what should be different afterwards and for whom. Leave the solution open unless you have a reason not to. You can attach
 images.
@@ -81,10 +83,9 @@ sentence now and a rebuild later.
 
 ## 4. Build
 
-Start a **new session**. The spec has all that the build needs, and the design conversation would only make it more expensive.
+Type `/clear`, or start a new session. The spec has all that the build needs, and the design conversation would only make it more expensive.
 
 ```
-claude --model sonnet
 /phiwer:wf-build DEMO-1
 ```
 
