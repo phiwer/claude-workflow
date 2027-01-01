@@ -19,7 +19,7 @@ question asks for options; the design happens elsewhere.
 - Stop when the question is answered. Don't map the whole module when one call path was asked for.
 - Specs (design docs, by default under `docs/specs/<ticket prefix>/`, finished ones under `docs/specs/archive/`) explain why code is the way
   it is, not how it works today. Read their frontmatter `status` first: in a `built` spec the
-  As-built section overrides the Plan; a `superseded` spec only matters for the spec its
+  As-built section overrides the rest; a `superseded` spec only matters for the spec its
   `superseded-by` names. Cite the ticket, and say when a spec and the code disagree.
 
 ## Report format

@@ -20,8 +20,8 @@ the user would want a say in, needs a new aggregate, component, feature package 
 Typical: a feature within one module or service, a change to an internal interface, anything
 where there are real design choices but limited impact outside the team's own code.
 
-Requires: design doc with C4 diagrams; gates 1, 3, 4, 5, 6 and 7; gate 2 in light form (a short assumptions
-list). The goldfish always reads the doc. The critic is optional, and decided before the first round:
+Requires: design doc with C4 diagrams; gates 1, 3, 4, 5, 6 and 7; gate 2 in light form (a short
+list of what is not proven, or none). The goldfish always reads the doc. The critic is optional, and decided before the first round:
 recommend it when the design has a risk that a fresh reader of the text would miss, and the user decides.
 
 ## Large
@@ -30,7 +30,7 @@ Typical: changes to public or cross-team APIs, data models or migrations, securi
 privacy-sensitive paths, new services, anything hard to revert or with other teams depending
 on it.
 
-Requires: all seven gates in full, C4 diagrams included. The goldfish and the critic always read the doc. Up to
+Requires: all seven gates in full, C4 diagrams included, and `### Rollout` in Interfaces and details. The goldfish and the critic always read the doc. Up to
 two lens critics may join them when the design has matching risks and the user agrees (`critic-lenses.md`).
 Suggest human review of the doc by a colleague before approval where one is available.
 

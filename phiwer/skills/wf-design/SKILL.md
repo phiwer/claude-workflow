@@ -89,6 +89,15 @@ its path); if that is refused, ask the user to start the session there, and stop
 **Reopen.** If the doc is in the archive, first move it back with
 `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`. Set `status: draft`.
 With `jira.enabled`, also do the check and the move of Step 2b now (its items 2 and 3).
+
+1. **With `structure: legacy` in the frontmatter,** the doc has old sections, which only a finished one may have. Convert it
+   first: remove that line and `updated`, and move the text into the sections of `SPEC_SECTIONS` in
+   `{SKILL_DIR}/../../scripts/check-docs.py`, as `references/templates/default.md` describes them. Keep the rows, numbers and ticks of
+   the chunks, and the retrospective as `### Retrospective` in As-built; drop the token table. The parts under `unread:` on its old gate 6
+   line count as its `unread:` below, with the headings that they have now. Then run `ticket.py` again: only now does it show which chunk numbers are used.
+2. **Put Gates back** below Chunks, from `references/templates/default.md`, with every box ticked except gate 6. If there is an
+   `unread:`, move its parts out of the frontmatter (or the old line) into `next:` on the line of gate 6, so that the first round reads them.
+
 Chunks that are done stay in the doc as they are. New work gets new chunk numbers, never one that is ticked or has a
 commit (`ticket.py` shows both), since such a chunk counts as done. The review starts again: see
 "Later changes" in Step 5. When you add a chunk, change the start of each `- Build review:` line to
@@ -98,8 +107,8 @@ commit (`ticket.py` shows both), since such a chunk counts as done. The review s
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
 (the lexicographically last `*-discovery.md` in its folder) and the sources of the diagrams it
 embeds (the `[source](...)` links, `.mmd` or `.dot`). Treat it as input on intent and scope; the
-code still wins on how the system works. List the snapshot's path in the doc's Context under
-"Discovery this comes from". Without such a reference, nothing changes.
+code still wins on how the system works. Name the snapshot's path after `Discovery:`, in the first line of Interfaces
+and details. Without such a reference, nothing changes.
 
 ## Step 2: Propose a tier
 
@@ -159,15 +168,15 @@ For medium and large:
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
    headings and frontmatter only, `status: draft`. Read `references/writing-a-spec.md` first: the
    sections are predefined, and the spec has a word limit. If a project template lacks a
-   section that `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py` requires, add it as in
+   section that `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py` requires, or Gates, add it as in
    `references/templates/default.md`. If it has one that is not in there, put that content under a `###` heading in
    the section where it fits best, and tell the user.
 4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
-   every label, arrow and annotation into the doc's Context section. Chat images don't survive
+   every label, arrow and annotation into Interfaces and details. Chat images don't survive
    the session; the transcription is what the Goldfish and implementer will see.
 
 Update the doc whenever a decision is made, an assumption is settled or an alternative is
-rejected: fold it into the text that is there, don't append. Bump `updated:`. A decision that lives only in the conversation is lost at
+rejected: fold it into the text that is there, don't append. A decision that lives only in the conversation is lost at
 compaction. The test: if this session died now, could a fresh one resume from the doc?
 
 **Commit the design.** This session commits what it writes: on approval (Step 8), and as a draft
@@ -211,23 +220,25 @@ How to behave while planning:
   code, tests, configuration, docs. Each mention is in a chunk, or has a reason under Impact to stay.
 - **Don't guess about the system.** If you are unsure how something works, say so and either
   read the code or dispatch the researcher. Wrong beliefs about the system at this stage turn
-  into wrong code later. Unverified load-bearing claims go in Assumptions, marked as such.
+  into wrong code later. A claim that the design rests on and that is not proven goes under Assumptions, with what happens if it is wrong.
 - **Read the history.** Earlier specs say why the code is the way it is. Find the ones for the
-  area you are changing: tickets in `git log --format=%s -- <files>` for the files in Context,
+  area you are changing: tickets in `git log --format=%s -- <files>` for the files you will change,
   then their specs under `{specDir}/archive/*/` and `{specDir}/*/`, plus a grep of `{specDir}` for
   those paths. Read them as history, not as the current truth: a `built` spec's As-built
-  overrides its Plan, the code wins when they disagree, and a `superseded` spec only matters
-  for the `superseded-by` link it points to. List the ones you relied on under Earlier specs in
-  Context. If this design replaces an earlier spec's behaviour, mark it `superseded by this` there;
+  overrides the rest of it, the code wins when they disagree, and a `superseded` spec only matters
+  for the `superseded-by` link it points to. List the ones you relied on after `Earlier specs:`, in the
+  first line of Interfaces and details. If this design replaces an earlier spec's behaviour, mark it `superseded by this` there;
   if it changes part of it, say what. `/wf-close` updates those specs once this one is built.
 - **Record the losers.** Every rejected alternative goes in the doc with the reason it lost.
   This prevents the same idea from being re-proposed during implementation.
 - **Respect the project's rules.** The design must be implementable without breaking
   `CLAUDE.md` or `.claude/rules/*.md`. If it can't be, that is a decision for the user, recorded
   in the doc.
-- **Chunk for review.** Cut the Implementation table into chunks that each form one logical,
+- **Chunk for review.** Cut the Chunks table into chunks that each form one logical,
   reviewable change (one commit) and can be verified on their own, and name the criteria each serves. Tests live in the same chunk
   as the code they cover.
+- **Hide nothing from the approval.** The user approves from Intent, Decision, Acceptance criteria and Scope. Whatever they
+  might disagree with stands there, a public interface that changes included; its exact format stands in Interfaces and details.
 
 ## Step 5: Dispatch subagents
 
@@ -245,8 +256,8 @@ Scope: <directories/files to look in>
 Why it matters: <one sentence, so it knows what evidence is relevant>
 ```
 
-Parallelize independent questions. Merge what comes back into the doc's Context or
-Assumptions with file references, rather than leaving it only in the conversation.
+Parallelize independent questions. Merge what comes back into the doc, with file references, rather than
+leaving it only in the conversation: what the builder needs in Interfaces and details, what is not proven under Assumptions.
 
 **goldfish**: tests whether the doc stands alone. **critic**: finds what the design missed. Pass them **only what is
 shown here**, never a summary, a reason or what you suspect. Anything you add is the Elephant's memory leaking in, and
@@ -285,7 +296,7 @@ findings led to a change. Their brief says where to look, not what changed there
 
 ```
 Doc: {doc path}
-Changed: Interfaces, AC4, AC7, chunk 2
+Changed: Interfaces and details, AC4, AC7, chunk 2
 ```
 
 `Changed:` names what changed since the last round: headings of the doc, and ids where there are some. For something
@@ -302,20 +313,21 @@ designs. Nobody reads the fixes made here, and the user accepts that with the ap
 
 **Later changes.** A change that the user or a comment on the pull request brings before the approval counts like a fix: if
 it decides what gets built, it gets the second round, or is read by nobody when that is used up. A reopened design starts
-again: untick gate 6 and remove its note, and choose the readers anew. Its first round already has a `Changed:` line, with
-what is new since the approval and what the old note had under `unread:`.
+again: gate 6 is open again, without its old note, and you choose the readers anew. Its first round already has a `Changed:` line, with
+what is new since the approval and the parts that "Reopen" (Step 1) moved from `unread:` to `next:`.
 
 **The line of gate 6** in the doc holds what a fresh session needs to go on. Update it after each round and each fix:
 
 ```
-- [ ] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); next: goldfish, critic on Interfaces, AC4
+- [ ] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); next: goldfish, critic on Interfaces and details, AC4
 - [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); round 2 (goldfish, critic); unread: AC4
 ```
 
 - `next:` names the readers of the second round and what they look at, or `the whole doc`. Remove it when that round is done.
+  In a reopened design it is there before the first round, such as `next: first round on AC4, chunk 2`; add what changes.
 - Tick the box when no round is due and no point is open; untick it when a later change needs the second round. Points that
   wait for the user go under Open questions.
-- `unread:` names what was fixed after the last round. At the approval, add `, accepted by the user on <date>`.
+- `unread:` names what was fixed after the last round. At the approval it moves to the frontmatter (Step 7).
 
 A case that this step does not cover goes to the user.
 
@@ -342,10 +354,13 @@ for comments or go on to the approval. If they wait, record the token usage (Ste
 stop: `/wf-design {TICKET}` goes on from the draft. Comments on the pull request are input for the user's judgment, as in Step 6;
 what they change may need the second round ("Later changes" in Step 5).
 
-When all gates for the tier are met, summarize the design in a few
-lines (problem, architecture decision, chosen approach, chunk list, what gate 6 has under `unread:`, and every existing test, architecture test, rule or build
-file that the chunks will change) and ask for approval via AskUserQuestion. On
-approval, set `status: approved` in the frontmatter and tick the gates.
+When all gates for the tier are met, ask the user to read the first four sections, Intent, Decision, Acceptance criteria and Scope:
+the rest is for the builder. Add in a few lines what does not stand there: what gate 6 has under `unread:`, and every existing test,
+architecture test, rule or build file that the chunks will change. Ask for approval via AskUserQuestion.
+
+On approval, set `status: approved` in the frontmatter and remove Open questions and Gates from the doc. What gate 6 has under
+`unread:` goes into `unread:` in the frontmatter, such as `unread: AC4, chunk 2`: the user accepted it with the approval, and a reopened
+design reads it first. Leave the key out when everything was read. Then run the check once more.
 
 In the same question, propose the implementer model and effort. Default `opus` at `medium`
 effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where

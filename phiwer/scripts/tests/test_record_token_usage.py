@@ -33,9 +33,11 @@ class SharedSessionTests(unittest.TestCase):
     def run_script(self, *args, ticket="X-1", session="S"):
         env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(self.tmp, "cfg"),
                    CLAUDE_CODE_SESSION_ID=session)
-        subprocess.run([sys.executable, SCRIPT, "--context", f"{ticket}-context.json",
-                        "--ledger-dir", "ledger", "--ticket", ticket] + list(args),
-                       cwd=self.tmp, env=env, check=True, stdout=subprocess.PIPE)
+        result = subprocess.run([sys.executable, SCRIPT, "--context", f"{ticket}-context.json",
+                                 "--ledger-dir", "ledger", "--ticket", ticket] + list(args),
+                                cwd=self.tmp, env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                encoding="utf-8")
+        return result.stdout
 
     def rows(self, ticket="X-1"):
         with open(os.path.join(self.tmp, "ledger", f"{ticket}.csv"), encoding="utf-8") as handle:
@@ -81,6 +83,33 @@ class SharedSessionTests(unittest.TestCase):
         self.respond("b", 200, session="T")
         self.run_script("--phase", "wf-close", session="T")
         self.assertEqual(self.phases(), {"wf-build": 1000, "wf-close": 200})
+
+    def test_the_total_is_printed_and_goes_into_the_ledger(self):
+        self.respond("a", 1000)
+        self.run_script("--phase", "wf-build")
+        printed = self.run_script("--mode", "total")
+        self.assertIn("| wf-build | 0 | 0 | 1,000 |", printed)
+        self.assertIn("**1,000**", printed)
+        self.assertEqual(self.phases()["ALL_PHASES_TOTAL"], 1000)
+
+    def test_a_close_that_goes_on_adds_a_total_with_every_phase(self):
+        self.respond("a", 1000)
+        self.run_script("--phase", "wf-close")
+        self.run_script("--mode", "total")
+        self.respond("b", 200, session="T")
+        self.run_script("--phase", "wf-close-s2", session="T")
+        self.run_script("--mode", "total", session="T")
+        totals = [r["phase_total"] for r in self.rows() if r["phase"] == "ALL_PHASES_TOTAL"]
+        self.assertEqual(totals, ["1000", "1200"])
+
+    def test_no_mode_writes_into_a_spec(self):
+        self.respond("a", 1000)
+        self.run_script("--phase", "wf-close")
+        for mode in ("record", "total"):
+            with self.subTest(mode):
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    self.run_script("--mode", mode, "--phase", "wf-close", "--artifact", "spec.md")
+                self.assertIn("unrecognized arguments: --artifact", failed.exception.stderr)
 
 
 if __name__ == "__main__":

@@ -23,9 +23,10 @@ when the ticket starts; a small ticket has no spec in the repo.
   know. Ways around the gate were found only by running it, in CW-4 and again in CW-6. Has no draft spec yet.
 - [ ] **CW-12** (small): an implementer that fixes a review finding goes through the other cases of the same rule before the
   commit (`phiwer/agents/implementer.md`). Such a fix opened a new gap in CW-4 and again in CW-8. Has no draft spec yet.
-- [ ] **CW-13** (medium): fewer sections in a spec. Needs CW-9. A comparison with ten other frameworks on 2026-12-31 suggests: C4
-  only for the levels that change, Rollout by risk and not by tier, one line for the main risk, no token table, and no Open
-  questions or Gates after the approval. Open: whether Architecture decision and Plan become one. The Retrospective stays,
-  because `/wf-close` searches it. Has no draft spec yet.
+- [x] **CW-13** (medium): seven sections in a spec, four to approve: Intent, Decision, Acceptance criteria and Scope. Interfaces
+  and details, and Chunks, are for the builder; As-built comes afterwards. C1, C2 and C3 stay in every spec. Open questions
+  and Gates go at the approval, and the token table and `updated` go altogether. Finished specs get `structure: legacy`.
+  Needs CW-9. Discovery: `docs/discovery/spec-sections/2027-01-01-discovery.md`. To check on the next two or three tickets:
+  the developer approves from the first four sections alone, and builders don't stop more often.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.

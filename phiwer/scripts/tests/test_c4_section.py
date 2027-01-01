@@ -28,23 +28,27 @@ class C4SectionTests(unittest.TestCase):
                 handle.write(text)
             return self.run_script(path)
 
-    def test_prints_the_section_as_it_is_in_the_spec(self):
+    def test_prints_the_diagrams_as_they_are_in_the_spec(self):
         code, out, _ = self.run_script(SPEC)
         self.assertEqual(0, code)
-        section = re.search(r"^## C4 diagrams\n.*?(?=^## Plan$)", self.spec, re.S | re.M).group(0)
-        self.assertEqual(section.strip(), out.strip())
+        section = re.search(r"^### C1 .*?(?=^## Acceptance criteria$)", self.spec, re.S | re.M).group(0)
+        self.assertEqual("## C4 diagrams\n\n" + section.strip() + "\n", out)
+        self.assertIn("The web app and the orders service change.", out)
         for level in ("### C1", "### C2", "### C3"):
             self.assertIn(level, out)
         self.assertGreaterEqual(out.count("```mermaid"), 3)
 
-    def test_a_heading_inside_a_diagram_does_not_end_the_section(self):
-        code, out, _ = self.run_on("## C4 diagrams\n\n```mermaid\n## not a heading\nA --> B\n```\n\n## Plan\nSecret\n")
-        self.assertEqual(0, code)
-        self.assertIn("A --> B", out)
-        self.assertNotIn("Secret", out)
+    def test_prints_nothing_else_of_the_decision(self):
+        diagram = "### C2 Containers\nOne.\n\n```mermaid\n### not a heading\n## nor this\nA --> B\n```"
+        code, out, _ = self.run_on(
+            f"## Decision\nSecret\n\n### Alternatives\n- Secret\n\n{diagram}\n\n### Assumptions\n- Secret\n\n"
+            "### C3 Components\nTwo.\n\n## Scope\n### C1 Secret\nSecret\n")
+        self.assertEqual((0, f"## C4 diagrams\n\n{diagram}\n\n### C3 Components\nTwo.\n"), (code, out))
 
     def test_without_a_diagram_it_prints_nothing(self):
-        for text in ("## Plan\nText\n", "## C4 diagrams\n\n### C1 System context\n\n## Plan\nText\n"):
+        sequence = "```mermaid\nsequenceDiagram\n```\n"
+        for text in ("## Scope\nText\n", "## Decision\n\n### C1 System context\n\n## Scope\nText\n",
+                     f"## Decision\n{sequence}\n### C1 System context\n\n## Scope\n{sequence}"):
             with self.subTest(text):
                 code, out, err = self.run_on(text)
                 self.assertEqual((1, ""), (code, out))

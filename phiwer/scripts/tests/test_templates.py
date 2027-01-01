@@ -8,7 +8,10 @@ import unittest
 PLUGIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 TEMPLATES = sorted(glob.glob(os.path.join(PLUGIN, "skills/wf-design/references/templates/*.md")))
 ADR_TEMPLATE = os.path.join(PLUGIN, "skills/wf-design/references/adr-template.md")
-CLOSING = ["Retrospective", "Token Usage (all phases)"]  # written by /wf-close
+EXTRA = {  # the headings that a template has in Interfaces and details, besides those of the default one
+    "ddd-hexagonal": ["Domain model"],
+    "frontend": ["Screens and states", "State and data flow", "Access and texts"],
+}
 
 
 def load(name):
@@ -19,7 +22,7 @@ def load(name):
     return module
 
 
-rg, docs = load("run-guardrails"), load("check-docs")
+rg, docs, check_spec = load("run-guardrails"), load("check-docs"), load("check-spec")
 
 
 class TemplateTests(unittest.TestCase):
@@ -30,13 +33,27 @@ class TemplateTests(unittest.TestCase):
 
     def test_sections_are_those_of_the_definition(self):
         self.assertEqual(len(TEMPLATES), 3)
-        found = {os.path.basename(path)[:-3]: re.findall(r"^## (.+)$", self.body(path), re.M) for path in TEMPLATES}
-        open_ = [name for name in docs.SPEC_SECTIONS if name not in CLOSING]
-        extra = [name for name in open_ if name not in found["default"]]
-        for template, headings in found.items():
-            self.assertEqual(headings, [n for n in open_ if n not in extra or n in headings], template)
-        for name in extra:
-            self.assertEqual(sum(name in headings for headings in found.values()), 1, name)
+        for path in TEMPLATES:
+            self.assertEqual(re.findall(r"^## (.+)$", self.body(path), re.M), list(docs.SPEC_SECTIONS), path)
+
+    def test_headings_in_the_details(self):
+        for path in TEMPLATES:
+            details = dict(docs.split(self.body(path))[1])["Interfaces and details"]
+            self.assertEqual(re.findall(r"^### (.+)$", details, re.M),
+                             EXTRA.get(os.path.basename(path)[:-3], []) + ["Interfaces", "Rollout"], path)
+
+    def test_no_template_has_an_updated_date(self):
+        for path in TEMPLATES:
+            self.assertNotIn("updated", self.body(path), path)
+
+    def test_a_filled_in_template_lacks_only_the_diagrams(self):
+        for path in TEMPLATES:
+            text = re.sub(r"<!--.*?-->", "", self.body(path), flags=re.S)
+            while re.search(r"<[^<>]*>", text):
+                text = re.sub(r"<[^<>]*>", "Text", text)
+            for tier in ("medium", "large"):
+                self.assertEqual(check_spec.check(text.replace("tier: medium", f"tier: {tier}"))[0],
+                                 [f"Decision: no {level} diagram" for level in ("C1", "C2", "C3")], path)
 
     def test_adr_template(self):
         with open(ADR_TEMPLATE, encoding="utf-8") as handle:

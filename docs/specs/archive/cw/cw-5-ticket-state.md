@@ -3,6 +3,7 @@ title: Read the state of a ticket with one script
 ticket: CW-5
 status: built
 superseded-by:
+structure: legacy
 tier: medium
 implementer: opus
 implementer_effort: medium

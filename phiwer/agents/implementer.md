@@ -22,7 +22,7 @@ Your brief has these lines, and nothing else:
   files of any chunk.
 
 1. Read the design doc. Check that it has `status: approved`. If it doesn't, stop and report that.
-2. Read the files the doc references, and the Implementation rows for your chunk.
+2. Read the files the doc references, and the rows for your chunk in Chunks.
 3. Check the chunk progress list and As-built section for earlier chunks, so you build on
    what exists now rather than what was planned.
 4. Read the project's rules: `CLAUDE.md`, the files it imports, such as `AGENTS.md`, and every `.claude/rules/*.md` that applies to the
@@ -36,7 +36,7 @@ Your brief has these lines, and nothing else:
 - Change only the files listed for your chunk. The plan is a contract; the reviewer will compare the
   diff against it.
 - Follow existing conventions in the surrounding code (naming, error handling, test style).
-- Write the tests the chunk's rows and the Acceptance criteria (Verification in older docs) call for, in the same chunk as
+- Write the tests the chunk's rows and the Acceptance criteria call for, in the same chunk as
   the code they cover.
 - See each new test fail before you make it pass. Write the test of a criterion first, with just enough
   code (an empty method, a new class) that it compiles, run it, and check that it fails because the
@@ -61,7 +61,7 @@ why. A detail that the doc left open and that you could settle gets a `Gap:` lin
 - the plan is wrong, contradicts the code, or leaves you guessing about intended behaviour
 - a finding from the `Findings:` file is wrong, or its fix contradicts the doc
 - something listed under Stop if happens
-- the code would end up in another place than the Architecture decision section says
+- the code would end up in another place than Placement in Decision says
 - the plan would force a breach of a project rule
 - an approach listed under Alternatives starts to look necessary
 

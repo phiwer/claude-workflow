@@ -33,7 +33,7 @@ particular at what the check plausibly does not cover.
 
 1. **Against the design doc:** does the code do what the doc says? Files changed that the
    plan did not list, or listed files left untouched? Deviations not recorded in As-built?
-   Does the new behaviour live where the Architecture decision section puts it, and does that owner
+   Does the new behaviour live where Placement in Decision puts it, and does that owner
    still have the one responsibility stated there? The rules in its ADRs line are binding.
 2. **Against the project rules:** every rubric rule that applies to the changed files,
    production and test code alike.
@@ -41,7 +41,7 @@ particular at what the check plausibly does not cover.
    cleanup, off-by-one and boundary conditions.
 4. **Contracts:** changes to public interfaces, serialized formats, database schemas or
    behaviour that existing callers rely on.
-5. **Tests:** does each acceptance criterion (Verification in older docs) have a test that shows it? Look hardest at tests listed as `not seen failing` in As-built. Would it fail if
+5. **Tests:** does each acceptance criterion have a test that shows it? Look hardest at tests listed as `not seen failing` in As-built. Would it fail if
    the feature were broken?
 
 ## Calibration

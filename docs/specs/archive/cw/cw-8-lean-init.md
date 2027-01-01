@@ -3,6 +3,7 @@ title: Reduce wf-init to what the workflow needs
 ticket: CW-8
 status: built
 superseded-by:
+structure: legacy
 tier: medium
 implementer: opus
 implementer_effort: medium

@@ -31,7 +31,7 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
    the worktree has none. `{prefix}` is the ticket ID's part before the first `-`, in lower case.
 3. **Act on `state`.** Go on only with `built`; `{doc path}` is what `doc:` says. With every other state, show the lines and
    `next`, and stop. If the doc's own `status` is `built` already, an earlier close was interrupted: fill in what
-   is missing and go on from Step 6, or from Step 7 if the token totals are in the doc.
+   is missing, then always go on from Step 6, also when the ledger has a total already.
 4. **Uncommitted files.** Show the user what `uncommitted` lists. What an interrupted close left can stay. Anything
    else is committed, stashed or removed first, as they choose. Never delete files yourself.
 
@@ -42,7 +42,7 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
 
 ## Step 1: Verify against the doc
 
-1. Read the doc's Acceptance criteria (Verification in older docs) and the last `- Build review:` line under Chunk progress,
+1. Read the doc's Acceptance criteria and the last `- Build review:` line under Chunk progress,
    which `/wf-build` writes. With `review: clean`, check that nothing but the doc changed
    after the recorded range: `git diff --stat {head-sha}..HEAD -- . ':!{doc path}' ':!{specDir}/token-ledger'` must be
    empty. If it is, don't re-run the review or the tests. If code changed after `{head-sha}`, do item 4 for
@@ -51,7 +51,7 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
    `(manual)` one, tell the user what to look at and ask for the result (AskUserQuestion). If they can't
    check it now, stop here: the ticket stays open, and `/wf-close {TICKET}` goes on later. List any gap.
 3. Compare the changed files (`git diff --stat $(git merge-base HEAD {base})..HEAD`) against the
-   Implementation table. Every difference must be explained in As-built.
+   Chunks table. Every difference must be explained in As-built.
 4. **Review**, when `review` is not `clean` or item 1 asks for it. Dispatch a fresh `phiwer:code-reviewer` with the doc
    path and the range (`$(git merge-base HEAD {base})..HEAD`, unless item 1 gave one), and let a subagent run the test and
    static-analysis commands in CLAUDE.md and report counts and failures only. Triage with the user. Then write the result under Chunk
@@ -62,7 +62,7 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
 `origin/main`, `main` or `master`.
 
 **Gaps and findings are the user's call:** fix them now, or accept them and record them in As-built under `### Accepted gaps`. This session
-edits no code. That heading is the last heading in As-built: every later line for As-built goes above it.
+edits no code. Only `### Retrospective` stands below that heading, and every later line for As-built goes above its first `###` heading.
 
 - **Small:** one fresh implementer fixes all of them, before Step 2, because it accepts only a doc with
   `status: approved`. Commit the doc alone first if you changed it. Write the gaps to
@@ -88,21 +88,21 @@ edits no code. That heading is the last heading in As-built: every later line fo
 
 ## Step 2: Make the doc true
 
-- Fill in As-built, above `### Accepted gaps` if it is there: deviations from the plan and why, anything a future reader would otherwise
-  be misled by. If a chunk is `done` with a commit but not ticked, tick it, and take over the `Deviation:`, `Not seen failing:`
+- Fill in As-built, above its first `###` heading if it has one: deviations from the plan and why, anything a future reader would otherwise
+  be misled by. If nothing differs, write that: the docs check wants text there. If a chunk is `done` with a commit but not ticked, tick it, and take over the `Deviation:`, `Not seen failing:`
   and `Gap:` lines of its commit message. Remove nothing from Alternatives. If what was built differs from a C4 diagram, correct the
   diagram's source in the doc and say so in As-built.
-- Set `status: built`, bump `updated:`.
-- **Earlier specs.** For each spec the doc's Context lists under Earlier specs as superseded by
+- Set `status: built`.
+- **Earlier specs.** For each spec that Interfaces and details lists under Earlier specs as superseded by
   this ticket, set its `status: superseded` and `superseded-by: {TICKET}` in its
-  frontmatter. For each one this ticket changes in part, add a line to its As-built, above `### Accepted gaps` if it is there:
+  frontmatter. For each one this ticket changes in part, add a line to its As-built, above its first `###` heading if it has one:
   `Changed by {TICKET} ({doc path}): <what changed>`. Edit nothing else in them: they are
   history. Archived ones are edited where they are; their status says whether they still hold.
 
 ## Step 3: Retrospective (short, in the doc)
 
-The doc has one `## Retrospective` section, directly after As-built, at most ~15 lines. If there is one from an
-earlier close, extend it and never add a second. It says:
+As-built has one `### Retrospective`, its last heading, below `### Accepted gaps` if that is there, at most ~15 lines. If there is one
+from an earlier close, extend it and never add a second. It says:
 - **Goldfish/implementer gaps:** what the doc missed that a STOPPED, a doc gap or a review
   finding exposed, and at which stage it was caught.
 - **What went well / what to change** in the process, each traced to a cause.
@@ -167,15 +167,16 @@ TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base 
 LEDGER="{specDir}/token-ledger"
 if [ -f "$TU" ]; then
   python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "$LEDGER" --ticket "{TICKET}"
-  python3 "$TU" --mode total --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --artifact "{doc path}" --ledger-dir "$LEDGER" --ticket "{TICKET}"
+  python3 "$TU" --mode total --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "$LEDGER" --ticket "{TICKET}"
 else
   echo "token-usage: script not found, skipping (best-effort)"
 fi
 ```
-This appends a "Token Usage (all phases)" table to the doc. Check that the table lists every
-phase the ledger has for the ticket (`wf-design*`, `wf-build*`, `wf-close*`); if one is missing,
-the script's stderr says where it looked, so fix the table from the ledger rows before
-committing.
+The second command prints a table of all phases and adds a total row to the ledger. After an interrupted close there can
+be more than one: the last `ALL_PHASES_TOTAL` row counts. Nothing goes into the doc. Check that the printed table lists
+every phase that the ledger has for the ticket (`wf-design*`, `wf-build*`, `wf-close*`). One is missing when it was
+recorded on another machine, or before a closed ticket was reopened, since the first close deleted the context file: tell
+the user which phases are not in the total, and leave the ledger as it is.
 
 ## Step 7: Commit, pull request and finish
 
@@ -225,5 +226,5 @@ committing.
    check `git worktree list` against `git branch --merged origin/main` and tell the user about
    any other stale ones you find.
 8. Display: verification result, the pull request (link, or what is left to do), As-built summary, where the spec is now, rule changes, never-cited rules flagged,
-   token total, and each Jira update that was left out, if any. Then:
+   token total, with the phases that are not in it, if any, and each Jira update that was left out, if any. Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.
