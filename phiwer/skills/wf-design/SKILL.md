@@ -82,26 +82,9 @@ its path); if that is refused, ask the user to start the session there, and stop
 - **`none`:** start at Step 2.
 - **`draft`:** read the doc and the files it references, then tell the user in a few sentences where things
   stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
-- **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, do
-  "Reopen" below. On no, name the command under `next` and stop.
+- **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, read
+  `references/reopen.md` and follow it. On no, name the command under `next` and stop.
 - **Anything else** (`unclear`): show the lines and `next`, and stop.
-
-**Reopen.** If the doc is in the archive, first move it back with
-`python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "<doc>" --spec-dir "{specDir}" --restore`. Set `status: draft`.
-With `jira.enabled`, also do the check and the move of Step 2b now (its items 2 and 3).
-
-1. **With `structure: legacy` in the frontmatter,** the doc has old sections, which only a finished one may have. Convert it
-   first: remove that line and `updated`, and move the text into the sections of `SPEC_SECTIONS` in
-   `{SKILL_DIR}/../../scripts/check-docs.py`, as `references/templates/default.md` describes them. Keep the rows, numbers and ticks of
-   the chunks, and the retrospective as `### Retrospective` in As-built; drop the token table. The parts under `unread:` on its old gate 6
-   line count as its `unread:` below, with the headings that they have now. Then run `ticket.py` again: only now does it show which chunk numbers are used.
-2. **Put Gates back** below Chunks, from `references/templates/default.md`, with every box ticked except gate 6. If there is an
-   `unread:`, move its parts out of the frontmatter (or the old line) into `next:` on the line of gate 6, so that the first round reads them.
-
-Chunks that are done stay in the doc as they are. New work gets new chunk numbers, never one that is ticked or has a
-commit (`ticket.py` shows both), since such a chunk counts as done. The review starts again: see
-"Later changes" in Step 5. When you add a chunk, change the start of each `- Build review:` line to
-`- Earlier build review:`, so that the build reviews again.
 
 **Discovery input.** Before proposing a tier for a new doc: if the description or the ticket's
 roadmap entry references a path under `{discoveryDir}`, read that discovery's latest snapshot
@@ -116,50 +99,7 @@ Read `references/tiers.md`. Propose small, medium or large with a one-line reaso
 user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
 small work; that is how a process gets abandoned.
 
-For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
-and why, then implement directly in this session, following CLAUDE.md and `.claude/rules/`, with tests: write the test of
-new or fixed behaviour first and see it fail. Escalate to medium if the change turns out bigger than it
-looked. Then finish it here, and use none of this skill's other steps:
-
-1. **Check it.** If `git cat-file -e HEAD:.claude/guardrails.json` succeeds, guardrails apply. Before you
-   change anything, note `git rev-parse HEAD` as the base and ask the user about files that are changed
-   already. After the change, from the repo root:
-   ```bash
-   python3 "{SKILL_DIR}/../../scripts/run-guardrails.py" --change --base {base} --report ".claude/workflow/{TICKET}-guardrails.json"
-   ```
-   Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the
-   background. Fix what fails, three runs at most, then ask the user. A protected file or an existing test
-   that has to change is the user's decision: ask, and add `--allow <path>` for each one they accept. Without
-   guardrails, run the test and static-analysis commands in CLAUDE.md.
-2. **Offer a review** when the change touches more than two files, tests not counted, or a risky path: security, privacy,
-   money, stored data or concurrency. Otherwise don't ask; the user can still ask for either one. Ask (AskUserQuestion),
-   with the reason: "No review", "Review" or "Review and record tokens". On a yes, dispatch one fresh
-   `phiwer:code-reviewer` (never `agy`, which needs a doc), with only:
-   ```
-   Goal: <what the change must do, in one or two sentences>
-   Change: uncommitted, against {base, else HEAD}
-   Files: <every changed, new or deleted file>
-   ```
-   Check its findings against the code. Fix each Blocker and Major that holds, then do item 1 again, with three new runs at most. There is no second
-   review: tell the user what was fixed, and what you left and why. A fix that needs a design decision makes the ticket medium.
-3. **Commit** after a pass, by the project's commit rules. With guardrails, a hook refuses the commit unless the
-   files are exactly the ones that passed in item 1: after any later change, run it again. Give the commit a command
-   of its own (only `git add` may come before it), with a plain `-m` or `-F <file>`. If a protected file or an
-   existing test changed, the hook asks the user at the commit; if they say no, commit nothing and ask how to go on.
-   If `roadmapFile` is set and the file has an entry for the ticket, mark it complete in the same commit. On the
-   default branch, ask first whether to create a branch, as in "Commit the design" in Step 3.
-   **Tokens,** only when the user chose or asked for it: run this just before the commit, and put
-   `{specDir}/token-ledger/{TICKET}.csv` in it. The guardrails need no new run for that file. If it fails or
-   writes no file, go on without it. Record once: when the commit is refused and tried again, keep the rows that are there.
-   ```bash
-   python3 "{SKILL_DIR}/../../scripts/record-token-usage.py" --phase small --ticket "{TICKET}" --ledger-dir "{specDir}/token-ledger"
-   python3 "{SKILL_DIR}/../../scripts/record-token-usage.py" --cleanup --ticket "{TICKET}"
-   ```
-4. **Pull request:** follow `{SKILL_DIR}/../../references/pull-request.md`. "Why" and "What" come from this
-   conversation.
-5. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
-   `statuses.inReview`, unless the user chose "Not now" for the pull request. No `/wf-close` runs for small tickets.
-6. **Finish:** say what was done, and name each Jira update that was left out, if any.
+For **small**: no doc. Read `references/small-ticket.md` and follow it.
 
 ## Step 2b: Jira ticket
 
@@ -332,7 +272,7 @@ designs. Nobody reads the fixes made here, and the user accepts that with the ap
 **Later changes.** A change that the user or a comment on the pull request brings before the approval counts like a fix: if
 it decides what gets built, it gets the second round, or is read by nobody when that is used up. A reopened design starts
 again: gate 6 is open again, without its old note, and you choose the readers anew. Its first round already has a `Changed:` line, with
-what is new since the approval and the parts that "Reopen" (Step 1) moved from `unread:` to `next:`.
+what is new since the approval and the parts that `references/reopen.md` moved from `unread:` to `next:`.
 
 **The line of gate 6** in the doc holds what a fresh session needs to go on. Update it after each round and each fix:
 

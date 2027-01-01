@@ -305,9 +305,10 @@ class ReviewRoundTest(unittest.TestCase):
                      "first round already has a `Changed:` line", "since the approval", "`unread:`"):
             with self.subTest(text):
                 self.assertIn(text, later)
-        for step in ("Step 1", "Step 7"):
-            with self.subTest(step):
-                self.assertRegex(self.section(self.SKILL, step), r"Later changes.{0,5} in Step 5")
+        for name, text in (("reopen.md", one_line(read("skills/wf-design/references/reopen.md"))),
+                           ("Step 7", self.section(self.SKILL, "Step 7"))):
+            with self.subTest(name):
+                self.assertRegex(text, r"Later changes.{0,5} in Step 5")
 
     def test_gate_6_holds_what_a_fresh_session_needs(self):
         gate = self.paragraph("The line of gate 6")
@@ -521,8 +522,7 @@ class ApprovalTest(unittest.TestCase):
     section = BuildTest.section
 
     def reopen(self):
-        found = re.search(r"^\*\*Reopen\.\*\*(.*?)(?=^\*\*|^## )", read(self.SKILL), re.S | re.M)
-        return one_line(found.group(1))
+        return one_line(read("skills/wf-design/references/reopen.md"))
 
     def test_the_user_approves_from_the_first_four_sections(self):
         self.assertIn("Intent, Decision, Acceptance criteria and Scope", self.section(self.SKILL, "Step 7"))
@@ -546,6 +546,34 @@ class ApprovalTest(unittest.TestCase):
 
     def test_no_skill_dates_a_spec(self):
         self.assertNotIn("updated:", read(self.SKILL))
+
+
+class RarePathsTest(unittest.TestCase):
+    """The paths that most runs of /wf-design skip are read only when taken."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+    SMALL = "skills/wf-design/references/small-ticket.md"
+    REOPEN = "skills/wf-design/references/reopen.md"
+    section = BuildTest.section
+
+    def assert_moved(self, path, sentences):
+        skill, reference = one_line(read(self.SKILL)), one_line(read(path))
+        for text in sentences:
+            with self.subTest(text):
+                self.assertIn(text, reference)
+                self.assertNotIn(text, skill)
+
+    def test_the_small_ticket_is_read_when_the_tier_is_confirmed(self):
+        self.assertRegex(self.section(self.SKILL, "Step 2:"),
+                         r"user confirm or override.*For \*\*small\*\*: [^.]*\. Read `references/small-ticket\.md`")
+        self.assert_moved(self.SMALL, ("**Check it.**", "**Offer a review**", "**Commit** after a pass",
+                                       "**Pull request:** follow", "**Jira**, if active", "**Finish:**"))
+
+    def test_the_steps_to_reopen_are_read_when_the_user_agrees(self):
+        self.assertRegex(self.section(self.SKILL, "Step 1"),
+                         r"offer \(AskUserQuestion\) to reopen the design\. On yes, read `references/reopen\.md`")
+        self.assert_moved(self.REOPEN, ("--restore", "Set `status: draft`", "**With `structure: legacy`",
+                                        "**Put Gates back**", "Chunks that are done stay", "Earlier build review:"))
 
 
 class SectionNamesTest(unittest.TestCase):
@@ -732,11 +760,11 @@ class ImplementerModelTest(unittest.TestCase):
 class SmallTicketTest(unittest.TestCase):
     """A small ticket has no spec and no /wf-close. A review and a ledger row are offered, never run unasked."""
 
-    SKILL = "skills/wf-design/SKILL.md"
+    SKILL = "skills/wf-design/references/small-ticket.md"
 
     def items(self):
         """The numbered items for a small ticket, each on one line, by their bold name."""
-        small = re.search(r"^For \*\*small\*\*.*?(?=^## )", read(self.SKILL), re.S | re.M).group(0)
+        small = re.search(r"^For \*\*small\*\*.*", read(self.SKILL), re.S | re.M).group(0)
         found = re.findall(r"^\d\. \*\*([^*]+?)[.:]?\*\*(.*?)(?=^\d\. |\Z)", small, re.S | re.M)
         return {name: one_line(text) for name, text in found}
 
