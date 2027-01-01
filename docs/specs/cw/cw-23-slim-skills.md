@@ -197,6 +197,8 @@ in `SKILL.md`.
 - `small-ticket.md` and `reopen.md` each start with a line that says their step numbers and quoted headings are those
   of `/wf-design`.
 - The skill that reads a file defines `{PLUGIN_ROOT}` in one line, before its first such read.
+- `/wf-build` has two definitions: one in Step 1 for `dispatch-implementer.md`, one in Step 0 for the other files it
+  reads.
 - `/wf-build` cannot write the variable's name with `${}`, which would expand. It names it `CLAUDE_PLUGIN_ROOT` and
   writes the expanded value beside it.
 - Claude Code 2.1.358 expands `${CLAUDE_PLUGIN_ROOT}` in a `SKILL.md` body and not in a file read with Read (tried with
@@ -219,13 +221,11 @@ in `SKILL.md`.
 
 Chunk notes: 2 after 1, 3 after 2, 4 after 3.
 AC8 is checked at the close.
-Until chunk 3, `/wf-close` defines `{PLUGIN_ROOT}` as `{SKILL_DIR}/../..`, which also holds when `/wf-build` only reads
-it; `/wf-build` defines it as `${CLAUDE_PLUGIN_ROOT}`.
 
 ### Chunk progress
 - [x] Chunk 1: Move the rare paths of the design into references
 - [x] Chunk 2: Share the implementer dispatch
-- [ ] Chunk 3: Write paths one way and drop `--context`
+- [x] Chunk 3: Write paths one way and drop `--context` (attempts: 4)
 - [ ] Chunk 4: Cap the sizes and release
 
 ## As-built
