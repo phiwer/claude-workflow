@@ -728,6 +728,50 @@ class ImplementerModelTest(unittest.TestCase):
                                r"for a medium one that is subtle")
 
 
+class SmallTicketTest(unittest.TestCase):
+    """A small ticket has no spec and no /wf-close. A review and a ledger row are offered, never run unasked."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+
+    def items(self):
+        """The numbered items for a small ticket, each on one line, by their bold name."""
+        small = re.search(r"^For \*\*small\*\*.*?(?=^## )", read(self.SKILL), re.S | re.M).group(0)
+        found = re.findall(r"^\d\. \*\*([^*]+?)[.:]?\*\*(.*?)(?=^\d\. |\Z)", small, re.S | re.M)
+        return {name: one_line(text) for name, text in found}
+
+    def test_the_offer_stands_between_the_checks_and_the_commit(self):
+        self.assertEqual(["Check it", "Offer a review", "Commit"], list(self.items())[:3])
+
+    def test_the_review_is_offered_by_size_or_risk_and_runs_only_on_a_yes(self):
+        offer = self.items()["Offer a review"]
+        self.assertRegex(offer, r"more than two files, tests not counted, or a risky path")
+        self.assertIn("AskUserQuestion", offer)
+        self.assertRegex(offer, r"Otherwise don't ask")
+        for option in ('"No review"', '"Review"', '"Review and record tokens"'):
+            with self.subTest(option):
+                self.assertIn(option, offer)
+        self.assertIn("tests not counted", one_line(read("skills/wf-design/references/tiers.md")))
+
+    def test_there_is_one_review_and_its_fixes_are_checked_again(self):
+        offer = self.items()["Offer a review"]
+        self.assertIn("`phiwer:code-reviewer`", offer)
+        self.assertRegex(offer, r"do item 1 again, with three new runs at most\. There is no second review")
+
+    def test_the_reviewer_knows_the_brief_of_a_change_without_a_doc(self):
+        agent = one_line(read("agents/code-reviewer.md"))
+        for label in ("Goal:", "Change:", "Files:"):
+            with self.subTest(label):
+                self.assertIn(label, read(self.SKILL))
+                self.assertIn(f"`{label}`", agent)
+
+    def test_the_tokens_are_recorded_before_the_commit_and_leave_no_context_file(self):
+        commit = self.items()["Commit"]
+        self.assertRegex(commit, r"record-token-usage\.py\" --phase small --ticket \"\{TICKET\}\" --ledger-dir")
+        self.assertRegex(commit, r"record-token-usage\.py\" --cleanup --ticket \"\{TICKET\}\"")
+        self.assertRegex(commit, r"only when the user chose or asked for it")
+        self.assertRegex(commit, r"fails or writes no file, go on without it\. Record once")
+
+
 class DocsTest(unittest.TestCase):
     """The README and the guide link to each other and to the plugin, and each link has to lead somewhere."""
 

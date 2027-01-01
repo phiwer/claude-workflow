@@ -78,7 +78,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   After confirming with the remaining concurrent Sonnet controls (or on the user's decision), default routine `medium` tickets
   in `/wf-design` Step 7, `implementer.md` and the templates to `sonnet` at `medium` effort, keeping `opus` for `large` or
   subtle `medium` tickets. No prereqs.
-- [ ] **CW-22** (small): add a strictly opt-in safety net for `small` tickets without adding a spec or `/wf-close`. In
+- [x] **CW-22** (small): add a strictly opt-in safety net for `small` tickets without adding a spec or `/wf-close`. In
   `/wf-design` Step 2 and `tiers.md`, offer a one-pass `phiwer:code-reviewer` check before commit when a small change
   touches more than two files or a risky path, and allow optional one-line token-ledger recording via
   `record-token-usage.py`. Needs CW-16 (and CW-21 first to avoid `wf-design/SKILL.md` overlap).
@@ -89,13 +89,13 @@ when the ticket starts; a small ticket has no spec in the repo.
   `/wf-close`), switch skills to omit `--context` (using CW-16's `--git-common-dir` default), verify whether Claude Code
   expands `${CLAUDE_PLUGIN_ROOT}` in skill body text before replacing `{SKILL_DIR}/../..`, and enforce byte budgets in
   `test_plugin.py`. Needs CW-19, CW-20, CW-21 and CW-22.
-- [ ] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict canonical allowlist and close
-  partial-commit gaps (revisits CW-4, CW-6 and CW-11). Permit only Claude's simple commit shape (`cd <literal>`, `git add`
-  without `-f`/`--chmod`, `git commit -m <literal>` or `-F <existing file>`, optional `-- <paths>`) and fail closed on
-  exotic options (`--amend`, `-C`/`-c`, `--trailer`, `--fixup`, shell expansions). Preserve merges, free-paths-only commits,
-  `Workflow:` line matching and the user prompt on protected/grow-only files, and adapt CW-11's `git commit --help-all` test
-  for allowlist semantics. Reject guarded commits when the index differs from the working tree (`git diff --quiet` or
-  unstaged non-free files), closing the partial-commit and stale-staged-snapshot limits in `guardrails.md`. No prereqs.
+- [ ] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
+  partial-commit gaps (revisits CW-4, CW-6 and CW-11). The gate accepts one literal form: `cd <folder>`, `git add` without
+  `-f`/`--chmod`, then `git commit` with `-m`, `-F <file>` or `-F - <<'EOF'`, and optional `-- <paths>`. Any other command that
+  may commit is refused when the session's folder, or one that it names, has guardrails. On a throwaway copy of the index,
+  `git commit --dry-run` shows what the commit leaves out; a file that needs a pass may not be left out or staged in an older
+  version. Merges, commits of only free paths, the match of `Workflow:` lines and the question about protected files stay.
+  Design approved on 2027-01-01: `docs/specs/cw/cw-24-commit-gate-allowlist.md`. Updates `docs/guide/` too. No prereqs.
 - [ ] **CW-25** (medium): replace brittle exact-sentence regexes in `test_plugin.py` (623 lines) with an opt-in behavioral
   smoke harness. Keep structural invariants in `test_plugin.py` (frontmatter, valid paths/agents, banned legacy names,
   word-limit sync, skill byte budgets), prune exact-sentence prose assertions, and promote CW-8's scripted scratch-repo
