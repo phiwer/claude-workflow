@@ -115,7 +115,8 @@ when the ticket starts; a small ticket has no spec in the repo.
   subagent tokens plus ~1M+ main-session tokens each time; in CW-4, CW-8 and CW-19 fixing Minors also introduced new Minors).
   In `/wf-build` Step 2, when Pass 1 has no Blocker or Major but reports Minor findings, ask once right there: "Accept Minors
   as-is (recommended)" or "Fix selected Minors now (1 pass)" before recording `Build review: CLEAN` and handing off to
-  close. Needs CW-23 (which frees byte-cap headroom in `wf-build/SKILL.md`, currently 8,989 of 9,000 bytes).
+  close. Needs CW-23 (which frees byte-cap headroom in `wf-build/SKILL.md`, currently 8,989 of 9,000 bytes; 8,720 since
+  CW-23).
 - [x] **CW-29** (small): switch `phiwer/agents/implementer.md` commits from `-F .claude/workflow/<ID>-commit.txt` to
   `git commit -F - <<'EOF'`. CW-24's AC13 manual check showed headless/subagent sessions can be blocked from writing under
   `.claude/`, forcing a fallback to `-m`, and CW-24's commit gate now natively accepts `git commit -F - <<'EOF'`. Update
@@ -144,7 +145,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   last line, `Findings: <n> Blocker, <n> Major, <n> Minor, <n> Nit` (its reports have three spellings and no verdict word,
   so 0 of 15 critic dispatches have an outcome), and record its Blocker and Major counts in `outcomes`. Take the `model`
   of a phase row from the responses of that phase, not from the whole session (`_extract_primary_model`). Done when a new
-  row names the version and a critic row its counts. Needs CW-23, which changes the same script.
+  row names the version and a critic row its counts. No prereqs.
 - [ ] **CW-33** (medium): the commit gate takes its free paths from a commit, and a `Workflow:` line always needs its pass.
   Three ways to commit without a pass, each tried in a scratch repo with guardrails. (1) `free_paths()` in
   `run-guardrails.py` reads `specDir` and `roadmapFile` from `.claude/workflow/project-config.json`, which git ignores and
@@ -158,7 +159,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   Decide where the free paths come from: keys in `.claude/guardrails.json` of `HEAD`, which `/wf-init` writes (proposed),
   or the default folder only. Let a `Workflow:` line go on with free paths only when every File cell of that chunk is a
   free path, and refuse a taken file under a dropped prefix. A test for each; update `phiwer/references/guardrails.md` and
-  the guide. Needs CW-23, which changes `guardrails-setup.md`.
+  the guide. No prereqs.
 - [ ] **CW-34** (small): `run-guardrails.py` gives a verdict where it crashes or fails wrongly today. (1) A changed file
   whose name is not UTF-8 makes `write_report()` raise `UnicodeEncodeError`, and one that cannot be read (`chmod 000`) a
   `PermissionError`: a traceback, exit 1 and a cut-off report, where the contract says exit 2 with an `error` report. Such
@@ -229,7 +230,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   that a fact covers. Needs CW-38.
 - [ ] **CW-40** (small): no two tickets take the same version. A spec names its version when it is designed, and tickets
   are built side by side: 7.2.0 (CW-16, CW-21), 7.4.0 (CW-19, CW-22) and 7.5.0 (CW-19, CW-24) were each taken twice on
-  2027-01-01 and set by hand in a merge, and chunk 4 of CW-23 names 7.6.0 while `main` is at 7.7.0.
+  2027-01-01 and set by hand in a merge, and CW-23 was designed as 7.6.0 and released as 7.8.0.
   `.github/workflows/test.yml` runs on `push` only, so a branch that was green stays green when `main` moves: two branches
   that both go from 1.9.0 to 1.10.0 pass, and `main` fails after the second merge. Decide between: (a) no spec names a
   version, it is set at the close, after `main` is merged, one step above the base, and the workflow also runs on
@@ -239,11 +240,11 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [ ] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
   small. Seven changed four files or more, where `tiers.md` says "a couple of files"; ten have no ledger, since CW-22 made
   the record a choice; and CW-18 was ticked although the `run-agy.py` retry that its entry names was not built (now in
-  CW-30). In the small path of `/wf-design` (Step 2; `references/small-ticket.md` after CW-23): before the commit, list
+  CW-30). In the small path of `/wf-design` (`references/small-ticket.md`): before the commit, list
   each thing that the description or the roadmap entry asks for as done, or as left out with the reason; show the list,
   put it in the commit message, and tick the roadmap only when nothing is left out without the user's yes. Record the
   tokens by default, in one call. In `tiers.md`: a tier in the roadmap is a proposal, and a ticket that names more than
-  three things to do, or changes more than four files, tests not counted, is proposed as medium or as two. Needs CW-23.
+  three things to do, or changes more than four files, tests not counted, is proposed as medium or as two. No prereqs.
 - [ ] **CW-42** (small): this repo builds with its own guardrails. `HEAD` has had no `.claude/guardrails.json` since 5.0.0
   (`88ff5f6`), so `ticket.py` says `guardrails: inactive` for every ticket: the gate and the runner, 1,441 lines with
   1,799 lines of tests and three tickets (CW-4, CW-6, CW-24), have never judged a build of this repo, and the allowlist of
@@ -314,15 +315,16 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 
 - **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
 - **Wave 2 (done):** CW-19, CW-22
-- **Wave 3 (ready now; CW-29 done):** CW-23, CW-26, CW-30
-- **Wave 4:** CW-27 (after CW-23), CW-28 (after CW-23)
-- **Wave 5:** CW-31 (after CW-23, CW-27)
-- **Wave 6:** CW-25 (after CW-23; best run after CW-27, CW-28, CW-29 and CW-31 to avoid `test_plugin.py` churn)
+- **Wave 3 (done, but for CW-30):** CW-23, CW-26, CW-29; CW-30 is ready now
+- **Wave 4 (ready now):** CW-27, CW-28
+- **Wave 5:** CW-31 (after CW-27)
+- **Wave 6:** CW-25 (best run after CW-27, CW-28 and CW-31 to avoid `test_plugin.py` churn)
 
-CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01. By what they wait
-for:
+CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
+`docs/discovery/workflow-analysis/2027-01-01-discovery.md`. By what they wait for:
 
-- **After CW-23 and CW-30:** CW-32, CW-33, CW-36, CW-40 (no prereqs), CW-41, CW-46
+- **Ready now:** CW-32, CW-33, CW-40, CW-41, next to CW-27, CW-28 and CW-30
+- **After CW-30:** CW-36, CW-46
 - **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
   CW-30, CW-32)
 - **Then:** CW-37 (after CW-34, CW-36), CW-39 (after CW-38), CW-42 (after CW-33, CW-34, CW-40), CW-43 (after CW-31,
