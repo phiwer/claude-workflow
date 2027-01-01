@@ -33,7 +33,8 @@ GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--s
 READING = {"status", "diff", "log", "show", "rev-parse"}
 # Options of `git commit`. Git accepts the start of a long one too.
 VALUE_OPTIONS = ("--message", "--file", "--author", "--date", "--template", "--cleanup", "--fixup",
-                 "--squash", "--reuse-message", "--reedit-message", "--trailer", "--pathspec-from-file")
+                 "--squash", "--reuse-message", "--reedit-message", "--trailer", "--pathspec-from-file",
+                 "--unified", "--inter-hunk-context")
 WORKFLOW = r"Workflow: ([A-Z][A-Z0-9]*-[0-9]+) (?:chunk ([0-9]+)|fix)"
 WORKFLOW_LINE = re.compile(WORKFLOW + r"\s*")  # what ticket.py counts
 WORKFLOW_TEXT = re.compile(WORKFLOW + r"\b")
@@ -438,7 +439,7 @@ def read_options(args):
         else:
             for at, letter in enumerate(word[1:], 2):
                 value = word[at:] or None
-                if letter in "mFCct":  # the value is the rest of the word, or the next word
+                if letter in "mFCctU":  # the value is the rest of the word, or the next word
                     if value is None and index < len(args):
                         value = args[index]
                         index += 1

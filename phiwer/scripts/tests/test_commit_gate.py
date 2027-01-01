@@ -5,6 +5,7 @@ git repository. A pass is always made by a real run of run-guardrails.py.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,17 @@ DOC_TEXT = f"""# Spec
 | 2 | `{ARCH}` | change |
 | 2 | `{GROW}` | May change existing tests |
 """
+
+# The options of `git commit` that somebody has compared with the gate. Before you add one, check what it does
+# to the gate's answers: does it take a value (VALUE_OPTIONS, and the letters in read_options), does it commit
+# more than the paths after `--` (STAGED_TOO), and can the message, or a line of it, come from it (message_lines)?
+REVIEWED_OPTIONS = set("""
+    --include --interactive --patch --all --only --pathspec-from-file --pathspec-file-nul --amend
+    --file --message --reedit-message --reuse-message --fixup --squash --trailer --template --edit --cleanup
+    --author --date --reset-author --signoff --gpg-sign --status --allow-empty --allow-empty-message
+    --quiet --verbose --unified --inter-hunk-context --verify --post-rewrite --untracked-files
+    --dry-run --short --branch --ahead-behind --porcelain --long --null
+""".split())
 
 
 class GateCase(unittest.TestCase):
@@ -229,6 +241,7 @@ class NamedPathTests(GateCase):
     def test_free_paths_go_on(self):  # AC4
         for command in (f"git commit -m x -- {DOC} ROADMAP.md", f"git commit -qm x -- {DOC}",
                         "git commit --message x --author 'A <a@b>' -- docs/specs",
+                        f"git commit -U 3 --inter-hunk-context 3 -m x -- {DOC}",
                         "cd docs/specs && git commit -m x -- cw/a.md",
                         "git -C docs commit -m x -- specs/cw ../ROADMAP.md",
                         f"sed -i s/a/b/ {DOC} && git commit -m x -- {DOC}",
@@ -607,6 +620,51 @@ class FindCommitsTests(unittest.TestCase):
         found = commit_gate.find_commits("cd a && git -C b commit -m 'x y' -- c 2>&1 | tail", "/r")
         self.assertEqual([("/r/a/b", ["-m", "x y", "--", "c"], True)],
                          [(c.folder, c.args, c.harmless) for c in found])
+
+
+class GitOptionsTests(unittest.TestCase):
+    """The gate knows each option of `git commit`, as the git on this machine lists them."""
+
+    LINE = re.compile(r" {4}(?:-(?P<letter>\w)\b)?(?:, )?(?:--(?P<no>\[no-\])?(?P<name>[a-z][a-z-]*))?"
+                      r"(?P<value>\[| [<\[]|)")
+
+    def options(self):
+        """[(an option as it is typed, its long name without `no-`, "none", "optional" or "required")]."""
+        # --help-all also lists the options that -h hides, such as --allow-empty.
+        text = subprocess.run(["git", "commit", "--help-all"], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT).stdout.decode()
+        found = []
+        for line in text.splitlines():
+            if not re.match(r" {4}-", line):
+                continue
+            match = self.LINE.match(line)
+            self.assertTrue(match and (match["letter"] or match["name"]), f"cannot read this line of git: {line}")
+            value = {"[": "optional", "": "none"}.get(match["value"], "required")
+            name = match["name"] or ""
+            long_name = "--" + name.removeprefix("no-") if name else "-" + match["letter"]
+            if match["letter"]:
+                found.append(("-" + match["letter"], long_name, value))
+            if name:
+                found.append(("--" + name, long_name, value))
+            if match["no"]:
+                found.append(("--no-" + name, long_name, "none"))
+        self.assertGreater(len(found), 50, text)
+        return found
+
+    def test_each_option_is_reviewed(self):
+        new = sorted({name for _, name, _ in self.options()} - REVIEWED_OPTIONS)
+        self.assertEqual([], new, "git commit has options that the gate was never compared with: "
+                                  "see the comment at REVIEWED_OPTIONS")
+
+    def test_the_gate_reads_each_value_as_git_does(self):
+        for option, _, value in self.options():
+            with self.subTest(option=option, value=value):
+                own = [(option, "7")] if value == "required" else [(option, None), ("", "7")]
+                self.assertEqual((own, ["p"]), commit_gate.read_options([option, "7", "--", "p"]))
+                if value != "none":
+                    attached = option + ("=7" if option.startswith("--") else "7")
+                    options, paths = commit_gate.read_options([attached, "--", "p"])
+                    self.assertEqual((1, ["p"]), (len(options), paths))
 
 
 if __name__ == "__main__":
