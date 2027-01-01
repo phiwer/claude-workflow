@@ -35,15 +35,16 @@ Where the ticket stands:
    | `built`, `review: clean` | close (Step 3) |
    | `built`, `review: violations` | show what is open and ask the user: fix it ("Fixes" in Step 2), with one more review pass over them and a new review line, or stop |
    | `none`, `draft`, `closed`, `unclear` | build nothing; show the lines and `next` |
-5. **Guardrails.** If `guardrails: active`, read `${CLAUDE_PLUGIN_ROOT}/references/guardrails-build.md` and do its
-   "Before the first chunk". Else skip all about guardrails.
+5. **Guardrails.** In the other files that you read here, `{PLUGIN_ROOT}` is
+   `${CLAUDE_PLUGIN_ROOT}`. If `guardrails: active`, read
+   `${CLAUDE_PLUGIN_ROOT}/references/guardrails-build.md` and do its "Before the first chunk". Else skip all about guardrails.
 6. **Clean tree.** Before the first dispatch, show the user what `uncommitted` lists. Unfinished work of the
    next chunk can stay for its implementer. Anything else is first committed, stashed or removed, as
    they choose. Never delete files yourself.
 7. **The design's pull request.** In `approved` or `building`, if the branch has no open pull request
    (`gh pr view --json url,state`; without `gh`, a pushed branch counts as having one), ask whether to push and open
-   a draft by "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`, where `{SKILL_DIR}/../..` is
-   `${CLAUDE_PLUGIN_ROOT}`. After "Not now", or with nothing to open, the build goes on.
+   a draft by "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`. After "Not now",
+   or with nothing to open, the build goes on.
 
 Say in two lines which chunks are done and which is next.
 
@@ -51,16 +52,10 @@ Say in two lines which chunks are done and which is next.
 
 One chunk at a time: the first open one whose dependencies (chunk notes) are done.
 
-1. **Dispatch.** Note `git rev-parse HEAD` as `{base}`. Start a fresh `phiwer:implementer` with exactly this brief,
-   without the `Guardrails` line when they are inactive:
-   ```
-   Doc: {doc path}
-   Chunk: {n}
-   Guardrails: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --doc {doc path} --chunk {n} --report .claude/workflow/{TICKET}-guardrails.json
-   Attempts: {maxAttempts, else 3}
-   ```
-   If it needs more, fix the gap in the doc. Set the Agent call's `model` and `effort` from the doc's
-   `implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` (default `medium`), same for every dispatch.
+1. **Dispatch.** In `dispatch-implementer.md`, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`. Before the first dispatch, and
+   again when it is no longer in context, read `${CLAUDE_PLUGIN_ROOT}/references/dispatch-implementer.md`. Note
+   `git rev-parse HEAD` as `{base}`, and start a fresh `phiwer:implementer` as it says. If it needs more than that brief,
+   fix the gap in the doc.
 2. **Verify,** whatever the answer:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" {TICKET}; git log -1 --format='%H, parent %P%n%B'
@@ -93,9 +88,8 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 2. **Pass 1:** a fresh `phiwer:code-reviewer` (or the project's `.claude/agents/compliance-reviewer.md`) with the doc
    path and the range `$(git merge-base HEAD {BASE})..HEAD`. If `agy.roles` in `project-config.json` lists `code-reviewer`,
    follow `${CLAUDE_PLUGIN_ROOT}/references/agy.md`, in both passes.
-3. **Fixes.** Write all Blocker and Major findings into `.claude/workflow/{TICKET}-findings.md`. Dispatch one fresh implementer as in Step 1,
-   with `Chunk: all`, `--chunk all`, and a last line `Findings: .claude/workflow/{TICKET}-findings.md`. A fix is a
-   follow-up commit, never part of a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added, with
+3. **Fixes.** Write all Blocker and Major findings into `.claude/workflow/{TICKET}-findings.md`. Dispatch one fresh
+   implementer for these fixes, as in Step 1. A fix is a follow-up commit, never part of a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added, with
    the line `Workflow: {TICKET} fix`. Its lines go into the doc like a chunk's.
 4. **Pass 2,** only over the fixes (`{base}..HEAD`), by a new reviewer. If not CLEAN, stop fixing: a human decides.
 5. **Tests.** A subagent with `model: haiku` runs the project's full test and static-analysis commands (CLAUDE.md) and, with guardrails, first
@@ -114,14 +108,15 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 1. **Token usage.** `{phase-key}` is `wf-build` if the `phase` column of this worktree's `{specDir}/token-ledger/{TICKET}.csv`
    lacks it, else the next number (`wf-build-s2`, `-s3`), also for a second recording in one session:
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/{TICKET}-context.json" --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    ```
    If it fails, say so, go on. Commit only the ledger, by name (`{TICKET} Record token usage`).
 2. Show: chunks built, commits, verdict, passes, test result, what is left to the user.
 3. **Close** when the review is CLEAN and nothing is left for the user. After a short build, close at once: read
-   `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. It still asks about manual criteria, rule changes
-   and the pull request. A build is long when this session built more than two chunks or a review fix: then don't close,
-   unless the user says to; end with:
+   `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. In that file
+   `CLAUDE_PLUGIN_ROOT` is not expanded: in every path there, put `${CLAUDE_PLUGIN_ROOT}` for it. It still asks
+   about manual criteria, rule changes and the pull request. A build is long when this session built more than two
+   chunks or a review fix: then don't close, unless the user says to; end with:
    > **Next**: run `/wf-close {TICKET}` in a new session: it is cheaper.
 
    If the review is not CLEAN or something is left, say what is open, and:

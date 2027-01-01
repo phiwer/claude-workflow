@@ -20,7 +20,7 @@ spec, and finds finished specs that are not in the archive.
 Before the question, run the plugin's `check-docs.py` first, from the root of the repo:
 
 ```bash
-python3 "{SKILL_DIR}/../../scripts/check-docs.py" --spec-dir {specDir}
+python3 "{PLUGIN_ROOT}/scripts/check-docs.py" --spec-dir {specDir}
 ```
 
 When `.claude/checks/check-docs.py` exists, run that copy instead, with the same options: it stays, and is what the
@@ -37,7 +37,7 @@ the docs check only when it passes: with an old problem in it, every build would
   script (give its full path) to `.claude/checks/check-docs.py`, unless a copy is there, and put the entry above
   first in `checks`, with the same options as in the run. For finished specs outside the archive, also give the command
   that moves them:
-  `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" --all --spec-dir "{specDir}"`.
+  `python3 "{PLUGIN_ROOT}/scripts/archive-spec.py" --all --spec-dir "{specDir}"`.
   For ADRs, and for `built` or `superseded` specs, from before this structure, say that the line `structure: legacy` in the
   frontmatter turns the check of their sections off. Their `status` still has to be in the frontmatter, in lower case.
 

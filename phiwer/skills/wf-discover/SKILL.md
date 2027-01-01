@@ -25,9 +25,9 @@ $ARGUMENTS
 
 ## Files and snapshots
 
-`{SKILL_DIR}` = the "Base directory for this skill" shown when this skill loaded. Its files:
-- `{SKILL_DIR}/references/discovery-template.md`: the doc template.
-- `{SKILL_DIR}/references/diagram-catalogue.md`: the diagram kinds, shared style and render
+Its files:
+- `${CLAUDE_PLUGIN_ROOT}/skills/wf-discover/references/discovery-template.md`: the doc template.
+- `${CLAUDE_PLUGIN_ROOT}/skills/wf-discover/references/diagram-catalogue.md`: the diagram kinds, shared style and render
   rules. Pass its absolute path to every diagrammer; read its Kinds table and "Fallback rules"
   yourself when choosing kinds and languages.
 
@@ -224,7 +224,7 @@ Without a roadmap, the tasks stay in the doc only. Set the doc's `status: conclu
    worktree has it in the `phase` column, else the next number (`wf-discover-s2`, `-s3`), also for a second recording
    in one session:
    ```bash
-   TU="{SKILL_DIR}/../../scripts/record-token-usage.py"  # {SKILL_DIR} = the "Base directory for this skill" shown when this skill loaded
+   TU="${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py"
    if [ -f "$TU" ]; then
      python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json" --ledger-dir "{specDir}/token-ledger" --ticket "discovery-{slug}"
    else

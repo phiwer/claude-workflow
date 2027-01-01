@@ -57,8 +57,8 @@ nothing before the last answer.
   service, repository) is not this. Adds domain language, aggregates, the transaction boundary and ports.
 - `default`: everything else, and when unsure.
 - A path to a template of the project, relative to the root. It must exist, and keep the frontmatter,
-  Alternatives and the C4 headings in Decision, and Chunk progress in Chunks. Its sections are those of `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py`
-  (`{SKILL_DIR}` is the "Base directory for this skill"), in that order: every one required from `approved`, and Gates
+  Alternatives and the C4 headings in Decision, and Chunk progress in Chunks. Its sections are those of `SPEC_SECTIONS` in
+  `${CLAUDE_PLUGIN_ROOT}/scripts/check-docs.py`, in that order: every one required from `approved`, and Gates
   for the draft. Open questions is optional, and no others are allowed. Other content goes under a `###` heading in one of them.
 
 ### 3. Roadmap
@@ -74,8 +74,8 @@ no: one ticket at a time in the main checkout. Where worktrees go and what they 
 Checks that every chunk of `/wf-build` has to pass before it is committed.
 
 - **`.claude/guardrails.json` exists:** don't ask. An existing `.claude/guardrails.json` is only reported, never changed.
-- **Otherwise** read `{SKILL_DIR}/../../references/guardrails-setup.md` (`{SKILL_DIR}` is the "Base directory for this
-  skill" shown when this skill loaded) and prepare the proposal as it says. Ask one question that shows the proposed
+- **Otherwise,** where `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`, read `${CLAUDE_PLUGIN_ROOT}/references/guardrails-setup.md`
+  and prepare the proposal as it says. Ask one question that shows the proposed
   checks and the protected, grow-only and shrink-only paths: "Use these", "Change them" or "No guardrails". After
   "Change them", take the changes and show the result.
 - **No check command found:** the question says so and asks for one.
@@ -95,7 +95,7 @@ An existing block keeps its `roles`, `model` and `effort` unless the user change
 ### 7. Jira
 "Should the workflow move Jira tickets to In Progress and In Review, and post one closing comment?" Yes or no.
 
-- **Yes:** follow `{SKILL_DIR}/../../references/jira-setup.md`. It has questions of its own and gives the `jira` block.
+- **Yes:** follow `${CLAUDE_PLUGIN_ROOT}/references/jira-setup.md`. It has questions of its own and gives the `jira` block.
 - **No:** leave the key out. With an existing `jira` block, ask the user to confirm before you remove it.
 
 ### Without a question
@@ -125,7 +125,7 @@ Do both in a first run, and name them in the last message:
    - The roadmap: any file in the repo, also when none of the three is in the root.
    - `discoveryDir`: set by hand; show the line to add.
    - The guardrails, when `.claude/guardrails.json` exists: the user edits it by hand. The format is in
-     `{SKILL_DIR}/../../references/guardrails.md`. When it does not exist, ask question 5.
+     `${CLAUDE_PLUGIN_ROOT}/references/guardrails.md`. When it does not exist, ask question 5.
    - `agy`, when it is not installed: say so. The user can still change or remove an existing block.
    - The ignore rule or the permission rules: add them only when they are named.
 4. Change only the keys that were named. All others stay as they are, unknown ones too. When Jira gets enabled or its
