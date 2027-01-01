@@ -59,8 +59,8 @@ One chunk at a time: the first open one whose dependencies in the chunk notes ar
    Guardrails: python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --doc {doc path} --chunk {n} --report .claude/workflow/{TICKET}-guardrails.json
    Attempts: {maxAttempts, else 3}
    ```
-   If it needs more than that, fix the gap in the doc. Set the `model` and `effort` of the Agent call from the doc's
-   `implementer` (default `opus`) and `implementer_effort` (default `medium`), the same for every dispatch of the ticket.
+   If it needs more than that, fix the gap in the doc. Set the Agent call's `model` and `effort` from the doc's
+   `implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` (default `medium`), the same for every dispatch.
 2. **Verify,** whatever the answer says:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" {TICKET}; git log -1 --format='%H, parent %P%n%B'

@@ -1,7 +1,7 @@
 # Experiment: Opus-medium vs Sonnet-medium as implementer
 
-Status: running since 2026-12-04 (plugin default switched to `implementer: opus`,
-`implementer_effort: medium`).
+Status: ended 2027-01-01 by the user's decision, before the decision rule could be applied (see Outcome). It ran from
+2026-12-04, when the plugin default was switched to `implementer: opus`, `implementer_effort: medium`.
 
 ## Question
 
@@ -88,3 +88,19 @@ After 5 to 10 treatment tickets and at least 3 concurrent controls:
   costs more per ticket; keep `implementer: opus` as the opt-in for subtle tickets.
 - If both arms stay at zero failures, the implementer model is not the lever: look at the
   orchestrator's share of build cost instead.
+
+## Outcome
+
+On 2027-01-01 the user set the default by tier (CW-21): `sonnet` at `medium` effort for a routine medium ticket, `opus` at
+`medium` effort for a large ticket or a subtle medium one.
+
+- **The concurrent controls never ran.** All medium tickets of this repo in the ledger (CW-3, CW-5, CW-7, CW-8, CW-9, CW-13)
+  were built with Opus, so the rule above, which asks for at least 3 controls, was not met. This is a decision, not a result.
+- **Opus** had no STOPPED or BLOCKED outcome in those tickets, in 13 dispatches of `/wf-build`. Its reviews were not all clean at
+  the first pass: CW-9 has a `VIOLATIONS` verdict.
+- **Sonnet** had none either in the baseline, in 20 dispatches, with all 8 reviews CLEAN. So no failure was seen that Opus
+  avoids, and it costs twice as much per token.
+- **What stays unknown:** the baseline is small, mostly one infrastructure project, and older (Sonnet 5.5, another reviewer). It says
+  little about harder tickets, which is why those keep `opus`.
+
+Reconsider the default if Sonnet tickets show STOPPED outcomes, redispatches or second review passes in the ledger.

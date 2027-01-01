@@ -67,7 +67,7 @@ edits no code. Only `### Retrospective` stands below that heading, and every lat
 - **Small:** one fresh implementer fixes all of them, before Step 2, because it accepts only a doc with
   `status: approved`. Commit the doc alone first if you changed it. Write the gaps to
   `.claude/workflow/{TICKET}-findings.md`, note `git rev-parse HEAD`, and start a `phiwer:implementer` with exactly this brief, and the `model` and
-  `effort` from the doc's `implementer` (default `opus`) and `implementer_effort` (default `medium`):
+  `effort` from the doc's `implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` (default `medium`):
   ```
   Doc: {doc path}
   Chunk: all

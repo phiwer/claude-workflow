@@ -633,5 +633,32 @@ class InitTest(unittest.TestCase):
                          r"## The file .*copy of the docs check only when that check is in the checks")
 
 
+class ImplementerModelTest(unittest.TestCase):
+    """The default model of the implementer follows the tier, and every place that states it says the same."""
+
+    def test_the_agent_and_the_templates_default_to_sonnet_at_medium_effort(self):
+        agent = frontmatter(os.path.join(PLUGIN, "agents", "implementer.md"))
+        self.assertEqual(("sonnet", "medium"), (agent["model"], agent["effort"]))
+        templates = glob.glob(os.path.join(PLUGIN, "skills/wf-design/references/templates/*.md"))
+        self.assertTrue(templates)
+        for path in templates:
+            with self.subTest(path), open(path, encoding="utf-8") as handle:
+                text = handle.read()
+                self.assertEqual(["sonnet"], re.findall(r"^implementer:\s*(\w+)", text, re.M))
+                self.assertEqual(["medium"], re.findall(r"^implementer_effort:\s*(\w+)", text, re.M))
+
+    def test_a_doc_without_a_model_gets_the_default_of_its_tier(self):
+        for skill in ("wf-build", "wf-close"):
+            with self.subTest(skill):
+                self.assertIn("`implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` "
+                              "(default `medium`)", one_line(read("skills", skill, "SKILL.md")))
+
+    def test_the_design_proposes_the_model_by_tier(self):
+        text = one_line(read("skills/wf-design/SKILL.md"))
+        self.assertRegex(text, r"propose the implementer model and effort[^.]*\. Default `sonnet` at `medium` effort for "
+                               r"a routine medium ticket[^.]*\. Default `opus` at `medium` effort for a large ticket, and "
+                               r"for a medium one that is subtle")
+
+
 if __name__ == "__main__":
     unittest.main()
