@@ -222,7 +222,7 @@ In a repo with guardrails where `src/a.txt` and `src/b.txt` have changed and pas
   `run-guardrails.py`.
 
 ## Scope
-- **Out of scope:** commits that another command makes (`git merge`, `git rebase`, a script, `bash -c "git commit"`, a git alias), `git $ARGS`, pushes, files hidden
+- **Out of scope:** commits that another command makes (`git merge`, `git rebase`, a script, `bash -c "git commit"`, a git alias), `git $ARGS`, a word that the shell builds in another form (`$2git commit`, `{git,commit}`), pushes, files hidden
   from `git status`, and a folder that the gate can't read, as in `cd "$DIR"`, when the session is in an unguarded one, and a
   `pre-commit` hook of the project that changes files. They stay limits. The wording of the skills (CW-23).
 - **Stop if:** the gate needs more than 500 lines, or refuses the commit command of a skill.
@@ -262,12 +262,15 @@ Such a command is refused, without working out where the commit would run, when 
 2. `git -c status.renames=false -c diff.ignoreSubmodules=dirty commit --dry-run --porcelain -z --untracked-files=all [-- <paths>]`. The first letter of a line is what the commit takes, the second what it
    leaves out; `??` is left out. Both calls get `-c core.hooksPath=/dev/null`. It exits 1 when there is nothing to commit, which is no reason to refuse.
 
+Chunk 1 makes this dry run only for a commit with paths after `--`; chunk 2 makes it for every commit. Git may renew the time of a loose
+object or a shared index that it uses; AC7 is about content, and the time of all other files.
+
 The copy must keep the time of the index (`shutil.copy2`): with a new time, git took a changed file for unchanged in 2 of 40 tries. If a call of step 1 fails, or step 2
-exits with more than 1 or prints a line that starts with `error:` or `fatal:`, the commit is refused with that text. Paths under `DROPPED_PREFIXES` in `run-guardrails.py` don't count as left out; one that the commit takes does count.
+exits with more than 1 or prints a line that starts with `error:` or `fatal:`, the commit is refused with "Commit refused: git cannot make this commit:" and that text. Paths under `DROPPED_PREFIXES` in `run-guardrails.py` don't count as left out; one that the commit takes does count.
 All git calls of the gate share one deadline of 50 seconds, since the hook stops at 60; each gets the time that is left.
 
 **Order of the decision,** once the form is read (only whole lines count as a `Workflow:` line): no guardrails: goes on. Merge in progress: goes on. Paths after `--`, and all that it takes is free (`is_free`): goes on. No
-record for `commit_state`: refused as today. A file that is not free is left out: refused. Then `check_lines` with the lines of the message, and the question, as today.
+record for `commit_state`: refused as today. A file that is not free is left out: refused. Then `check_lines` with the lines of the message, and the question, as today. The file of `-F` is read only after the check of the pass; one that can't be read gets the refusal of the form.
 
 **Refusals.** The ones about the pass, the config and the `Workflow:` line stay. The first one below replaces those about the command, its folder and a message that can't be read:
 ```
@@ -311,8 +314,18 @@ It names at most 10 files, then how many more there are.
 Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a valid pass, so that it can't be refused for another reason.
 
 ### Chunk progress
-- [ ] Chunk 1: Read one form of a commit
+- [x] Chunk 1: Read one form of a commit
 - [ ] Chunk 2: Refuse a commit of a part
 - [ ] Chunk 3: Docs and version
 
 ## As-built
+- Chunk 1: the dry run also gets `-c core.splitIndex=false`, because git otherwise writes a sharedindex file into the repo (AC7).
+- Chunk 1: a backslash at the end of a comment does not join two lines when the gate looks for a commit, because the shell does not join
+  them either and the commit on the next line was missed.
+- Chunk 1: `=git` counts as `git` in a plain command, and `git` may be followed by `<` or `>` in any other, because zsh runs the first and
+  both shells run `git>f commit`.
+- Chunk 1: a redirection that only zsh has, such as `>!`, makes a command not plain, because bash and zsh take different words as its target.
+- Chunk 1: a heredoc right after a digit (`2<<'EOF'`) is refused, because it is not standard input then.
+- Chunk 1: the script has 455 lines, over the 450 of the outcome in Intent and under the 500 of "Stop if"; chunk 2 adds more.
+- Not seen failing (chunk 1): `test_a_literal_dollar_goes_on`, `test_a_deleted_or_moved_file_is_free`, `test_commands_without_a_commit_go_on`
+  and `test_other_paths_do_not`: the old gate gave the same answers.
