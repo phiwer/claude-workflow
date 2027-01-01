@@ -281,7 +281,7 @@ script tests before the push.
 
 ### Chunk progress
 - [x] Chunk 1: The definition, the scripts that read it, and the templates
-- [ ] Chunk 2: The close without the token table
+- [x] Chunk 2: The close without the token table
 - [ ] Chunk 3: Design skill, agents, references and version
 
 ## Open questions
@@ -306,3 +306,6 @@ None
 - Chunk 1, not seen failing: `CheckSpecTests`, the cases about Alternatives, labels, Rollout, Gates and word limits: first they failed only because every
   section name was unknown; each was seen failing afterwards with its check taken out.
 - Chunk 1, not seen failing: `C4SectionTests.test_without_a_diagram_it_prints_nothing`: the exit code was 1 before too.
+- Chunk 2: `/wf-close` says to write in As-built that nothing differs when that is so, because `check-docs.py` wants text there in a `built` spec.
+- Chunk 2, not seen failing: `SharedSessionTests.test_the_total_is_printed_and_goes_into_the_ledger` and
+  `SharedSessionTests.test_a_close_that_goes_on_adds_a_total_with_every_phase`: the script did this before, the tests keep it.
