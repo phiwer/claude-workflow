@@ -335,8 +335,10 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - Chunk 2: only a file that `git status` shows counts as left out, because the pass does not cover a hidden one, such as a submodule with
   `diff.ignoreSubmodules=all`; this also drops the paths under `DROPPED_PREFIXES`.
 - Chunk 3: the version is 7.5.0, because `origin/main` is at 7.4.0 since CW-22 was merged.
-- Open for AC13: if `/usr/bin/git commit` does not start the hook, add it to the limits in `phiwer/references/guardrails.md` and
-  `docs/guide/guardrails-reference.md`; they do not name it yet.
+- AC13, run on 2027-01-01 with `claude -p --plugin-dir phiwer` (Claude Code 2.1.358) in throwaway repos with guardrails, and accepted by
+  Philip: an implementer committed its chunk (with `-m`, because that session could not write under `.claude/`; the command with `-F` went on in a
+  session of its own), and Claude got through after a refused `git commit -am`. `/usr/bin/git commit -am` was made without a pass: `hooks.json` starts the gate only for
+  `Bash(git *)`. That is a limit now, in `phiwer/references/guardrails.md` and `docs/guide/guardrails-reference.md`.
 - Build review, minor: with `core.fileMode=false`, a mode that was staged by hand (`git update-index --chmod`) is still committed although it
-  is not on disk. Not in the limits of the docs yet.
+  is not on disk. A limit too, in the same two files.
 - Build review, nit: a submodule with `=` in its name and its own `ignore` setting can block the commit when it has changed files.
