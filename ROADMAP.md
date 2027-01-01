@@ -109,14 +109,15 @@ when the ticket starts; a small ticket has no spec in the repo.
   overlap and keeps it within CW-23's byte cap). Added 2027-01-01: no researcher ran in any of the ten CW designs from
   CW-3 to CW-24, and eleven design sessions read about 2.7 MB of command output themselves. A sentence in a prompt did
   not hold for CW-12 (the mistake came back in CW-19), so judge this ticket by the counts of CW-39.
-- [ ] **CW-28** (small): resolve Minor review findings once inside `/wf-build` so they stop spilling into `/wf-close`. In
+- [x] **CW-28** (small): resolve Minor review findings once inside `/wf-build` so they stop spilling into `/wf-close`. In
   five consecutive tickets (CW-8, CW-9, CW-13, CW-19, CW-24), `/wf-build` marked the review `CLEAN` and `/wf-close` then
   dispatched a second `implementer`, `code-reviewer` and test runner to fix Minor findings or small doc polish (472k–862k
   subagent tokens plus ~1M+ main-session tokens each time; in CW-4, CW-8 and CW-19 fixing Minors also introduced new Minors).
   In `/wf-build` Step 2, when Pass 1 has no Blocker or Major but reports Minor findings, ask once right there: "Accept Minors
   as-is (recommended)" or "Fix selected Minors now (1 pass)" before recording `Build review: CLEAN` and handing off to
   close. Needs CW-23 (which frees byte-cap headroom in `wf-build/SKILL.md`, currently 8,989 of 9,000 bytes; 8,720 since
-  CW-23).
+  CW-23). Built to ask also when Pass 1 has a Blocker or Major: CW-9 and CW-19 had two passes and still fixed Minors at
+  the close. Minors of Pass 2 are accepted without a question.
 - [x] **CW-29** (small): switch `phiwer/agents/implementer.md` commits from `-F .claude/workflow/<ID>-commit.txt` to
   `git commit -F - <<'EOF'`. CW-24's AC13 manual check showed headless/subagent sessions can be blocked from writing under
   `.claude/`, forcing a fallback to `-m`, and CW-24's commit gate now natively accepts `git commit -F - <<'EOF'`. Update
@@ -316,14 +317,14 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 - **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
 - **Wave 2 (done):** CW-19, CW-22
 - **Wave 3 (done, but for CW-30):** CW-23, CW-26, CW-29; CW-30 is ready now
-- **Wave 4 (ready now):** CW-27, CW-28
+- **Wave 4 (ready now):** CW-27; CW-28 is done
 - **Wave 5:** CW-31 (after CW-27)
 - **Wave 6:** CW-25 (best run after CW-27, CW-28 and CW-31 to avoid `test_plugin.py` churn)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
 `docs/discovery/workflow-analysis/2027-01-01-discovery.md`. By what they wait for:
 
-- **Ready now:** CW-32, CW-33, CW-40, CW-41, next to CW-27, CW-28 and CW-30
+- **Ready now:** CW-32, CW-33, CW-40, CW-41, next to CW-27 and CW-30
 - **After CW-30:** CW-36, CW-46
 - **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
   CW-30, CW-32)
