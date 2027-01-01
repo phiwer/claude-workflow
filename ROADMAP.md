@@ -82,13 +82,13 @@ when the ticket starts; a small ticket has no spec in the repo.
   `/wf-close`), switch skills to omit `--context` (using CW-16's `--git-common-dir` default), verify whether Claude Code
   expands `${CLAUDE_PLUGIN_ROOT}` in skill body text before replacing `{SKILL_DIR}/../..`, and enforce byte budgets in
   `test_plugin.py`. Needs CW-19, CW-21 and CW-22.
-- [ ] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
+- [x] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
   partial-commit gaps (revisits CW-4, CW-6 and CW-11). The gate accepts one literal form: `cd <folder>`, `git add` without
   `-f`/`--chmod`, then `git commit` with `-m`, `-F <file>` or `-F - <<'EOF'`, and optional `-- <paths>`. Any other command that
   may commit is refused when the session's folder, or one that it names, has guardrails. On a throwaway copy of the index,
   `git commit --dry-run` shows what the commit leaves out; a file that needs a pass may not be left out or staged in an older
   version. Merges, commits of only free paths, the match of `Workflow:` lines and the question about protected files stay.
-  Design approved on 2027-01-01: `docs/specs/cw/cw-24-commit-gate-allowlist.md`. Updates `docs/guide/` too. No prereqs.
+  Design approved on 2027-01-01: `docs/specs/archive/cw/cw-24-commit-gate-allowlist.md`. Updates `docs/guide/` too. No prereqs.
 - [ ] **CW-25** (medium): replace brittle exact-sentence regexes in `test_plugin.py` (623 lines) with an opt-in behavioral
   smoke harness. Keep structural invariants in `test_plugin.py` (frontmatter, valid paths/agents, banned legacy names,
   word-limit sync, skill byte budgets), prune exact-sentence prose assertions, and promote CW-8's scripted scratch-repo

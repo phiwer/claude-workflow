@@ -1,7 +1,7 @@
 ---
 title: Let the commit gate accept one simple form of a commit
 ticket: CW-24
-status: approved
+status: built
 superseded-by:
 tier: large
 implementer: opus
@@ -222,7 +222,7 @@ In a repo with guardrails where `src/a.txt` and `src/b.txt` have changed and pas
   `run-guardrails.py`.
 
 ## Scope
-- **Out of scope:** commits that another command makes (`git merge`, `git rebase`, a script, `bash -c "git commit"`, a git alias), `git $ARGS`, pushes, files hidden
+- **Out of scope:** commits that another command makes (`git merge`, `git rebase`, a script, `bash -c "git commit"`, a git alias), `git $ARGS`, a word that the shell builds in another form (`$2git commit`, `{git,commit}`), pushes, files hidden
   from `git status`, and a folder that the gate can't read, as in `cd "$DIR"`, when the session is in an unguarded one, and a
   `pre-commit` hook of the project that changes files. They stay limits. The wording of the skills (CW-23).
 - **Stop if:** the gate needs more than 500 lines, or refuses the commit command of a skill.
@@ -262,12 +262,15 @@ Such a command is refused, without working out where the commit would run, when 
 2. `git -c status.renames=false -c diff.ignoreSubmodules=dirty commit --dry-run --porcelain -z --untracked-files=all [-- <paths>]`. The first letter of a line is what the commit takes, the second what it
    leaves out; `??` is left out. Both calls get `-c core.hooksPath=/dev/null`. It exits 1 when there is nothing to commit, which is no reason to refuse.
 
+Chunk 1 makes this dry run only for a commit with paths after `--`; chunk 2 makes it for every commit. Git may renew the time of a loose
+object or a shared index that it uses; AC7 is about content, and the time of all other files.
+
 The copy must keep the time of the index (`shutil.copy2`): with a new time, git took a changed file for unchanged in 2 of 40 tries. If a call of step 1 fails, or step 2
-exits with more than 1 or prints a line that starts with `error:` or `fatal:`, the commit is refused with that text. Paths under `DROPPED_PREFIXES` in `run-guardrails.py` don't count as left out; one that the commit takes does count.
+exits with more than 1 or prints a line that starts with `error:` or `fatal:`, the commit is refused with "Commit refused: git cannot make this commit:" and that text. Paths under `DROPPED_PREFIXES` in `run-guardrails.py` don't count as left out; one that the commit takes does count.
 All git calls of the gate share one deadline of 50 seconds, since the hook stops at 60; each gets the time that is left.
 
-**Order of the decision,** once the form is read (only whole lines count as a `Workflow:` line): no guardrails: goes on. Merge in progress: goes on. Paths after `--`, and all that it takes is free (`is_free`): goes on. No
-record for `commit_state`: refused as today. A file that is not free is left out: refused. Then `check_lines` with the lines of the message, and the question, as today.
+**Order of the decision,** once the form is read (only whole lines count as a `Workflow:` line): no guardrails: goes on. Merge in progress: goes on. The dry run fails: refused with the text of git, also without a pass. Paths after `--`, and all that it takes is free (`is_free`): goes on. No
+record for `commit_state`: refused as today. A file that is not free is left out: refused. Then `check_lines` with the lines of the message, and the question, as today. The file of `-F` is read only after the check of the pass; one that can't be read gets the refusal of the form.
 
 **Refusals.** The ones about the pass, the config and the `Workflow:` line stay. The first one below replaces those about the command, its folder and a message that can't be read:
 ```
@@ -311,8 +314,45 @@ It names at most 10 files, then how many more there are.
 Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a valid pass, so that it can't be refused for another reason.
 
 ### Chunk progress
-- [ ] Chunk 1: Read one form of a commit
-- [ ] Chunk 2: Refuse a commit of a part
-- [ ] Chunk 3: Docs and version
+- [x] Chunk 1: Read one form of a commit
+- [x] Chunk 2: Refuse a commit of a part
+- [x] Chunk 3: Docs and version
+- Build review: CLEAN after 1 pass(es) on 34aed2f..60c7a0d; `python3 -m unittest discover -s phiwer/scripts/tests` (356), `check-version.py origin/main`, `check-docs.py`, `check-spec.py`, `claude plugin validate phiwer` green; main: merged 34aed2f
+- Build review: CLEAN after 1 pass(es) on 1ef9e3a..14fe38c (the fix of the close: two limits in the docs); `python3 -m unittest discover -s phiwer/scripts/tests` (356), `check-version.py origin/main`, `check-docs.py`, `check-spec.py`, `claude plugin validate phiwer` green; main: merged 0a9d120 after the review (CW-19), all commands green again on 1453d7a (392 tests)
 
 ## As-built
+- Chunk 1: the dry run also gets `-c core.splitIndex=false`, because git otherwise writes a sharedindex file into the repo (AC7).
+- Chunk 1: a backslash at the end of a comment does not join two lines when the gate looks for a commit, because the shell does not join
+  them either and the commit on the next line was missed.
+- Chunk 1: `=git` counts as `git` in a plain command, and `git` may be followed by `<` or `>` in any other, because zsh runs the first and
+  both shells run `git>f commit`.
+- Chunk 1: a redirection that only zsh has, such as `>!`, makes a command not plain, because bash and zsh take different words as its target.
+- Chunk 1: a heredoc right after a digit (`2<<'EOF'`) is refused, because it is not standard input then.
+- The script has 471 lines after chunk 2 (455 after chunk 1), over the 450 of the outcome in Intent and under the 500 of "Stop if".
+- Not seen failing (chunk 1): `test_a_literal_dollar_goes_on`, `test_a_deleted_or_moved_file_is_free`, `test_commands_without_a_commit_go_on`
+  and `test_other_paths_do_not`: the old gate gave the same answers.
+- Chunk 2: the dry run also sets `submodule.<name>.ignore=dirty` for each submodule that has its own ignore setting, because that setting
+  goes before `diff.ignoreSubmodules` and a submodule with changed files then blocked every commit (AC15).
+- Chunk 2: only a file that `git status` shows counts as left out, because the pass does not cover a hidden one, such as a submodule with
+  `diff.ignoreSubmodules=all`; this also drops the paths under `DROPPED_PREFIXES`.
+- The version is 7.6.0, not 7.4.0: CW-22 took 7.4.0 and CW-19 took 7.5.0 while this ticket was built.
+- Close: `main` with CW-19 was merged after the review. No reviewer read that merge; it had no conflict, only the version was set by hand, and the
+  commit commands in the changed skills still have the form.
+- Close: also changed, not in the Chunks table: `ROADMAP.md` (CW-24 ticked), the token ledger, and a line in the specs of CW-4 and CW-6.
+- AC13, run on 2027-01-01 with `claude -p --plugin-dir phiwer` (Claude Code 2.1.358) in throwaway repos with guardrails, and accepted by
+  Philip: an implementer committed its chunk (with `-m`, because that session could not write under `.claude/`; the command with `-F` went on in a
+  session of its own), and Claude got through after a refused `git commit -am`. `/usr/bin/git commit -am` was made without a pass: `hooks.json` starts the gate only for
+  `Bash(git *)`. That is a limit now, in `phiwer/references/guardrails.md` and `docs/guide/guardrails-reference.md`.
+- Build review, minor: with `core.fileMode=false`, a mode that was staged by hand (`git update-index --chmod`) is still committed although it
+  is not on disk. A limit too, in the same two files.
+- Build review, nit: a submodule with `=` in its name and its own `ignore` setting can block the commit when it has changed files.
+
+### Retrospective
+- **Gaps:** no chunk stopped. The implementer of chunk 1 compared the gate with real bash and zsh on random commands and found three commits that it
+  missed; the goldfish and the critic, who only read the text, had not. The review found that a limit had been taken out of the docs although it still held.
+- **Went well:** the allowlist ended at 471 lines in place of 704, and the review found no way around the form itself. The manual check ran headless, so
+  the user only had to judge the result.
+- **To change:** the script was tested on `/usr/bin/git commit`, but the hook never starts for it. Only the manual check, after the build, showed that: what
+  starts the gate (`if` in `hooks.json`) should be tried while designing, since it decides what the gate can see.
+- The version clashed twice with tickets built at the same time, as in WF-2. No rule: `check-version.py` in the CI catches it.
+- Seen once: a limit removed from the docs because the code around it changed, without a check that it was gone.

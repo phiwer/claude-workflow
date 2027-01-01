@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, or
-when its message names a chunk and the pass was for something else.
+"""Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, when
+it leaves out a part of what passed, or when its message names a chunk and the pass was for something else.
 
 The hook in `phiwer/hooks/hooks.json` starts it before each git command, with the hook's JSON on
 standard input. It only decides: run-guardrails.py judges the files and records a pass.
+
+It reads a commit in one form only (FORM_TEXT), in which the shell changes no word. In a repo with
+guardrails, a commit in any other form is refused. What the commit would take, git says itself.
 
 Exit codes: 0 the command goes on, or the user is asked (JSON on standard output); 2 the command is
 refused, and standard error says why. An error in here refuses a commit and lets the rest go on.
@@ -11,517 +14,324 @@ refused, and standard error says why. An error in here refuses a commit and lets
 Stdlib only.
 """
 import importlib.util
+import itertools
 import json
 import os
 import re
 import shlex
+import shutil
 import sys
+import tempfile
+import time
 
 GUARDRAILS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-guardrails.py")
-GIT_TIMEOUT = 25  # below the hook's own timeout
+GIT_DEADLINE = 50  # seconds for all git calls together, below the hook's own timeout
 
-REDIRECT = re.compile(r"&>>|&>|<<<|<<-|<<|<>|<&|<|>>|>&|>\||>")
-WRITING = ("&>>", "&>", "<>", ">>", ">&", ">|", ">")
-ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=", re.A)
-SHELL_WORDS = {"{", "}", "!", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "time"}
-EXPANSION = re.compile(r"\$[\w@*#?$!{(\[-]", re.A)
-BUILT = "\uffff"  # stands in a word before each text that the shell puts there; no real text has it
-COMMIT_ON_ONE_LINE = re.compile(r"\bgit\b.*\bcommit\b")
+# Claude Code runs the command in bash or zsh: these are the words that both leave as they are.
+WORD = re.compile(r"""(?:[^\s'"\\$`*?\[\]{}~#!^;&|<>()]|'[^']*'|"(?:[^"\\$`]|\\[^\n])*")+""")
+# A backslash at the end of a line is a space only next to one: `a\` with `b` on the next line is `ab`.
+GAP = re.compile(r"(?:[ \t]|(?<=[ \t\n])\\\n|\\\n(?=[ \t&]))+")
+AND = re.compile(r"&&(?:[ \t\n]|\\\n)*")
+HEREDOC = re.compile(r"<<'([A-Za-z0-9_]+)'$", re.M)
+QUOTED = re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)""", re.S)
 
+# The tokens of a command in which the shell fills in nothing and opens no bracket or heredoc.
+PLAIN = re.compile(r"""
+    (?P<gap> (?:[ \t]|\\\n)+ | \#[^\n]* )
+  | (?P<redirect> (?: &>>? | \d*(?:<>|>>|>\||[<>]&|[<>]) ) (?![<>!|&(]) )
+  | (?P<end> [;|&\n] )
+  | (?P<word> (?: '[^']*' | "(?:[^"\\$`]|\\\n)*" | \\\n | [^\s'"\\$`;|&<>()] )+ )
+""", re.X)
+GIT_WORD = re.compile(r"(?<![\w.-])git(?=[ \t<>])")
+COMMIT_WORD = re.compile(r"(?<=[ \t])commit(?![\w-])")
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix",
                      "--config-env", "--attr-source"}
-READING = {"status", "diff", "log", "show", "rev-parse"}
-# Options of `git commit`. Git accepts the start of a long one too.
-VALUE_OPTIONS = ("--message", "--file", "--author", "--date", "--template", "--cleanup", "--fixup",
-                 "--squash", "--reuse-message", "--reedit-message", "--trailer", "--pathspec-from-file",
-                 "--unified", "--inter-hunk-context")
-WORKFLOW = r"Workflow: ([A-Z][A-Z0-9]*-[0-9]+) (?:chunk ([0-9]+)|fix)"
-WORKFLOW_LINE = re.compile(WORKFLOW + r"\s*")  # what ticket.py counts
-WORKFLOW_TEXT = re.compile(WORKFLOW + r"\b")
-WORKFLOW_TRAILER = re.compile(r"\s*workflow\s*[:=]", re.I)  # git makes a whole line of each form
-STAGED_TOO = ("--include", "--interactive", "--patch")  # these commit more than the named paths
+# A name of a folder, after a word that makes git run there.
+FOLDER = re.compile(r"""
+    (?: (?<![\w.-])(?:cd|pushd)(?:[ \t]+-[\w-]*)*[ \t]+ | (?<![\w-])-C[ \t]+ | --(?:git-dir|work-tree)[ \t=][ \t]*
+      | GIT_(?:DIR|WORK_TREE)= )
+    (?P<name> (?: '[^']*' | "[^"]*" | \\. | [^\s'"\\;|&<>()`] )+ )
+""", re.X)
+
+ADD_OPTIONS = ("-A", "--all", "-u", "--update")
+WORKFLOW_LINE = re.compile(r"Workflow: ([A-Z][A-Z0-9]*-[0-9]+) (?:chunk ([0-9]+)|fix)\s*")  # what ticket.py counts
+
+FORM_TEXT = """Commit refused: the gate reads a commit only in this form, in a command of its own:
+  git add -- <paths> && git commit -F <file>
+Before it only cd <folder> &&, after it only -- <paths>. The message: -F <file>, -m '<text>', or -F - with <<'EOF'.
+Not in this form: {}
+No commit in this command? Run its git part in a command of its own."""
 
 
-class SplitError(Exception):
-    """The command can't be split into words."""
+class NotInForm(Exception):
+    """The command is no commit in the form; the message is the part that does not fit."""
 
 
 class Refused(Exception):
     """The commit is refused; the message is for Claude."""
 
 
-# --- the command ---------------------------------------------------------------------------
-
-class Heredoc:
-    """A heredoc: its end word, whether tabs are stripped, whether the end word has quotes, and, once its
-    text is read, whether the shell leaves that text as typed."""
-
-    def __init__(self, end_word, strip_tabs, quoted):
-        self.end_word = end_word
-        self.strip_tabs = strip_tabs
-        self.quoted = quoted
-        self.literal = False
-
-    def read(self, text):
-        self.literal = self.quoted or not re.search(EXPANSION.pattern + "|`", re.sub(r"\\[\\$`]", "", text), re.A)
-
-
-class Part:
-    """One simple command: its words, its redirections (a Heredoc, or None for another one), and whether it
-    writes its output to a file."""
-
-    def __init__(self):
-        self.words = []
-        self.redirects = []
-        self.writes = False
-
-
-def gives_typed_text(items):
-    """Whether these parts are only a `cat` of a heredoc that the shell leaves as typed."""
-    return len(items) == 1 and isinstance(items[0], Part) and items[0].words == ["cat"] and \
-        len(items[0].redirects) == 1 and items[0].redirects[0] is not None and items[0].redirects[0].literal
-
-
-class Splitter:
-    """Splits a command as a shell does. `parts` gives Part objects, with "(" and ")" between them
-    where a subshell starts and ends. Heredocs and redirections are left out of the words. BUILT marks
-    what the shell puts into a word."""
-
-    def __init__(self, text):
-        self.text = text
-        self.pos = 0
-        self.heredocs = []  # Heredoc objects, until the line ends
-
-    def parts(self, nested=False):
-        """All parts up to the end, or when nested up to the bracket that closes `$(`."""
-        text = self.text
-        items = []
-        part = Part()
-        inner = []  # the parts of each `$(…)` in the words of this part
-        word = None  # list of strings while in a word
-        start = 0  # where that word starts
-        redirect = None  # the operator whose target comes next
-        depth = 0
-
-        def end_word():
-            nonlocal word, redirect
-            if word is None:
-                return
-            value = "".join(word)
-            word = None
-            heredoc = None
-            if redirect is None:
-                part.words.append(value)
-                return
-            if redirect in ("<<", "<<-"):
-                quoted = re.search(r"['\"\\]", text[start:self.pos]) is not None
-                heredoc = Heredoc(value.replace(BUILT, ""), redirect == "<<-", quoted)
-                self.heredocs.append(heredoc)
-            elif redirect in WRITING and value != "/dev/null" and \
-                    not (redirect == ">&" and re.fullmatch(r"\d*-?", value)):
-                part.writes = True
-            part.redirects.append(heredoc)
-            redirect = None
-
-        def end_part():
-            nonlocal part
-            end_word()
-            if redirect is not None:
-                raise SplitError("a redirection without a target")
-            if part.words or part.writes:
-                items.append(part)
-            items.extend(inner)
-            inner.clear()
-            part = Part()
-
-        while self.pos < len(text):
-            char = text[self.pos]
-            operator = REDIRECT.match(text, self.pos)
-            if text.startswith("\\\n", self.pos):
-                self.pos += 2
-            elif operator:
-                if word is not None and "".join(word).isdigit() and operator.group()[0] != "&":
-                    word = None  # the number of a stream, as in 2>&1
-                end_word()
-                self.pos = operator.end()
-                if operator.group() in ("<", ">") and text.startswith("(", self.pos):
-                    word = ["$"]  # <(…) stands for a file name
-                elif redirect is not None:
-                    raise SplitError("a redirection without a target")
-                else:
-                    redirect = operator.group()
-            elif char == "\n":
-                end_part()
-                self.pos += 1
-                self.skip_heredocs(nested or depth > 0)
-            elif char in " \t\r":
-                end_word()
-                self.pos += 1
-            elif char in ";|&":
-                end_part()
-                self.pos += 1
-            elif char == "(":
-                end_part()
-                items.append("(")
-                depth += 1
-                self.pos += 1
-            elif char == ")":
-                end_part()
-                self.pos += 1
-                if depth:
-                    depth -= 1
-                    items.append(")")
-                elif nested:
-                    return items
-            elif char == "#" and word is None:
-                end = text.find("\n", self.pos)
-                self.pos = len(text) if end < 0 else end
-            else:
-                if word is None:
-                    word, start = [], self.pos
-                if char == "`":
-                    items += ["(", *Splitter(self.backticks()).parts(), ")"]
-                    word.append(BUILT + "``")
-                elif self.arithmetic():
-                    word.append(BUILT + "$(())")
-                elif text.startswith("$(", self.pos):
-                    self.pos += 2
-                    inner += ["(", *self.parts(nested=True), ")"]
-                    word.append(BUILT + "$()")
-                else:
-                    word.append(self.piece(char))
-        if nested:
-            raise SplitError("an open bracket")
-        end_part()
-        return items
-
-    def piece(self, char):
-        """The next piece of a word outside quotes, without its quotes."""
-        text = self.text
-        if char == '"':
-            return self.double_quotes()
-        if char == "'":
-            end = text.find("'", self.pos + 1)
-            if end < 0:
-                raise SplitError("an open quote")
-            value = text[self.pos + 1:end]
-            self.pos = end + 1
-            return value
-        if text.startswith("$'", self.pos):
-            found = re.compile(r"\$'(?:[^'\\]|\\.)*'", re.S).match(text, self.pos)
-            if not found:
-                raise SplitError("an open quote")
-            self.pos = found.end()
-            return found.group()
-        if char == "\\":
-            if self.pos + 1 >= len(text):
-                raise SplitError("a backslash at the end")
-            self.pos += 2
-            return text[self.pos - 1]
-        return self.plain(char)
-
-    def plain(self, char):
-        """This character, marked when it starts a variable."""
-        found = EXPANSION.match(self.text, self.pos)
-        self.pos += 1
-        return BUILT + char if found else char
-
-    def arithmetic(self):
-        """Skip `$((…))`, where << is no heredoc."""
-        end = self.text.find("))", self.pos) if self.text.startswith("$((", self.pos) else -1
-        if end < 0:
-            return False
-        self.pos = end + 2
-        return True
-
-    def double_quotes(self):
-        text = self.text
-        value = []
-        self.pos += 1
-        while self.pos < len(text):
-            char = text[self.pos]
-            if char == '"':
-                self.pos += 1
-                return "".join(value)
-            if char == "\\" and self.pos + 1 < len(text):
-                following = text[self.pos + 1]
-                if following != "\n":
-                    value.append(following if following in '$`"\\' else char + following)
-                self.pos += 2
-            elif char == "`":
-                self.backticks()
-                value.append(BUILT + "``")
-            elif self.arithmetic():
-                value.append(BUILT + "$(())")
-            elif text.startswith("$(", self.pos):
-                self.pos += 2
-                value.append("$()" if gives_typed_text(self.parts(nested=True)) else BUILT + "$()")
-            else:
-                value.append(self.plain(char))
-        raise SplitError("an open quote")
-
-    def backticks(self):
-        """Skip `…` and return the command in it."""
-        found = re.compile(r"`((?:[^`\\]|\\.)*)`", re.S).match(self.text, self.pos)
-        if not found:
-            raise SplitError("an open backtick")
-        self.pos = found.end()
-        return re.sub(r"\\([`\\$])", r"\1", found.group(1))
-
-    def skip_heredocs(self, in_brackets):
-        while self.heredocs:
-            heredoc = self.heredocs.pop(0)
-            end_word = heredoc.end_word
-            begin = start = self.pos
-            closed = None  # bash also ends a heredoc at `EOF)`
-            while True:
-                if start >= len(self.text):
-                    if closed is None:
-                        raise SplitError("an open heredoc")
-                    self.pos = closed
-                    heredoc.read(self.text[begin:closed])
-                    break
-                end = self.text.find("\n", start)
-                end = len(self.text) if end < 0 else end
-                line = self.text[start:end]
-                line = line.lstrip("\t") if heredoc.strip_tabs else line
-                if line == end_word:
-                    self.pos = min(end + 1, len(self.text))
-                    heredoc.read(self.text[begin:start])
-                    break
-                if in_brackets and closed is None and line.startswith(end_word + ")"):
-                    closed = end - len(line) + len(end_word)
-                start = end + 1
-
+# --- the form ------------------------------------------------------------------------------
 
 class Commit:
-    """One `git commit`: its folder (None when unknown), the words after `commit` (None when the
-    command could not be split) and whether all that runs before it is harmless."""
+    """A commit in the form: its folder, the arguments of each `git add` before it, the texts of its
+    message or the file that holds it, and the paths after `--`."""
 
-    def __init__(self, folder, args, harmless):
+    def __init__(self, folder):
         self.folder = folder
-        self.args = args
-        self.harmless = harmless
+        self.adds = []
+        self.texts = []
+        self.file = None
+        self.paths = []
 
 
-def move(folder, target):
-    """The folder after `cd target`, or None when only the shell knows it."""
-    if target is None:
-        return None
-    path = os.path.expanduser(target)
-    if "$" in path or "`" in path or path.startswith("~"):
-        return None
-    if not os.path.isabs(path):
-        if folder is None:
-            return None
-        path = os.path.join(folder, path)
-    if re.search(r"[*?\[{]", target) and not os.path.exists(path):
-        return None
-    return path
+def unquote(word):
+    def value(found):
+        single, double, escaped = found.groups()
+        if double is not None:
+            return re.sub(r'\\([$`"\\])|\\\n', r"\1", double)
+        return single if escaped is None else escaped.strip("\n")
+    return QUOTED.sub(value, word)
 
 
-def after_git(words, index):
-    """The `-C` folders of the git at this index, and the index of its subcommand."""
-    folders = []
-    index += 1
-    while index < len(words) and words[index].startswith("-"):
-        if words[index] == "-C" and index + 1 < len(words):
-            folders.append(words[index + 1])
-        index += 2 if words[index] in GIT_VALUE_OPTIONS else 1
-    return folders, index
+def split_form(text):
+    """The words of each command between the `&&`. Raises NotInForm at a word that is not literal."""
+    commands = [[]]
+    at = 0
+    while at < len(text):
+        found = GAP.match(text, at)
+        if found is None and text.startswith("&&", at):
+            found = AND.match(text, at)
+            commands.append([])
+        elif found is None:
+            found = WORD.match(text, at)
+            if found is None or text[at] == "=":  # zsh reads =ls as the path of ls
+                start = max(text.rfind(space, 0, at) for space in " \t\n") + 1
+                raise NotInForm(re.match(r"\S*", text[start:]).group()[:80] or "a new line")
+            commands[-1].append(unquote(found.group()))
+        at = found.end()
+    return commands
 
 
-def commit_in(words):
-    """(-C folders, words after `commit`) when the words hold a git commit, else None."""
-    for index, word in enumerate(words):
-        if word == "git":
-            folders, at = after_git(words, index)
-            if words[at:at + 1] == ["commit"]:
-                return folders, words[at + 1:]
-    return None
+def cut_heredoc(command):
+    """(the command without its heredoc, the text of the heredoc or None)."""
+    found = HEREDOC.search(command)
+    if found is None:
+        return command, None
+    head = command[:found.start()]
+    lines = command[found.end() + 1:].split("\n")
+    if head[-1:].isdigit():  # 2<<'EOF' is not for standard input
+        raise NotInForm(head.split()[-1] + found.group())
+    if found.group(1) not in lines:
+        raise NotInForm(f"{found.group()} without a line that is only {found.group(1)}")
+    end = lines.index(found.group(1))
+    after = "\n".join(lines[end + 1:]).strip()
+    if after:
+        raise NotInForm(after.split("\n")[0][:80])
+    return head, "\n".join(lines[:end])
 
 
-def plain_words(words):
-    """The words from the command's name on, and whether assignments came before it."""
-    index = 0
-    while index < len(words) and words[index] in SHELL_WORDS:
-        index += 1
-    start = index
-    while index < len(words) and ASSIGNMENT.match(words[index]):
-        index += 1
-    return words[index:], index > start
+def read_form(command, cwd):
+    """The Commit in a command that has the form. Raises NotInForm."""
+    head, heredoc = cut_heredoc(command)
+    commands = split_form(head.strip(" \t\n"))
+    commit = Commit(cwd)
+    if commands[0][:1] == ["cd"]:
+        first = commands.pop(0)
+        commit.folder = os.path.normpath(os.path.join(cwd, *first[1:2]))  # by name, as the shell does
+        if len(first) != 2 or not first[1] or first[1].startswith("-") or not os.path.isdir(commit.folder):
+            raise NotInForm(" ".join(first))
+    while commands and commands[0][:2] == ["git", "add"]:
+        commit.adds.append(commands.pop(0)[2:])
+        check_add(commit.adds[-1])
+    if not commands or commands[0][:2] != ["git", "commit"]:
+        raise NotInForm(" ".join(commands[0][:3]) if commands and commands[0] else "no git commit at the end")
+    read_commit(commit, iter(commands[0][2:]), heredoc)
+    if len(commands) > 1:
+        raise NotInForm(" ".join(commands[1][:3]) or "&& at the end")
+    return commit
 
 
-def is_harmless(part):
-    """Whether the part can't change a file that the gate has judged."""
-    if part.writes:
-        return False
-    words, assigned = plain_words(part.words)
-    if not words:
-        return not assigned
-    if words[0] == "cd":
-        return True
-    if words[0] != "git":
-        return False
-    _, at = after_git(words, 0)
-    name, args = words[at:at + 1], words[at + 1:]
-    if name == ["add"]:
-        options = args[:args.index("--")] if "--" in args else args
-        # An ignored file is in no digest, so `git add -f` could commit it unseen. `--chmod` changes
-        # only what is staged, which the digest does not see either.
-        return not any(re.match(r"-[^-]*f|--f|--c", option) for option in options)
-    return bool(name) and name[0] in READING and \
-        not any(a == "--output" or a.startswith("--output=") for a in args)
+def check_add(args):
+    """Refuse an option that the form does not have: with -f or --chmod, `git add` stages what no run of
+    the guardrails has seen."""
+    args = args[:args.index("--")] if "--" in args else args
+    for word in itertools.dropwhile(ADD_OPTIONS.__contains__, args):
+        if word.startswith("-"):
+            raise NotInForm(word)
 
 
-def cd_target(args):
-    while args and args[0].startswith("-") and args[0] != "-":
-        args = args[1:]
-    return "~" if not args else args[0] if len(args) == 1 else None
-
-
-def find_commits(command, cwd):
-    """The commits in a command, in order. Raises SplitError."""
-    commits = []
-    outer = []
-    folder = previous = cwd
-    harmless = True
-    for item in Splitter(command).parts():
-        if item == "(":
-            outer.append((folder, previous))
-            continue
-        if item == ")":
-            folder, previous = outer.pop()
-            continue
-        found = commit_in(item.words)
-        if found:
-            place = folder
-            for target in found[0]:
-                place = move(place, target)
-            commits.append(Commit(place, found[1], harmless))
-            harmless = False
-            continue
-        words, _ = plain_words(item.words)
-        if words[:1] == ["cd"]:
-            target = cd_target(words[1:])
-            folder, previous = (previous if target == "-" else move(folder, target)), folder
-        elif words[:1] in (["pushd"], ["popd"]):
-            known = words[0] == "pushd" and len(words) == 2 and words[1][:1] not in ("+", "-")
-            folder, previous = (move(folder, words[1]) if known else None), folder
-        harmless = harmless and is_harmless(item)
-    return commits
-
-
-def looks_like_a_commit(command):
-    return COMMIT_ON_ONE_LINE.search(command.replace("\\\n", " ")) is not None
-
-
-def read_options(args):
-    """([(option, its value or None)], the paths after `--` or None). A word that is no option is there
-    as the option ""."""
-    found = []
-    index = 0
-    while index < len(args):
-        word = args[index]
-        index += 1
+def read_commit(commit, words, heredoc):
+    """Read the words after `git commit` into the commit."""
+    for word in words:
         if word == "--":
-            return found, args[index:]
-        if not word.startswith("-") or word == "-":
-            found.append(("", word))
-        elif word.startswith("--"):
-            name, equals, value = word.partition("=")
-            if not equals:
-                value = None
-                if any(option.startswith(name) for option in VALUE_OPTIONS):
-                    value = args[index] if index < len(args) else None
-                    index += 1
-            found.append((name, value))
-        else:
-            for at, letter in enumerate(word[1:], 2):
-                value = word[at:] or None
-                if letter in "mFCctU":  # the value is the rest of the word, or the next word
-                    if value is None and index < len(args):
-                        value = args[index]
-                        index += 1
-                    found.append(("-" + letter, value))
-                    break
-                found.append(("-" + letter, None))
-                if letter in "Su":  # the value can only be the rest of the word
-                    break
-    return found, None
+            commit.paths = list(words)
+        elif word in ("-m", "-qm", "-F"):
+            value = next(words, None)
+            if value is None or commit.file is not None or (word == "-F" and commit.texts):
+                raise NotInForm(word)
+            if word == "-F":
+                commit.file = value
+            else:
+                commit.texts.append(value)
+        elif word != "-q":
+            raise NotInForm(word)
+    if commit.file is None and not commit.texts:
+        raise NotInForm("git commit without a message")
+    if (commit.file == "-") != (heredoc is not None):
+        raise NotInForm("-F - without <<'EOF'" if heredoc is None else "a heredoc without -F -")
+    if heredoc is not None:
+        commit.file = None
+        commit.texts = [heredoc]
 
 
-def is_option(name, option):
-    """Whether the name is this long option, or a start of it."""
-    return name.startswith("--") and option.startswith(name)
+# --- a commit in another form --------------------------------------------------------------
 
-
-def named_paths(args):
-    """The paths after `--`, or None when the commit can take more than those."""
-    options, paths = read_options(args)
-    for name, _ in options:
-        if name in ("", "-i", "-p") or any(is_option(name, option) for option in STAGED_TOO):
+def plain_parts(command):
+    """The words of each simple command, without its redirections, or None when the command is not plain."""
+    parts = [[]]
+    target = False  # whether the next word is the target of a redirection
+    at = 0
+    while at < len(command):
+        found = PLAIN.match(command, at)
+        if found is None:
             return None
-    return paths or None
+        at = found.end()
+        if found.lastgroup == "end":
+            parts.append([])
+        elif found.lastgroup == "word" and not target:
+            parts[-1].append(unquote(found.group()))
+        if found.lastgroup != "gap":
+            target = found.lastgroup == "redirect"
+    return parts
+
+
+def holds_commit(words):
+    """Whether the words hold a `git commit`, also behind another command such as env."""
+    for index, word in enumerate(words):
+        if word in ("git", "=git") or word.endswith("/git"):  # zsh reads =git as the path of git
+            index += 1
+            while index < len(words) and words[index].startswith("-"):
+                index += 2 if words[index] in GIT_VALUE_OPTIONS else 1
+            if words[index:index + 1] == ["commit"]:
+                return True
+    return False
+
+
+def looks_like_a_commit(text):
+    """Whether a line has the word git and later the word commit."""
+    text = text.replace("\\\n", "") + "\n" + text  # in a comment, a backslash does not join two lines
+    for line in re.sub(r"""['"\\]""", "", text).split("\n"):
+        git = GIT_WORD.search(line)  # two searches: one pattern for both is slow on a long line
+        if git and COMMIT_WORD.search(line, git.end()):
+            return True
+    return False
+
+
+def may_commit(command):
+    parts = plain_parts(command)
+    return looks_like_a_commit(command) if parts is None else any(holds_commit(words) for words in parts)
+
+
+def named_folders(command, cwd):
+    """The folder of the session, and each folder in which the command could run git."""
+    folders = [cwd]
+    tried = {}  # how many of the folders each name was resolved from
+    for found in FOLDER.finditer(command.replace("\\\n", "")):
+        name = os.path.expanduser(unquote(found["name"]))
+        bases = folders[tried.get(name, 0):]
+        tried[name] = len(folders)
+        for base in bases:
+            path = os.path.join(base, name)
+            for folder in (os.path.normpath(path), os.path.realpath(path)):  # they differ for .. after a link
+                if folder not in folders and os.path.isdir(folder):
+                    folders.append(folder)
+    return folders
 
 
 # --- the decision --------------------------------------------------------------------------
 
 def load_guardrails():
+    """run-guardrails.py as a module, with one deadline for all its git calls."""
     spec = importlib.util.spec_from_file_location("run_guardrails", GUARDRAILS)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.GIT_TIMEOUT = GIT_TIMEOUT
+    run = module.git
+    end = time.monotonic() + GIT_DEADLINE
+
+    def git(args, cwd, check=True):
+        module.GIT_TIMEOUT = max(round(end - time.monotonic(), 1), 0)
+        return run(args, cwd, check)
+
+    module.git = git
     return module
 
 
-def guarded_root(rg, folder):
-    """The root of the repo that holds the folder, or None when it has no guardrails in HEAD."""
+def is_judged(rg, folder):
+    """Whether a commit in this folder needs a look: its repo has guardrails in HEAD, and no merge is in
+    progress. The folder can also be a .git folder."""
     if not os.path.isdir(folder):
-        return None
-    found = rg.git(["rev-parse", "--show-toplevel"], folder, check=False)
-    if found.returncode != 0:
-        return None
-    root = os.path.realpath(os.fsdecode(found.stdout).rstrip("\r\n"))
-    config = rg.git(["cat-file", "-e", f"HEAD:{rg.CONFIG_PATH}"], root, check=False)
-    return root if config.returncode == 0 else None
-
-
-def all_free(rg, root, commit):
-    """Whether the commit names its paths and none of them needs a pass."""
-    names = named_paths(commit.args)
-    if not names:
         return False
-    config = rg.load_config(root, "HEAD")
-    free = spec_dir, roadmap = rg.free_paths(root)
-    folder = os.path.realpath(commit.folder)
-    changed = None
-    for name in names:
-        # What git or the shell would still expand is not known here.
-        if not name or name[0] in ":~" or re.search(r"[*?\[\\{$`]", name):
-            return False
-        full = os.path.normpath(os.path.join(folder, name))
-        path = os.path.relpath(full, root).replace(os.sep, "/")
-        there = os.path.lexists(full)
-        if there and (os.path.islink(full) or not os.path.isdir(full)):
-            if not rg.is_free(path, free, config):
-                return False
-            continue
-        if path != spec_dir and not path.startswith(spec_dir + "/") and (there or path != roadmap):
-            return False
-        if changed is None:
-            changed = rg.changed_files(root)
-        if not all(rg.is_free(p, free, config) for p in changed
-                   if p.rstrip("/") == path or p.startswith(path + "/")):
-            return False
-        if not there and not any(rg.glob_match(g, path + "/x") or g.startswith(path + "/")
-                                 for g in rg.guarded_globs(config)):
-            # A file that is deleted or not yet made, or a folder that can't hold a protected file.
-            if not rg.is_free(path, free, config):
-                return False
-        elif not commit.harmless:
-            return False
-    return True
+    if rg.git(["cat-file", "-e", f"HEAD:{rg.CONFIG_PATH}"], folder, check=False).returncode:
+        return False
+    return not os.path.exists(os.path.join(folder, rg.git_text(["rev-parse", "--git-path", "MERGE_HEAD"], folder)))
+
+
+def ignore_dirty_submodules(rg, root):
+    """Options that make git show a submodule only when it is on another commit. What the repo sets for
+    one submodule goes before diff.ignoreSubmodules."""
+    keys = ["diff.ignoreSubmodules"]
+    for source in ([], ["-f", ".gitmodules"]):
+        found = rg.git(["config", *source, "-z", "--name-only", "--get-regexp", r"^submodule\..*\.ignore$"], root,
+                       check=False)
+        keys += found.stdout.decode("utf-8", "surrogateescape").split("\0")[:-1]
+    return [word for key in keys for word in ("-c", key + "=dirty")]
+
+
+def dry_run(rg, root, commit):
+    """[(the two letters of git, path)] for each changed file: the first letter says what the commit
+    takes of it, the second what it leaves out. Git works on a copy of the index, and writes its objects
+    beside it, so that the repo stays as it is."""
+    index, objects = (os.path.join(commit.folder, rg.git_text(["rev-parse", "--git-path", name], commit.folder))
+                      for name in ("index", "objects"))
+    before = dict(os.environ)
+    with tempfile.TemporaryDirectory(prefix="commit-gate-") as folder:
+        copy = os.path.join(folder, "index")
+        if os.path.exists(index):
+            shutil.copy2(index, copy)  # with its time, by which git sees what has changed since
+        os.mkdir(os.path.join(folder, "objects"))
+        quoted = '"' + os.path.abspath(objects).replace("\\", "\\\\").replace('"', '\\"') + '"'  # it may hold a colon
+        others = before.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")
+        os.environ.update(GIT_INDEX_FILE=copy, GIT_OBJECT_DIRECTORY=os.path.join(folder, "objects"), LC_ALL="C",
+                          GIT_ALTERNATE_OBJECT_DIRECTORIES=quoted + (os.pathsep + others if others else ""))
+        try:
+            # A split index would put a file into the repo.
+            options = ["-c", "core.hooksPath=/dev/null", "-c", "core.splitIndex=false"]
+            for args in commit.adds:
+                result = rg.git([*options, "add", *args], commit.folder, check=False)
+                if result.returncode:
+                    raise git_refusal(result)
+            result = rg.git([*options, "-c", "status.renames=false", *ignore_dirty_submodules(rg, root), "commit",
+                             "--dry-run", "--porcelain", "-z", "--untracked-files=all", "--", *commit.paths],
+                            commit.folder, check=False)
+        finally:
+            os.environ.clear()
+            os.environ.update(before)
+    if result.returncode > 1 or re.search(rb"^(?:error|fatal):", result.stderr, re.M):
+        raise git_refusal(result)
+    entries = result.stdout.decode("utf-8", "surrogateescape").split("\0")
+    return [(entry[:2], entry[3:]) for entry in entries if entry]
+
+
+def git_refusal(result):
+    return Refused("Commit refused: git cannot make this commit:\n" + result.stderr.decode("utf-8", "replace").strip())
+
+
+def left_out_refusal(paths):
+    more = [f"and {len(paths) - 10} more"] if len(paths) > 10 else []
+    return Refused("\n  ".join(["Commit refused: it would leave out changes that are part of what passed:",
+                               *paths[:10], *more])
+                   + "\nName them in git add too. Does a file not belong in this commit? Ask the user.")
 
 
 def read_record(rg, root):
@@ -536,7 +346,7 @@ def read_record(rg, root):
     return None
 
 
-def refusal(rg, root, split):
+def refusal(rg, root):
     lines = ["Commit refused: these files have not passed the guardrails as they are now."]
     if rg.CONFIG_PATH in rg.changed_files(root):
         lines.append(f"{rg.CONFIG_PATH} has changed: only the user can commit that file, outside Claude, "
@@ -547,62 +357,22 @@ def refusal(rg, root, split):
                      f"python3 {shlex.quote(GUARDRAILS)} --change --base {head} "
                      "--report .claude/workflow/guardrails.json")
     lines.append('Only the spec or the roadmap? Name them: git commit -m "<message>" -- <paths>')
-    if not split:
-        lines.append("The command could not be split into words. Give the message with a plain -m or "
-                     "with -F <file>.")
     return "\n".join(lines)
 
 
-def unreadable():
-    return Refused("Commit refused: the gate cannot read the whole message of this commit before it runs. "
-                   "Write the message to a file, in a command of its own, and give it with -F <file>.")
-
-
-def reuses_message(name, value):
-    """Whether git takes the message, and so its lines, from a commit that the option names."""
-    if is_option(name, "--fixup"):
-        return (value or "").startswith(("amend:", "reword:"))
-    return name in ("-C", "-c") or is_option(name, "--reuse-message") or is_option(name, "--reedit-message")
-
-
-def message_lines(rg, root, commit, command, amends):
-    """The matches of WORKFLOW_LINE in the message. With `amends`, an --amend that gives no message
-    has the lines of the commit that it replaces. Raises Refused when the message can't be read."""
-    texts = [command]
-    kept = False  # whether the message of HEAD stays
-    if commit.args is not None:
-        given = False
-        options, _ = read_options(commit.args)
-        amend = any(is_option(name, "--amend") for name, _ in options)
-        for name, value in options:
-            if reuses_message(name, value) and not (amend and value == "HEAD"):
-                raise unreadable()
-            if name == "-m" or is_option(name, "--message"):
-                given = True
-                if BUILT in (value or ""):
-                    raise unreadable()
-                texts.append(value or "")
-            elif name == "-F" or is_option(name, "--file"):
-                given = True
-                path = os.path.join(commit.folder, value or "")
-                if value == "-" or not os.path.isfile(path):
-                    raise unreadable()
-                try:
-                    with open(path, "rb") as handle:
-                        texts.append(handle.read().decode("utf-8", "replace"))
-                except OSError:
-                    raise unreadable()
-            elif is_option(name, "--trailer") and WORKFLOW_TRAILER.match(value or ""):
-                raise unreadable()
-        kept = amends and not given and amend
-    lines = [WORKFLOW_LINE.fullmatch(line) for text in texts for line in text.split("\n")]
-    lines = [line for line in lines if line]
-    if {text.groups() for text in WORKFLOW_TEXT.finditer(command)} - {line.groups() for line in lines}:
-        raise unreadable()
-    if kept:
-        head = rg.git_text(["log", "-1", "--no-show-signature", "--format=%B", "HEAD"], root)
-        lines += [line for line in map(WORKFLOW_LINE.fullmatch, head.split("\n")) if line]
-    return lines
+def message_lines(commit):
+    """The matches of WORKFLOW_LINE in the message: only a whole line counts."""
+    texts = commit.texts
+    if commit.file is not None:
+        try:
+            path = os.path.join(commit.folder, commit.file)
+            if not os.path.isfile(path):
+                raise OSError
+            with open(path, "rb") as handle:
+                texts = [handle.read().decode("utf-8", "replace")]
+        except OSError:
+            raise Refused(FORM_TEXT.format(f"-F {commit.file}, which is no file that the gate can read now"))
+    return [line for text in texts for line in map(WORKFLOW_LINE.fullmatch, text.split("\n")) if line]
 
 
 def check_lines(lines, record):
@@ -630,47 +400,44 @@ def check_lines(lines, record):
                       "Run chunk mode for what the message says, never --change.")
 
 
-def judge(rg, commit, cwd, command):
+def judge(rg, commit):
     """The paths to ask the user about; none when the commit goes on. Raises Refused."""
-    if commit.folder is None:
-        if guarded_root(rg, cwd):
-            raise Refused("Commit refused: the folder of the commit is not known before the command runs. "
-                          "Give its path in full, without a variable, a command or a glob.")
+    if not is_judged(rg, commit.folder):
         return []
-    root = guarded_root(rg, commit.folder)
-    if root is None:
+    root = os.path.realpath(os.fsdecode(rg.git(["rev-parse", "--show-toplevel"], commit.folder).stdout).rstrip("\r\n"))
+    config = rg.load_config(root, "HEAD")
+    free = rg.free_paths(root)
+    files = [(state, path) for state, path in dry_run(rg, root, commit) if not rg.is_free(path, free, config)]
+    if commit.paths and all(state[0] in " ?" for state, _ in files):
         return []
-    if os.path.exists(os.path.join(root, rg.git_text(["rev-parse", "--git-path", "MERGE_HEAD"], root))):
-        return []
-    split = commit.args is not None
-    if split and all_free(rg, root, commit):
-        return []
-    if not commit.harmless:
-        raise Refused("Commit refused: something else in this command runs before the commit and can change "
-                      "files, but the files are judged before the command runs. "
-                      "Run the commit in a command of its own.")
     state = rg.commit_state(root)
     record = None if state is None else read_record(rg, root)
     if state is not None and (record is None or record["state"] != state):
-        raise Refused(refusal(rg, root, split))
-    check_lines(message_lines(rg, root, commit, command, state is not None), record)
+        raise Refused(refusal(rg, root))
+    seen = rg.changed_files(root)  # the pass is about these: no dropped prefixes, nothing that git status hides
+    left_out = sorted({path for state, path in files if state[1] != " " and path in seen})
+    if left_out:
+        raise left_out_refusal(left_out)
+    check_lines(message_lines(commit), record)
     return record["ask"] if record else []
 
 
 def decide(command, cwd):
     """The paths to ask the user about. Raises Refused, and any other error only for a commit."""
+    commit = None
     try:
-        commits = find_commits(command, cwd)
-    except (SplitError, RecursionError):
-        commits = [Commit(cwd, None, True)] if looks_like_a_commit(command) else []
-    if not commits:
-        return []
+        commit = read_form(command, cwd)
+    except NotInForm as exc:
+        if not may_commit(command):
+            return []
+        misfit = str(exc)
     try:
         rg = load_guardrails()
-        ask = []
-        for commit in commits:
-            ask += [path for path in judge(rg, commit, cwd, command) if path not in ask]
-        return ask
+        if commit:
+            return judge(rg, commit)
+        if any(is_judged(rg, folder) for folder in named_folders(command, cwd)):
+            raise Refused(FORM_TEXT.format(misfit))
+        return []
     except Refused:
         raise
     except Exception as exc:  # whatever goes wrong, no commit goes on unjudged

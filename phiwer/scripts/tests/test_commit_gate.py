@@ -10,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GATE = os.path.join(SCRIPTS, "commit_gate.py")
@@ -22,7 +24,8 @@ DOC = "docs/specs/cw/a.md"
 ARCH = "src/test/ArchitectureTest.java"
 GROW = "tests/t.txt"
 REFUSAL = "Commit refused: these files have not passed the guardrails as they are now."
-OWN_COMMAND = "in a command of its own"
+FORM = "Commit refused: the gate reads a commit only in this form, in a command of its own:"
+ALL = "git add -A && git commit -m x"
 DOC_TEXT = f"""# Spec
 
 ## Chunks
@@ -33,18 +36,6 @@ DOC_TEXT = f"""# Spec
 | 2 | `{ARCH}` | change |
 | 2 | `{GROW}` | May change existing tests |
 """
-
-# The options of `git commit` that somebody has compared with the gate. Before you add one, check what it does
-# to the gate's answers: does it take a value (VALUE_OPTIONS, and the letters in read_options), does it commit
-# more than the paths after `--` (STAGED_TOO), and can the message, or a line of it, come from it (message_lines)?
-REVIEWED_OPTIONS = set("""
-    --include --interactive --patch --all --only --pathspec-from-file --pathspec-file-nul --amend
-    --file --message --reedit-message --reuse-message --fixup --squash --trailer --template --edit --cleanup
-    --author --date --reset-author --signoff --gpg-sign --status --allow-empty --allow-empty-message
-    --quiet --verbose --unified --inter-hunk-context --verify --post-rewrite --untracked-files
-    --dry-run --short --branch --ahead-behind --porcelain --long --null
-""".split())
-
 
 class GateCase(unittest.TestCase):
 
@@ -90,6 +81,16 @@ class GateCase(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", "c")
 
+    def guarded_repo(self, name):
+        """Another repo with guardrails, without changes."""
+        root = os.path.join(self.tmp, name)
+        os.makedirs(root)
+        self.git("init", "-q", "-b", "main", cwd=root)
+        self.write(".claude/guardrails.json", '{"version": 1, "checks": []}', root=root)
+        self.git("add", "-A", cwd=root)
+        self.git("commit", "-q", "-m", "c", cwd=root)
+        return root
+
     def passes(self, *args):
         """A run that passes: in change mode, or in chunk mode when a chunk is given."""
         mode = args if "--chunk" in args else ("--change", *args)
@@ -118,6 +119,9 @@ class GateCase(unittest.TestCase):
         self.assertIn(text, err, command)
         return err
 
+    def not_in_form(self, command, part="", cwd=None):
+        self.assertIn(f"\nNot in this form: {part}", self.refused(command, FORM, cwd), command)
+
     def asks(self, command, *paths):
         code, out, err = self.gate(command)
         self.assertEqual((0, ""), (code, err), command)
@@ -140,7 +144,7 @@ class PassTests(GateCase):
         self.write("src/a.txt", "b\n")
         for run in (lambda: self.chunk(1), self.passes):
             run()
-            self.goes_on("git commit -am x")
+            self.goes_on(ALL)
             self.git("add", "-A")
             self.goes_on("git commit -m x")
             self.git("reset", "-q")
@@ -149,32 +153,32 @@ class PassTests(GateCase):
         self.write("src/a.txt", "b\n")
         self.passes()
         self.write("src/a.txt", "c\n")
-        self.refused("git commit -am x")
+        self.refused(ALL)
         self.write("src/a.txt", "b\n")
-        self.goes_on("git commit -am x")
+        self.goes_on(ALL)
         self.write("src/new.txt", "n\n")
-        self.refused("git commit -am x")
+        self.refused(ALL)
         os.remove(os.path.join(self.repo, "src/new.txt"))
         os.chmod(os.path.join(self.repo, "src/a.txt"), 0o755)
-        self.refused("git commit -am x")
+        self.refused(ALL)
         os.chmod(os.path.join(self.repo, "src/a.txt"), 0o644)
         self.git("commit", "-q", "--allow-empty", "-m", "other")
-        self.refused("git commit -am x")
+        self.refused(ALL)
 
     def test_a_broken_record_is_no_pass(self):
         self.write("src/a.txt", "b\n")
         for text in ("{", "[]", '{"version": 1}'):
             self.write(".git/phiwer-guardrails-pass.json", text)
-            self.refused("git commit -am x")
+            self.refused(ALL)
 
     def test_only_free_files_need_no_pass(self):  # AC3
-        self.goes_on("git commit --amend --no-edit")
+        self.goes_on(ALL)
         self.write(DOC, "changed\n")
         self.write("docs/specs/token-ledger/x.md", "new\n")
         self.write("ROADMAP.md", "- [x] x\n")
         self.goes_on("git add -A && git commit -m x")
 
-    def test_a_merge_goes_on(self):  # AC5
+    def test_a_merge_goes_on(self):  # AC9
         self.git("checkout", "-q", "-b", "other")
         self.write("src/a.txt", "other\n")
         self.commit()
@@ -183,26 +187,31 @@ class PassTests(GateCase):
         self.commit()
         with self.assertRaises(subprocess.CalledProcessError):
             self.git("merge", "other")
-        self.goes_on("git commit -am x")
+        for command in (ALL, "git commit -am x", "git commit", "git -C sub commit --no-edit", "git commit -F -",
+                        "git add -A; git commit -m \"$MSG\"", "git commit --amend && git log"):
+            self.goes_on(command)
         self.write("src/a.txt", "both\n")
         self.goes_on("git add -A && git commit --no-edit")
+        other = self.guarded_repo("other")
+        self.not_in_form(f"git commit --no-edit && git -C {other} commit", "--no-edit")
+        self.goes_on(f"git -C {self.repo} commit", cwd=self.tmp)
 
-    def test_asks_for_a_protected_file(self):  # AC6
+    def test_asks_for_a_protected_file(self):  # AC11
         self.write(ARCH, "one\n")
         self.chunk(2)
-        self.asks("git commit -am x", ARCH)
+        self.asks(ALL, ARCH)
         self.passes("--allow", ARCH)
-        self.asks("git commit -am x", ARCH)
+        self.asks(ALL, ARCH)
 
-    def test_asks_for_a_rewritten_test(self):  # AC6
+    def test_asks_for_a_rewritten_test(self):  # AC11
         self.write(GROW, "one\nchanged\n")
         self.chunk(2)
-        self.asks("git commit -am x", GROW)
+        self.asks(ALL, GROW)
         self.passes("--allow", GROW)
-        self.asks("git commit -am x", GROW)
+        self.asks(ALL, GROW)
         self.write(GROW, "one\ntwo\nthree\n")
         self.passes()
-        self.goes_on("git commit -am x")
+        self.goes_on(ALL)
 
     def test_a_moved_submodule_makes_the_pass_invalid(self):  # AC18
         other = os.path.join(self.tmp, "other")
@@ -214,13 +223,13 @@ class PassTests(GateCase):
         module = os.path.join(self.repo, "module")
         self.git("commit", "-q", "--allow-empty", "-m", "2", cwd=module)
         self.passes()
-        self.goes_on("git commit -am x")
+        self.goes_on(ALL)
         self.git("commit", "-q", "--allow-empty", "-m", "3", cwd=module)
-        self.refused("git commit -am x")
+        self.refused(ALL)
 
     def test_the_config_is_for_the_user(self):
         self.set_config(protectedPaths=[])
-        self.refused("git commit -am x", "only the user can commit")
+        self.refused(ALL, "only the user can commit")
 
     def test_each_worktree_has_its_own_pass(self):
         tree = os.path.join(self.tmp, "tree")
@@ -228,8 +237,8 @@ class PassTests(GateCase):
         self.write("src/a.txt", "b\n")
         self.write("src/a.txt", "b\n", root=tree)
         self.passes()
-        self.goes_on("git commit -am x")
-        self.refused("git commit -am x", cwd=tree)
+        self.goes_on(ALL)
+        self.refused(ALL, cwd=tree)
 
 
 class NamedPathTests(GateCase):
@@ -238,140 +247,417 @@ class NamedPathTests(GateCase):
         super().setUp()
         self.write("src/a.txt", "b\n")
 
-    def test_free_paths_go_on(self):  # AC4
+    def test_free_paths_go_on(self):  # AC8
+        self.write(DOC, "changed\n")
+        self.write("ROADMAP.md", "- [x] x\n")
+        self.write("docs/specs/new.md", "x\n")
         for command in (f"git commit -m x -- {DOC} ROADMAP.md", f"git commit -qm x -- {DOC}",
-                        "git commit --message x --author 'A <a@b>' -- docs/specs",
-                        f"git commit -U 3 --inter-hunk-context 3 -m x -- {DOC}",
-                        "cd docs/specs && git commit -m x -- cw/a.md",
-                        "git -C docs commit -m x -- specs/cw ../ROADMAP.md",
-                        f"sed -i s/a/b/ {DOC} && git commit -m x -- {DOC}",
-                        "echo x > docs/specs/new.md && git add docs/specs/new.md && "
-                        "git commit -m x -- docs/specs/new.md",
-                        f"git commit -m x -- {DOC} && git commit -m y -- ROADMAP.md"):
+                        "git commit -m x -- docs/specs", "git commit -m x -- docs", "git commit -m x -- 'docs/specs/*'",
+                        "cd docs/specs && git commit -m x -- cw/a.md", "cd docs && git commit -m x -- .",
+                        "git add docs/specs/new.md && git commit -m x -- docs/specs/new.md",
+                        f"git add -- {DOC} && git commit -F - -- {DOC} <<'EOF'\nx\nEOF",
+                        f"git add -A && git commit -m x -- {DOC}"):
             self.goes_on(command)
 
-    def test_other_paths_do_not(self):  # AC4
-        for command in (f"git commit -m x -- {DOC} src/a.txt", f"git commit -m x src/a.txt -- {DOC}",
-                        f"git commit -m x --include -- {DOC}", f"git commit -im x -- {DOC}",
-                        f"git commit -i -m x -- {DOC}", f"git commit --inc -m x -- {DOC}",
-                        f"git commit -m x {DOC}", "git commit -m x --", "git commit -m x",
-                        "git commit -m x -- docs", "git commit -m x -- .",
-                        "git commit -m x -- docs/specs/../../src/a.txt",
-                        "git commit -m x -- 'docs/specs/*'", 'git commit -m x -- "docs/specs/$X"',
-                        "git commit -m x -- docs/specs/`git log`", "git commit -m x -- docs/specs/{a,../../src/a.txt}",
-                        "cd docs/specs && git commit -m x -- :/src", "cd docs/specs && git commit -m x -- ~/a"):
+    def test_a_deleted_or_moved_file_is_free(self):  # AC8
+        os.makedirs(os.path.join(self.repo, "docs/specs/archive"))
+        os.rename(os.path.join(self.repo, DOC), os.path.join(self.repo, "docs/specs/archive/a.md"))
+        os.remove(os.path.join(self.repo, "ROADMAP.md"))
+        for paths in (DOC, "docs/specs/cw", "ROADMAP.md", f"{DOC} docs/specs/archive ROADMAP.md"):
+            self.goes_on(f"git add -- docs/specs/archive/a.md && git commit -m x -- {paths}")
+
+    def test_other_paths_do_not(self):  # AC8
+        self.write(DOC, "changed\n")
+        for command in (f"git commit -m x -- {DOC} src/a.txt", "git commit -m x -- src", "git commit -m x --",
+                        "git commit -m x", "git commit -m x -- .", "git commit -m x -- docs/specs/../../src/a.txt",
+                        "git commit -m x -- '*.txt'", "git commit -m x -- 's*'", "git commit -m x -- ':(top)src'",
+                        "cd docs/specs && git commit -m x -- :/src", "cd docs/specs && git commit -m x -- ':!x' ../..",
+                        "git add -A && git commit -m x", f"git add -- {DOC} && git commit -m x"):
             self.refused(command)
+        self.passes()
+        self.goes_on("git commit -m x -- .")
 
-    def test_a_heredoc_message(self):  # AC16
-        for line in ("it's done", 'the "new" one', 'one " only', "git commit", "a ) b ( c", "EOF not yet"):
-            for quoted in ("'EOF'", "EOF", '"EOF"'):
-                message = f"git commit -m \"$(cat <<{quoted}\nTitle\n\n{line}\nEOF\n)\""
-                self.goes_on(f"{message} -- {DOC}")
-                self.refused(message)
-        self.goes_on(f"git commit -m \"$(cat <<'EOF'\nit's\nEOF)\" -- {DOC}")
-        self.goes_on(f"git commit -F - -- {DOC} <<-EOF\n\tit's\n\tEOF\n")
+    def test_a_new_file_that_the_commit_takes_needs_a_pass(self):  # AC8
+        self.write("src/new.txt", "n\n")
+        self.refused("git add -- src/new.txt && git commit -m x -- docs src/new.txt")
+        self.write("docs/other.md", "n\n")
+        self.goes_on("git commit -m x -- docs")  # not in the index, so git leaves it out
+        self.refused("git add -- docs && git commit -m x -- docs")
 
-    def test_a_protected_file_is_never_free(self):  # AC17
+    def test_a_protected_file_is_never_free(self):  # AC8
         self.git("checkout", "--", "src/a.txt")
         self.set_project({"specDir": "docs", "roadmapFile": "ROADMAP.md"})
         self.set_config(protectedPaths=["docs/adr/**"])
         self.write("docs/adr/1.md", "a\n")
         self.commit()
         self.goes_on("git add docs && git commit -m x -- docs")
-        for paths in ("docs", "docs/adr", "docs/adr/1.md"):
-            self.refused(f"sed -i s/a/b/ docs/adr/1.md && git commit -m x -- {paths}", OWN_COMMAND)
         self.write("docs/adr/1.md", "b\n")
-        for command in ("git commit -am x", "git commit -m x -- docs", "git commit -m x -- docs/adr/1.md"):
+        for command in (ALL, "git commit -m x -- docs", "git commit -m x -- docs/adr/1.md"):
             self.refused(command)
         self.goes_on(f"git commit -m x -- {DOC}")
         self.passes("--allow", "docs/adr/1.md")
         self.asks("git commit -m x -- docs", "docs/adr/1.md")
 
-    def test_a_folder_that_is_not_there_yet_can_hold_a_protected_file(self):
-        self.set_config(protectedPaths=["docs/specs/adr/*.md"])
+
+class LeftOutTests(GateCase):
+    """A commit holds everything that passed, as it passed."""
+
+    def setUp(self):
+        super().setUp()
+        self.write("src/b.txt", "b\n")
         self.commit()
-        self.refused("mkdir docs/specs/adr && cp x.md docs/specs/adr && git add docs/specs/adr && "
-                     "git commit -m x -- docs/specs/adr", OWN_COMMAND)
+        self.write("src/a.txt", "changed\n")
+        self.write("src/b.txt", "changed\n")
 
-    def test_a_deleted_spec_folder(self):
-        shutil.rmtree(os.path.join(self.repo, "docs/specs/cw"))
-        self.goes_on("git commit -m x -- docs/specs/cw")
-        self.goes_on(f"git commit -m x -- {DOC}")
+    def leaves_out(self, command, *paths, cwd=None):
+        text = "".join(f"  {path}\n" for path in paths)
+        self.assertEqual("Commit refused: it would leave out changes that are part of what passed:\n" + text
+                         + "Name them in git add too. Does a file not belong in this commit? Ask the user.\n",
+                         self.refused(command, "", cwd), command)
 
-
-class CommandTests(GateCase):
-
-    def test_what_counts_as_a_commit(self):  # AC7
-        self.write("src/a.txt", "b\n")
-        for command in ("git commit -m x", "git add -A && git commit -m x", "git add -A\ngit commit -m x",
-                        "git -C sub commit", "git -c a.b=c commit", "A=1 git commit", "env git commit",
-                        "(git commit)", "git --no-pager --git-dir x commit", "{ git commit; }",
-                        "git \\\n commit", "(git status) && git commit",
-                        "# don't\ngit commit", "git commit -m \"a\nb\"", "git 'commit'"):
-            self.refused(command)
-        for command in ("x=$(git commit -m y)", "echo `git commit -m y`"):
-            self.refused(command, "Commit refused")
-        for command in ("git log --grep commit", "git show", 'echo "git commit"', "git commit-graph write",
-                        "git status # git commit", "cat <<EOF | git apply\ngit commit\nEOF",
-                        "git log $((1 << 2))\necho x"):
+    def test_a_file_that_is_left_out(self):  # AC5
+        self.refused("git add -- src/a.txt && git commit -m x")  # the pass comes first
+        self.passes()
+        for command in ("git add -- src/a.txt && git commit -m x", "git commit -m x -- src/a.txt",
+                        "git add -- src && git commit -m x -- src/a.txt",
+                        "cd src && git add a.txt && git commit -F - <<'EOF'\nx\nEOF"):
+            self.leaves_out(command, "src/b.txt")
+        self.leaves_out("git commit -m x", "src/a.txt", "src/b.txt")
+        for command in (ALL, "git add -- src && git commit -m x", "git commit -m x -- src",
+                        "git add -- src/a.txt && git add -- src/b.txt && git commit -m x"):
             self.goes_on(command)
 
-    def test_a_change_before_the_commit(self):  # AC8
-        commands = ("sed -i s/a/b/ f && git commit -a", "git stash pop && git commit -a",
-                    "git add -f ignored.txt && git commit -m x", "git add -Af && git commit -m x",
-                    "git add --force ignored.txt && git commit -m x", "git commit -m x && git commit -m y",
-                    "git show HEAD:a > src/a.txt && git commit -a", "git log >> f; git commit -a",
-                    "git status &> f && git commit -a", "git diff --output=f && git commit -a",
-                    "git add --chmod=+x src/a.txt && git commit -m x", "git add --ch +x src/a.txt && git commit -m x")
-        for command in commands:
-            self.refused(command, OWN_COMMAND)
+    def test_a_new_deleted_or_moved_file_that_is_left_out(self):  # AC5
+        self.git("checkout", "--", "src/b.txt")
+        self.write("src/new.txt", "n\n")
+        os.remove(os.path.join(self.repo, "sub/b.txt"))
+        self.passes()
+        self.leaves_out("git add -u && git commit -m x", "src/new.txt")
+        self.leaves_out("git add -- src && git commit -m x", "sub/b.txt")
+        self.leaves_out("git add -- src && git commit -m x -- src/a.txt", "src/new.txt", "sub/b.txt")
+        self.goes_on(ALL)
+        self.git("checkout", "--", "sub/b.txt")
+        os.rename(os.path.join(self.repo, "src/b.txt"), os.path.join(self.repo, "src/moved.txt"))
+        self.passes()
+        self.leaves_out("git add -- src/a.txt src/new.txt src/moved.txt && git commit -m x", "src/b.txt")
+        self.goes_on("git add -- src && git commit -m x")
+
+    def test_what_needs_no_pass_may_be_left_out(self):  # AC5
+        self.write(".gitignore", "ignored.txt\n")
+        self.write("ignored.txt", "i\n")
+        self.write(DOC, "changed\n")
+        self.write("docs/specs/new.md", "n\n")
+        self.passes()
+        self.write(".claude/workflow/new.txt", "n\n")
+        self.leaves_out("git add -- src/a.txt .gitignore && git commit -m x", "src/b.txt")
+        self.goes_on("git add -- src .gitignore && git commit -m x")
+
+    def test_many_files_that_are_left_out(self):  # AC5
+        self.git("checkout", "--", "src")
+        names = [f"new/{number:02}.txt" for number in range(12)]
+        for name in names[:10]:
+            self.write(name, "n\n")
+        self.passes()
+        self.leaves_out("git commit -m x", *names[:10])
+        for name in names[10:]:
+            self.write(name, "n\n")
+        self.passes()
+        self.leaves_out("git commit -m x", *names[:10], "and 2 more")
+
+    def test_another_version_than_the_one_on_disk(self):  # AC6
+        self.git("add", "-A")
+        self.write("src/a.txt", "changed again\n")
+        self.passes()
+        self.leaves_out("git commit -m x", "src/a.txt")
+        self.leaves_out("git commit -m x -- src/b.txt", "src/a.txt")
+        self.goes_on("git add -- src/a.txt && git commit -m x")
+        self.goes_on("git commit -m x -- src")
+        self.git("add", "-A")
+        os.chmod(os.path.join(self.repo, "src/a.txt"), 0o755)
+        self.passes()
+        self.leaves_out("git commit -m x", "src/a.txt")
+        self.goes_on(ALL)
+        self.git("add", "-A")
+        self.git("checkout", "HEAD", "--", "src/a.txt")
+        self.git("add", "-A")
+        self.write("src/a.txt", "staged\n")
+        self.git("add", "-A")
+        self.write("src/a.txt", "a\n")  # back to what HEAD has, but the commit takes the staged one
+        self.passes()
+        self.leaves_out("git commit -m x", "src/a.txt")
+
+    def test_a_file_that_git_converts_is_not_left_out(self):  # AC6
+        self.write(".gitattributes", "*.txt text\n")
+        with open(os.path.join(self.repo, "src/a.txt"), "wb") as handle:
+            handle.write(b"one\r\ntwo\r\n")
+        self.passes()
+        self.leaves_out("git add -- src/b.txt .gitattributes && git commit -m x", "src/a.txt")
+        self.goes_on(ALL)
+
+    def test_a_submodule_with_changed_files(self):  # AC15
+        other = os.path.join(self.tmp, "other")
+        self.write("f.txt", "1\n", root=other)
+        self.git("init", "-q", cwd=other)
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-q", "-m", "1", cwd=other)
+        self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "module")
+        self.commit()
+        module = os.path.join(self.repo, "module")
+        self.write("src/a.txt", "more\n")
+        self.git("commit", "-q", "--allow-empty", "-m", "2", cwd=module)
+        self.write("module/f.txt", "changed\n")
+        self.write("module/new.txt", "n\n")
+        for where in (None, ".gitmodules", ".git/config"):
+            for ignore in ("none", "untracked", "dirty") if where else ("",):
+                with self.subTest(where=where, ignore=ignore):
+                    if where:
+                        self.git("config", "-f", where, "submodule.module.ignore", ignore)
+                    self.passes()
+                    self.leaves_out("git add -- src .gitmodules && git commit -m x", "module")
+                    self.goes_on("git add -- src .gitmodules module && git commit -m x")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "c")
+        self.write("src/a.txt", "last\n")
+        self.passes()
+        self.goes_on("git add -- src && git commit -m x")
+
+    def test_a_change_that_git_status_hides_is_not_left_out(self):
+        other = self.guarded_repo("other")
+        self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "module")
+        self.commit()
+        self.git("commit", "-q", "--allow-empty", "-m", "2", cwd=os.path.join(self.repo, "module"))
+        self.git("config", "diff.ignoreSubmodules", "all")
+        self.write("src/a.txt", "more\n")
+        self.write("src/b.txt", "more\n")
+        self.passes()
+        self.leaves_out("git add -- src/a.txt && git commit -m x", "src/b.txt")
+        self.goes_on("git add -- src && git commit -m x")
+
+
+class FormTests(GateCase):
+    """What the gate reads as a commit, and what it refuses because it can't."""
+
+    def setUp(self):
+        super().setUp()
         self.write("src/a.txt", "b\n")
+        self.write(".claude/workflow/m.txt", "Title\n")
+
+    def without_and_with_a_pass(self):
+        yield
+        self.passes()
+        yield
+
+    def test_the_form_goes_on(self):  # AC1
+        commands = (
+            "git add -- src && git commit -m x", f"cd {self.repo} && git add -- src && git commit -m x",
+            "cd sub && git add -A && git commit -m x", "cd sub/../src && git add . && git commit -m x",
+            "git add -- src && git commit -q -m x", "git add -- src && git commit -m x -q",
+            "git add -- src && git commit -qm x", "git add -- src && git commit -m x -m y",
+            "git add -- src && git commit -qm x -m y", "git add -- src && git commit -m --amend",
+            "git add -- src && git commit -F .claude/workflow/m.txt",
+            "cd sub && git add -- ../src && git commit -q -F ../.claude/workflow/m.txt",
+            "git add -- src && git commit -m 'one\n\ntwo && three; `four` $(five) \"six\"\n'",
+            "git add -- src && git commit -m \"one\n\nit's two && three; <<'EOF' # {four} *\\n \\\"five\\\"\n\"",
+            "git add -- src && git commit -F - <<'EOF'\nit's\n\n$MSG `x` \\\n  EOF\nEOF",
+            "git add -- src && git commit -q -F - -- src <<'END_1'\nTitle\nEND_1\n",
+            "git add src/a.txt && git commit -m x -- src", "git add -u && git commit -m x",
+            "git add --update -- src && git add --all && git commit -m x -- src/a.txt sub",
+            "git add \\\n  -- src \\\n  && git commit \\\n  -m x", "git add -- src &&\n  git commit -m x\n",
+            "git add -- src&&git commit -m x", "'git' add -- 's'\"rc\"/a.txt && git commit -m 'a'\"b\"c=d",
+        )
+        for command in commands:
+            self.refused(command)  # read as a commit, so the pass is missing
         self.passes()
         for command in commands:
-            self.refused(command, OWN_COMMAND)
-        for command in ("git commit -m x && git log -1", "git status 2>&1 && git commit -m x",
-                        "git status >/dev/null 2>/dev/null; A=1 git diff && git commit -m x",
-                        "cd sub && git add -A -- -f && git commit -m x", "git commit -m x; rm f > g"):
             self.goes_on(command)
 
-    def test_a_command_that_cannot_be_split(self):  # AC9
-        broken = "sed -i x f; git commit -m 'it"
-        self.goes_on(broken)
-        self.write("src/a.txt", "b\n")
-        err = self.refused(broken)
-        self.assertIn("-F <file>", err)
-        self.refused(f"git commit -m \"x -- {DOC}")
-        self.goes_on("git log 'it\necho commit")
-        self.goes_on("echo 'commit git")
-        self.passes()
-        self.goes_on(broken)
-
-    def test_a_folder_with_a_variable(self):  # AC10
-        commands = ('git -C "$DIR" commit', "cd $DIR && git commit", "cd `pwd` && git commit",
-                    'cd "$(git rev-parse --show-toplevel)" && git commit', "cd no* && git commit")
+    def test_another_form_is_refused(self):  # AC2
+        commands = {
+            "git commit -am x": "-am", "git commit --amend -m x": "--amend", "git commit -C HEAD": "-C",
+            "git commit -m x --trailer 'a: b'": "--trailer", "git commit --fixup HEAD": "--fixup",
+            "git commit --no-verify -m x": "--no-verify", "git commit -n -m x": "-n",
+            "git -C sub commit -m x": "git -C sub", "git -c a.b=c commit -m x": "git -c a.b=c",
+            "A=1 git commit -m x": "A=1 git commit", "git commit": "git commit", "git commit -q": "git commit",
+            "git add -f src && git commit -m x": "-f", "git add --chmod=+x src && git commit -m x": "--chmod=+x",
+            "git add src -A && git commit -m x": "-A", "git add -- src; git commit -m x": "src;",
+            "git add -- src\ngit commit -m x": "", "git add -- src || git commit -m x": "||",
+            "sed -i s/a/b/ f && git commit -m x": "sed -i s/a/b/", "git commit -m x && git log": "git log",
+            "git commit -m x && git commit -m y": "git commit -m", "git commit -m x; rm f": "x;",
+            "git commit -m x > f": ">", "git commit -m x | cat": "|", "git commit -m x &": "&",
+            "git status && git commit -m x": "git status", "# a\ngit commit -m x": "#", "git commit -m x # a": "#",
+            "git commit -mx": "-mx", "git commit --message=x": "--message=x", "git commit --message x": "--message",
+            "git commit -F.claude/workflow/m.txt": "-F.claude", "git commit -m": "-m", "git commit -m x -m": "-m",
+            "git commit -m x -F .claude/workflow/m.txt": "-F", "git commit -F .claude/workflow/m.txt -m x": "-m",
+            "git commit -F .claude/workflow/m.txt -F .claude/workflow/m.txt": "-F", "git commit -m x src": "src",
+            "cd nowhere && git commit -m x": "cd nowhere", "cd - && git commit -m x": "cd -",
+            "cd && git commit -m x": "cd", "cd sub sub && git commit -m x": "cd sub sub",
+            "cd sub && cd .. && git commit -m x": "cd ..", "git add src && cd sub && git commit -m x": "cd sub",
+            "git commit\\\n-m x && git commit -m x": "commit", "&& git commit -m x": "", "git commit -m 'x": "'x",
+            "git commit -m \"x": "\"x",
+        }
+        for _ in self.without_and_with_a_pass():
+            for command, part in commands.items():
+                self.not_in_form(command, part)
         for command in commands:
-            self.refused(command, "path in full")
             self.goes_on(command, cwd=self.tmp)
-        self.goes_on('cd "$DIR" && cd / && git commit')
 
-    def test_the_folder_of_the_commit(self):
+    def test_a_heredoc_in_another_form_is_refused(self):  # AC2
+        for _ in self.without_and_with_a_pass():
+            for command in ("git commit -F - <<'EOF'\nx\nEOF\ngit log", "git commit -F - <<'EOF'\nx\n EOF",
+                            "git commit -F - <<'EOF'\nx\n", "git commit -F - <<'EOF'", "git commit -F -",
+                            "git commit -F - < x", "git commit -F - <<-'EOF'\nx\nEOF",
+                            "git commit -F - <<\"EOF\"\nx\nEOF",
+                            "git commit -F - <<'EOF' && git log\nx\nEOF", "git commit -F - <<<'EOF'\nx\nEOF",
+                            "git commit -m x <<'EOF'\nx\nEOF", "git commit -F .claude/workflow/m.txt <<'EOF'\nx\nEOF",
+                            "git commit -F - -- src 2<<'EOF'\nx\nEOF", "git commit -F - \\<<'EOF'\nx\nEOF",
+                            "git commit -m \"$(cat <<'EOF'\nx\nEOF\n)\""):
+                self.not_in_form(command)
+
+    def test_a_word_that_the_shell_would_change_is_refused(self):  # AC4
+        commands = ['git commit -m "$MSG"', 'git commit -m "$(cat f)"', "git commit -m `cat f`",
+                    'git commit -m "`cat f`"',
+                    "git commit -m $'x'", "git commit -m $MSG", 'git commit -m "x\\\ny"', "git commit -m x\\ y",
+                    "git commit -F - <<EOF\nx\nEOF", "git commit -m x -- a\\\nb", "git commit -m x\rgit log"]
+        commands += [f"git add -- {word} && git commit -m x" for word in
+                     ("src/*", "~/a", "{a,b}", "a?", "[a]", "a#b", "a!b", "a^b", "=ls", "a~b", "a\\*", "$DIR",
+                      '"$DIR"')]
+        commands += ['cd "$DIR" && git commit -m x', "cd ~ && git commit -m x", "cd s* && git commit -m x"]
+        for _ in self.without_and_with_a_pass():
+            for command in commands:
+                self.not_in_form(command)
+
+    def test_a_literal_dollar_goes_on(self):  # AC4
+        self.passes()
+        self.git("add", "-A")
+        for command in ("git commit -m 'costs $5'", 'git commit -m "costs \\$5"', "git commit -m '`x` $(y) $MSG *'",
+                        'git commit -m "\\`x\\` \\\\ \\n"', "git add -- 'src/*' && git commit -m x"):
+            self.goes_on(command)
+
+    def test_an_escape_in_double_quotes_is_read_as_the_shell_does(self):  # AC4
+        command = 'git add -- "a\\"b" "c\\$d" "e\\\\f" "g\\`h" "i\\nj" && git commit -m x'
+        found = commit_gate.read_form(command, self.repo)
+        for shell in filter(shutil.which, ("bash", "zsh")):
+            typed = command.replace("git add --", "printf '%s\\0'").replace(" && git commit -m x", "")
+            words = subprocess.run([shell, "-c", typed], stdout=subprocess.PIPE, check=True).stdout.decode()
+            self.assertEqual([["--", *words.split("\0")[:-1]]], found.adds)
+
+    def test_the_repo_stays_as_it_is(self):  # AC7
+        self.write("src/new.txt", "n\n")
+        self.write(DOC, "changed\n")
+        self.passes()
+        commands = ("git add -A && git commit -m x -- docs", "git add -A && git commit -m x -- src docs",
+                    "git add -- src docs && git commit -m x", "git commit -m x -- docs",
+                    "git add -- no && git commit -m x -- no")
+        for split in (False, True):
+            if split:
+                self.git("config", "core.splitIndex", "true")
+                self.git("update-index", "--split-index")
+            before = self.snapshot()
+            for command in commands:
+                self.gate(command)
+                after = self.snapshot()
+                self.assertEqual([], [path for path in {**before, **after} if before.get(path) != after.get(path)
+                                      or (path in before) != (path in after)], command)
+
+    def snapshot(self):
+        """{path: (content, time)}, without the time of an object or a shared index: git renews it at each use."""
+        found = {}
+        for folder, _, names in os.walk(self.repo):
+            found[folder] = None
+            for name in names:
+                path = os.path.join(folder, name)
+                with open(path, "rb") as handle:
+                    renewed = name.startswith("sharedindex.") or "/.git/objects/" in path
+                    found[path] = (handle.read(), None if renewed else os.stat(path).st_mtime_ns)
+        return found
+
+    def test_a_repo_path_with_a_colon_and_a_quote(self):
+        self.write(DOC, "changed\n")
+        place = os.path.join(self.tmp, 'a:b"c\\d')
+        os.rename(self.repo, place)
+        self.goes_on(f"git add -- docs && git commit -m x -- {DOC}", cwd=place)
+
+    def test_what_git_refuses_is_refused(self):
+        self.passes()
+        self.refused("git add -- nofile && git commit -m x -- src", "fatal: pathspec 'nofile' did not match")
+        self.refused("git add -- ignored.txt src && git commit -m x -- nofile", "did not match")
+        self.refused("git commit -m x -- nofile", "error: pathspec 'nofile' did not match")
+
+    def test_git_has_one_deadline(self):
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(commit_gate, "GIT_DEADLINE", 0):
+            with self.assertRaisesRegex(commit_gate.Refused, "timed out"):
+                commit_gate.decide("git commit -m x", self.repo)
+
+
+class SearchTests(GateCase):
+    """Commits in a command of another form, and the folders that such a command names."""
+
+    def test_commands_without_a_commit_go_on(self):  # AC12
         self.write("src/a.txt", "b\n")
-        self.refused("cd repo && git commit", cwd=self.tmp)
-        self.refused(f"cd / && git -C {self.repo} -C sub commit", cwd=self.tmp)
-        self.refused("cd .. && cd - && git commit")
-        self.env["HOME"] = self.tmp
-        self.refused("cd ~/repo && git commit", cwd="/")
-        self.goes_on("cd .. && git commit")
-        self.goes_on("cd nowhere && git commit")
-        self.refused("pushd repo && git commit", OWN_COMMAND, cwd=self.tmp)
-        self.goes_on("pushd / && git commit")
-        self.refused("pushd / && popd && git commit", "path in full")
-        self.refused("pushd && git commit", "path in full")
-        # A folder change in a subshell ends with it.
-        self.refused("(cd .. && git status) && git commit")
-        self.refused("git add $(cd .. && git status); git commit")
+        for command in ('git log --grep "git commit"', "git log | grep commit", "git rev-parse HEAD^{commit}",
+                        "git status # git commit", "git status # it's\necho x", "git show", "git commit-graph write",
+                        "git log --grep commit", 'echo "git commit"', "git log > commit", "git status; echo commit",
+                        "git diff $X | grep commit-graph", "echo my.git commit $X", "git log 'it\necho commit",
+                        "echo 'commit git", "git log $((1 << 2))\necho commit", "git log \\\n  --grep commit",
+                        "git push origin \"$B\"\necho commit"):
+            self.goes_on(command)
 
-    def test_outside_guardrails(self):  # AC13
+    def test_what_counts_as_a_commit(self):  # AC12
+        commands = ("env git commit", "(git commit -m x)", "x=$(git commit -m y)", "echo `git commit -m y`",
+                    'git -C "$(cd .. && pwd)" commit -m x', "git add my\\ file && git commit -m x",
+                    'git \\\ncommit -m "$(cat f)"', "cat > f <<'EOF'\nit's\nEOF\ngit commit -m x",
+                    "git --no-pager --git-dir x commit", "{ git commit; }", "git 'commit'", "/usr/bin/git commit -m x",
+                    "if true; then git commit; fi", "# don't\ngit commit", "git status # don't\ngit commit",
+                    "git status # a \\\ngit commit -m x", "git status \\\n# it's\ngit commit -m 'x'",
+                    "git status 2>&1 && git commit", "git 2>/dev/null commit", "git >f commit", "git >! commit -m x",
+                    "git log &>f& git commit", "git -c 'a.b=\n' commit -am x", "git\tcommit $X", "gi\\\nt com\\\nmit",
+                    'git commit -m "a\\\nb"', "git commit -F - <<EOF\n$X\nEOF", "git commit>f", "git commit;git log",
+                    'git log "$X"; \\git commit', "git log $X && git commit", "=git commit -m x",
+                    "# a\\\ngit commit -m \"$X\"", "git>f commit -m \"$X\"")
+        for run in (lambda: self.write("src/a.txt", "b\n"), self.passes):
+            run()
+            for command in commands:
+                self.not_in_form(command)
+
+    def test_the_folder_of_the_commit(self):  # AC14
+        plain = os.path.join(self.tmp, "plain dir")
+        os.makedirs(plain)
+        self.git("init", "-q", cwd=plain)
+        self.write("src/a.txt", "b\n")
+        for run in (lambda: None, self.passes):
+            run()
+            self.goes_on(f"cd '{plain}' && git commit -m x")
+            self.goes_on(f"cd '{plain}' && git add a && git commit -m x")
+            self.goes_on("cd .. && git commit -m x")
+            for command in (f"git -C '{plain}' commit -m x && git commit -m y", "cd /tmp && cd - && git commit -m x",
+                            "git pull && cd /tmp; git commit -m x", f"git -C '{plain}' commit -m x"):
+                self.not_in_form(command)
+        os.symlink(os.path.join(self.repo, "sub"), os.path.join(self.tmp, "link"))
+        os.rename(self.repo, os.path.join(self.tmp, "my repo"))
+        self.git("init", "-q", cwd=self.tmp)
+        os.symlink(os.path.join(self.tmp, "my repo"), self.repo)
+        self.env["HOME"] = self.tmp
+        for command in (f"git -C {self.repo} commit -m x", "git -C repo commit", "cd repo; git commit",
+                        "cd -P repo; git commit", "cd -- repo; git commit", "pushd repo && git commit",
+                        "git -C 'my repo' commit", 'git -C "my repo"/sub commit', "cd my\\ repo; git commit",
+                        "git -C plain\\ dir -C ../repo commit", "cd ~/repo; git commit", "cd / && git -C ~/repo commit",
+                        "git --git-dir repo/.git commit", "git --git-dir=repo/.git commit",
+                        "GIT_DIR=repo/.git git commit", "git --work-tree=repo commit",
+                        "GIT_WORK_TREE='my repo' git commit",
+                        "cd link/..; git commit", "(cd plain\\ dir; cd ../repo; git commit)",
+                        'x=$(cd "my repo" && git commit)',
+                        "cd \\\nrepo; git commit"):
+            self.not_in_form(command, cwd=self.tmp)
+        os.makedirs(os.path.join(plain, "a/b"))
+        for command in ("cd ..; cd ..; cd ..; git commit", "git -C .. -C ../.. commit"):
+            self.goes_on(command, cwd=os.path.join(plain, "a/b"))
+            self.not_in_form(command.replace("; git", "; cd 'my repo'; git").replace(" commit", " -C 'my repo' commit"),
+                             cwd=os.path.join(plain, "a/b"))
+        for command in ("git -C 'plain dir' commit", "cd nowhere; git commit", 'cd "$DIR"; git commit',
+                        "git commit -am x"):
+            self.goes_on(command, cwd=self.tmp)
+
+    def test_outside_guardrails(self):  # AC13 of CW-4
         self.goes_on("git commit -m x", cwd=self.tmp)
         plain = os.path.join(self.tmp, "plain")
         os.makedirs(plain)
@@ -387,11 +673,20 @@ class CommandTests(GateCase):
         self.write(".claude/guardrails.json", "{")
         self.commit()
         self.write("src/a.txt", "b\n")
-        self.refused("git commit -am x", "invalid config")
-        self.refused("git -c 'a.b=\n' commit -am x", "invalid config")
+        self.refused(ALL, "invalid config")
+        self.not_in_form("git commit -am x")
         self.goes_on("git status")
         self.assertEqual(0, self.gate(None, stdin="no json: git status")[0])
         self.assertEqual(2, self.gate(None, stdin="no json: git commit")[0])
+
+    def test_a_long_command_is_read_in_time(self):
+        start = time.monotonic()
+        for command in ("git $X " * 50000, "git " * 100000 + "$X", "git log '" + "a 'b' \"c\" " * 50000,
+                        "git log $X" + " " * 200000, "git log # " + "git " * 50000):
+            self.assertFalse(commit_gate.may_commit(command))
+        for command in ("cd 'x " * 50001, "cd " * 50000, "cd" + " " * 100000, "cd .. " * 50000, "cd " + "'a'" * 50000):
+            self.assertIn(self.repo, commit_gate.named_folders(command, self.repo))
+        self.assertLess(time.monotonic() - start, 20)
 
 
 class WorkflowLineTests(GateCase):
@@ -411,28 +706,27 @@ class WorkflowLineTests(GateCase):
 
     def message(self, *lines):
         self.write(self.MESSAGE, "\n".join(("Title", "", *lines, "")))
-        return f"git commit -a -F {self.MESSAGE}"
+        return f"git add -A && git commit -F {self.MESSAGE}"
 
     def ways(self, *lines):
         """The commands that give these lines at the end of the message."""
         text = "\n".join(("Title", "", *lines))
-        return (f'git commit -a -m "{text}"', f"git commit -am Title -m '{text}'",
-                f'git commit -a --message="{text}"', f"git commit -a --mess '{text}'",
-                f"git commit -a -m \"$(cat <<'EOF'\n{text}\nEOF\n)\"", self.message(*lines),
-                f"git commit -aF{self.MESSAGE}", f"git commit -a --file={self.MESSAGE}",
-                f"cd sub && git commit -a -F ../{self.MESSAGE}", f"git -C sub commit -a --file ../{self.MESSAGE}")
+        return (f'git add -A && git commit -m "{text}"', f"git add -A && git commit -qm Title -m '{text}'",
+                f"git add -A && git commit -m '{text}' -m End", self.message(*lines),
+                f"git add -A && git commit -F - <<'EOF'\n{text}\nEOF",
+                f"cd sub && git add -A && git commit -q -F ../{self.MESSAGE}")
 
     def says(self, line, ending):
         return f'Commit refused: the message says "{line}", but the last pass was {ending}.\n' \
                "Run chunk mode for what the message says, never --change."
 
-    def test_goes_on_after_the_pass_of_the_chunk(self):  # AC1
+    def test_goes_on_after_the_pass_of_the_chunk(self):  # AC10
         self.chunk(1)
         for command in self.ways(self.LINE):
             self.goes_on(command)
         self.goes_on(self.message(self.LINE + "  ", "Co-Authored-By: x <x@example.com>"))
 
-    def test_refused_after_another_pass(self):  # AC2
+    def test_refused_after_another_pass(self):  # AC10
         runs = ((self.passes, "in change mode"),
                 (lambda: self.chunk("all"), "for all chunks of T-1"),
                 (lambda: self.passes("--chunk", "1", "--doc", self.OTHER_DOC, "--attempt", "1"),
@@ -445,14 +739,15 @@ class WorkflowLineTests(GateCase):
         for command in self.ways("Workflow: T-1 chunk 2"):
             self.refused(command, self.says("Workflow: T-1 chunk 2", "for chunk 1 of T-1"))
 
-    def test_each_line_must_fit(self):  # AC2
+    def test_each_line_must_fit(self):  # AC10
         self.chunk(1)
         for lines in ((self.LINE, "Workflow: T-1 chunk 2"), ("Workflow: T-1 chunk 2", self.LINE)):
             for command in self.ways(*lines):
                 self.refused(command, self.says("Workflow: T-1 chunk 2", "for chunk 1 of T-1"))
-        self.refused(f"{self.message(self.LINE)} -m '{self.FIX}'", self.says(self.FIX, "for chunk 1 of T-1"))
+        self.refused(f"git add -A && git commit -m '{self.LINE}' -m '{self.FIX}'",
+                     self.says(self.FIX, "for chunk 1 of T-1"))
 
-    def test_a_pass_without_a_ticket(self):  # AC2
+    def test_a_pass_without_a_ticket(self):  # AC10
         self.git("checkout", "--", ".")
         self.write(DOC, DOC_TEXT)
         self.commit()
@@ -465,9 +760,9 @@ class WorkflowLineTests(GateCase):
         del record["ticket"], record["chunk"]  # as 5.9.0 wrote it
         self.write(".git/phiwer-guardrails-pass.json", json.dumps(record))
         self.refused(self.message(self.LINE), self.says(self.LINE, "for one without a ticket"))
-        self.goes_on("git commit -am x")
+        self.goes_on(ALL)
 
-    def test_a_fix_needs_the_pass_of_all_chunks(self):  # AC3
+    def test_a_fix_needs_the_pass_of_all_chunks(self):  # AC10
         self.chunk("all")
         for command in self.ways(self.FIX):
             self.goes_on(command)
@@ -475,79 +770,11 @@ class WorkflowLineTests(GateCase):
         for command in self.ways(self.FIX):
             self.refused(command, self.says(self.FIX, "for chunk 1 of T-1"))
 
-    def test_a_message_that_cannot_be_read(self):  # AC4
-        self.message(self.LINE)
-        commands = (f"git commit -a -F - <<'EOF'\nTitle\n\n{self.LINE}\nEOF", "git commit -a -F - < x",
-                    "git commit -a -F nowhere.txt", "git commit -a --file=/dev/stdin < x", "git commit -a -F sub",
-                    'git commit -a -F "$FILE"', f'git commit -am x --trailer "{self.LINE}"',
-                    "git commit -am x --trailer 'Workflow=T-1 chunk 1'",
-                    "git commit -am x --trailer=Workflow:T-1\\ fix",
-                    f"git commit -am $'Title\\n\\n{self.LINE}'", f"git commit -am $'{self.LINE}'",
-                    f"git commit -am 'see {self.LINE}'", f'git commit -am "x {self.FIX}')
+    def test_a_message_that_cannot_be_read(self):  # AC10
         for run in (lambda: self.chunk(1), self.passes):
             run()
-            for command in commands:
-                self.refused(command, "-F <file>")
-        self.goes_on("git commit -am x --trailer 'Reviewed-by: x'")
-
-    def test_a_message_that_the_shell_builds(self):  # AC4
-        self.message(self.LINE)
-        commands = (f'git commit -a -m "$(cat {self.MESSAGE})"', 'git commit -am "$(git log -1 --format=%B)"',
-                    'git commit -am "$MSG"', "git commit -am $MSG", 'git commit -a --message="${MSG}"',
-                    "git commit -a --mess=$MSG", 'git commit -am"$1"', "git commit -am `git log -1 --format=%B`",
-                    f'git commit -am "x `cat {self.MESSAGE}`"', f"git commit -am $(cat {self.MESSAGE})",
-                    'git commit -am "Workflow: T-1 chunk $N"', 'git commit -am "Workflow: T-1 chunk $((0 + 1))"',
-                    'git commit -am Title -m "$MSG"', 'git commit -am "$MSG" -m Title', "git commit -am '$5'\"$MSG\"",
-                    'git commit -a --date $(date -I) -m "$MSG"',
-                    'git commit -am "$(cat <<EOF\nTitle\n\n$MSG\nEOF\n)"',
-                    'git commit -am "$(cat <<EOF\nTitle\n\n`cat x`\nEOF\n)"',
-                    'git commit -am "$(cat <<EOF\nTitle \\\\$MSG\nEOF\n)"',
-                    "git commit -am \"$(cat <<'EOF'\nTitle\nEOF\n) $MSG\"",
-                    "git commit -am \"$(cat <<'EOF' | sed s/x/y/\nTitle\nEOF\n)\"",
-                    "git commit -am \"$(cat x - <<'EOF'\nTitle\nEOF\n)\"",
-                    "git commit -am \"$(cat <<'EOF' < x\nTitle\nEOF\n)\"",
-                    "git commit -am \"$(cat <<'EOF'\nTitle\nEOF\ncat x)\"")
-        self.assertIn("--change", self.refused(commands[0]))  # no pass: the refusal of before
-        for run in (lambda: self.chunk(1), self.passes):
-            run()
-            for command in commands:
-                self.refused(command, "-F <file>")
-        self.goes_on(f'git commit -m "$MSG" -- {DOC}')
-        self.git("checkout", "--", ".")  # nothing needs a pass
-        self.refused('git commit --allow-empty -m "$MSG"', "-F <file>")
-
-    def test_a_literal_dollar_or_backtick_goes_on(self):  # AC4
-        self.passes()
-        for command in ("git commit -am 'costs $5, `x` and $(y)'", 'git commit -am "costs \\$5 and \\`x\\`"',
-                        "git commit -am \\$MSG", 'git commit -am "5 $ or 5$"',
-                        "git commit -am \"$(cat <<'EOF'\nTitle\n\n$MSG `x` $(y)\nEOF\n)\"",
-                        "git commit -am \"$(cat <<-'EOF'\n\tTitle $MSG\n\tEOF\n)\"",
-                        'git commit -am "$(cat <<\\EOF\nTitle $MSG\nEOF\n)"',
-                        'git commit -am "$(cat <<EOF\nTitle \\$MSG \\`x\\` 5 $\nEOF\n)"',
-                        'git commit -am x --author "$WHO"', "git commit -a --date $(date -I) -m x",
-                        "git commit -am x && echo $MSG"):
-            self.goes_on(command)
-
-    def test_a_message_of_another_commit(self):  # AC4
-        commands = ("git commit -a -C HEAD", "git commit -aCHEAD", "git commit -a -c HEAD", "git commit -a -C ORIG_HEAD",
-                    "git commit -a --reuse-message=HEAD", "git commit -a --reuse HEAD",
-                    "git commit -a --reedit-message HEAD", "git commit -a --reed=HEAD",
-                    "git commit -a --amend -C HEAD~1", "git commit -a --amend --reedit-message=HEAD~1",
-                    "git commit -a --amend -C HEAD -C HEAD~1",
-                    "git commit -a --fixup=amend:HEAD", "git commit -a --fixup reword:HEAD", "git commit --fix=reword:HEAD")
-        self.assertIn("--change", self.refused(commands[0]))  # no pass: the refusal of before
-        for run in (lambda: self.chunk(1), self.passes):
-            run()
-            for command in commands:
-                self.refused(command, "-F <file>")
-        self.goes_on("git commit -a --amend -C HEAD")
-        self.goes_on("git commit -a --amend --reset-author --no-edit")
-        self.goes_on("git commit -a --fixup=HEAD")
-        self.goes_on(f"git commit -C HEAD~1 -- {DOC}")
-        self.git("checkout", "--", ".")  # nothing needs a pass
-        self.refused("git commit --allow-empty -C HEAD", "-F <file>")
-        self.refused("git commit --amend -C HEAD~1", "-F <file>")
-        self.goes_on("git commit --amend -C HEAD")
+            for name in ("nowhere.txt", "sub", "/dev/stdin", "''"):
+                self.not_in_form(f"git add -A && git commit -F {name}", "-F")
 
     def test_the_number_is_read_as_a_number(self):  # AC4
         self.chunk(1)
@@ -555,21 +782,16 @@ class WorkflowLineTests(GateCase):
         self.passes()
         self.refused(self.message("Workflow: T-1 chunk 01"), self.says("Workflow: T-1 chunk 01", "in change mode"))
 
-    def test_a_command_that_cannot_be_split_has_only_typed_lines(self):
-        self.passes()
-        self.refused(f"git commit -am 'x\n{self.LINE}\n", self.says(self.LINE, "in change mode"))
-        self.goes_on("git commit -aF nowhere 'x")
-
     def test_other_commits_are_judged_as_before(self):  # AC5
         self.refused(self.message(self.LINE))  # no pass at all
         self.passes()
         for command in self.ways("Workflow: t-1 chunk 1", "Workflow: later", "the chunk 1"):
             self.goes_on(command)
-        self.goes_on(self.message(f"see {self.LINE}"))
+        for command in self.ways(f"see {self.LINE}", f"{self.LINE} x", f"  {self.LINE}"):
+            self.goes_on(command)  # only a whole line counts
         self.write("src/a.txt", "c\n")
         self.refused(self.message(self.LINE))  # an old pass
         self.goes_on(f"git commit -m '{self.LINE}' -- {DOC}")
-        self.goes_on(f"git commit -F - -- {DOC} < x")
 
     def test_a_merge_with_a_line_goes_on(self):  # AC5
         self.git("checkout", "-q", "-b", "other")
@@ -587,84 +809,47 @@ class WorkflowLineTests(GateCase):
             self.git("checkout", "--", ".")
             for path in paths:
                 self.write(path, "changed\n")
-            for option in ("--amend", "--allow-empty"):
-                err = self.refused(f"git commit {option} -m '{self.LINE}'",
-                                   f'the message says "{self.LINE}", but no changed file needs a pass')
-                self.assertIn("git reset --soft HEAD~1", err)
-                self.refused(f"git commit {option} -F -", "-F <file>")
-                self.goes_on(f"git commit {option} -m x")
-
-    def test_amend_keeps_the_lines_of_the_commit(self):  # AC17
-        self.git("commit", "-qam", f"Title\n\n{self.LINE}")
-        amend = ("git commit -a --amend --no-edit", "git commit --am -a", "git commit --amend -aC HEAD",
-                 "git commit -a --amend --reedit-message=HEAD")
-        for command in amend:
-            self.goes_on(command)
-        self.write("src/a.txt", "c\n")
-        self.passes()
-        for command in amend:
-            self.refused(command, self.says(self.LINE, "in change mode"))
-        self.goes_on("git commit -a --amend -m x")
-        self.goes_on("git commit -am x")
-        self.chunk(1)
-        self.goes_on(amend[0])
-        self.git("commit", "-qam", "no line")
-        self.write("src/a.txt", "d\n")
-        self.passes()
-        self.goes_on(amend[0])
-
-
-class FindCommitsTests(unittest.TestCase):
-
-    def test_folder_and_arguments(self):
-        found = commit_gate.find_commits("cd a && git -C b commit -m 'x y' -- c 2>&1 | tail", "/r")
-        self.assertEqual([("/r/a/b", ["-m", "x y", "--", "c"], True)],
-                         [(c.folder, c.args, c.harmless) for c in found])
+            err = self.refused(f"git commit -m '{self.LINE}'",
+                               f'the message says "{self.LINE}", but no changed file needs a pass')
+            self.assertIn("git reset --soft HEAD~1", err)
+            self.goes_on("git commit -m x")
 
 
 class GitOptionsTests(unittest.TestCase):
-    """The gate knows each option of `git commit`, as the git on this machine lists them."""
+    """The form has only its own options, whatever the git on this machine knows."""
 
-    LINE = re.compile(r" {4}(?:-(?P<letter>\w)\b)?(?:, )?(?:--(?P<no>\[no-\])?(?P<name>[a-z][a-z-]*))?"
-                      r"(?P<value>\[| [<\[]|)")
+    OPTION = re.compile(r" {4}(?:-(?P<letter>\w)\b)?(?:, )?(?:--(?P<no>\[no-\])?(?P<name>[a-z][a-z-]*))?")
 
     def options(self):
-        """[(an option as it is typed, its long name without `no-`, "none", "optional" or "required")]."""
         # --help-all also lists the options that -h hides, such as --allow-empty.
         text = subprocess.run(["git", "commit", "--help-all"], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT).stdout.decode()
-        found = []
+        found = set()
         for line in text.splitlines():
             if not re.match(r" {4}-", line):
                 continue
-            match = self.LINE.match(line)
+            match = self.OPTION.match(line)
             self.assertTrue(match and (match["letter"] or match["name"]), f"cannot read this line of git: {line}")
-            value = {"[": "optional", "": "none"}.get(match["value"], "required")
-            name = match["name"] or ""
-            long_name = "--" + name.removeprefix("no-") if name else "-" + match["letter"]
             if match["letter"]:
-                found.append(("-" + match["letter"], long_name, value))
-            if name:
-                found.append(("--" + name, long_name, value))
+                found.add("-" + match["letter"])
+            if match["name"]:
+                found.add("--" + match["name"])
             if match["no"]:
-                found.append(("--no-" + name, long_name, "none"))
+                found.add("--no-" + match["name"])
         self.assertGreater(len(found), 50, text)
         return found
 
-    def test_each_option_is_reviewed(self):
-        new = sorted({name for _, name, _ in self.options()} - REVIEWED_OPTIONS)
-        self.assertEqual([], new, "git commit has options that the gate was never compared with: "
-                                  "see the comment at REVIEWED_OPTIONS")
-
-    def test_the_gate_reads_each_value_as_git_does(self):
-        for option, _, value in self.options():
-            with self.subTest(option=option, value=value):
-                own = [(option, "7")] if value == "required" else [(option, None), ("", "7")]
-                self.assertEqual((own, ["p"]), commit_gate.read_options([option, "7", "--", "p"]))
-                if value != "none":
-                    attached = option + ("=7" if option.startswith("--") else "7")
-                    options, paths = commit_gate.read_options([attached, "--", "p"])
-                    self.assertEqual((1, ["p"]), (len(options), paths))
+    def test_every_other_option_is_refused(self):  # AC3
+        own = {"-q", "-m", "-F"}
+        options = self.options()
+        self.assertEqual(own, own & options)
+        for option in sorted(options - own) + ["--a-later-one", "-9"]:
+            for command in (f"git commit {option} -m x", f"git commit -m x {option}", f"git commit -m x {option} y",
+                            f"git commit -m x {option}=y", f"git commit -q {option} y -m x -- p"):
+                with self.subTest(command=command):
+                    with self.assertRaisesRegex(commit_gate.NotInForm, "^" + re.escape(option)):
+                        commit_gate.read_form(command, "/")
+                    self.assertTrue(commit_gate.may_commit(command))
 
 
 if __name__ == "__main__":
