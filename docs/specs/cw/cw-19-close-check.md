@@ -262,7 +262,8 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 ### Chunk progress
 - [x] Chunk 1: The script that reports and cleans up
 - [x] Chunk 2: The close uses the script
-- [ ] Chunk 3: A long build ends with the command for a fresh session
+- [x] Chunk 3: A long build ends with the command for a fresh session
 
 ## As-built
 - CW-22, on a branch that is not in `main`, also releases 7.4.0. Built as the doc says; check the version when the two meet.
+- The "Long builds" paragraph of `/wf-build` is now headed "Many chunks", so that "long" has one meaning in the file.
