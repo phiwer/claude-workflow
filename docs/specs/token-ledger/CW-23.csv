@@ -4,3 +4,7 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2027-01-01T20:15:36+00:00,CW-23,wf-design,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:critic,medium,2,,20,22955,417570,225214
 2027-01-01T20:15:36+00:00,CW-23,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:diagrammer,medium,3,,32,5752,245765,91329
 2027-01-01T20:15:36+00:00,CW-23,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,2,,20,17983,327074,177206
+2027-01-01T20:55:22+00:00,CW-23,wf-build,Philip Werner,claude-sonnet-5-6,2200260,2744957,5,4945217,phase,,,,,,,,
+2027-01-01T20:55:22+00:00,CW-23,wf-build,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,58,9613,2133264,57325
+2027-01-01T20:55:22+00:00,CW-23,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,,10,6549,167009,109303
+2027-01-01T20:55:22+00:00,CW-23,wf-build,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:implementer,medium,4,DONE:4,82,41894,2131289,288821
