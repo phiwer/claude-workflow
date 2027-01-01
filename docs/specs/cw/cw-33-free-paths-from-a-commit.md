@@ -282,10 +282,15 @@ the user adds a missing folder or roadmap to `freePaths` in `.claude/guardrails.
 | 3 | `phiwer/.claude-plugin/plugin.json` | the next minor version after the one on `main` (7.9.0 if that is 7.8.0) | AC11 |
 
 Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal after a pass checks the reason, so that it can't be refused for another one.
+Chunk 2 also leaves the advice to name free paths out of the refusals of a commit with a `Workflow:` line: chunk 1 kept it, since it still works
+until the order in `judge()` changes.
 
 ### Chunk progress
-- [ ] Chunk 1: Free paths from the config in HEAD
+- [x] Chunk 1: Free paths from the config in HEAD (attempts: 2)
 - [ ] Chunk 2: A Workflow line needs its pass, and temp folders are refused
 - [ ] Chunk 3: Setup, docs and version
 
 ## As-built
+
+- Chunk 1: the refusal of a `Workflow:` line when no changed file needs a pass says "files under `freePaths`" but not that the user adds a
+  missing folder, since a file that is not under the key needs a pass and never gets that text.
