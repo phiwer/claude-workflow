@@ -66,13 +66,6 @@ when the ticket starts; a small ticket has no spec in the repo.
   clean up (with `--cleanup` calling `record-token-usage.py --cleanup` and removing `{TICKET}-*` temp files). Have
   `/wf-build` suggest starting `/wf-close` in a fresh Sonnet session after long builds (>2 chunks or review fixes), staying
   within `wf-build/SKILL.md`'s 9,000-byte cap. Needs CW-15, CW-16, CW-17 and CW-18.
-- [ ] **CW-20** (medium): make C4 diagrams proportional without losing architectural visibility. Revisits the CW-13 and
-  `docs/discovery/spec-sections/2027-01-01-discovery.md` decision to draw all three C4 levels on every medium spec: CW-7,
-  CW-9 and CW-13 spent 318k–504k tokens per ticket on three diagrammer dispatches, often drawing all-grey "No change at this
-  level" C1 diagrams. Decide between (a) requiring only C3 for medium (C1–C3 for large or when system/container boundaries
-  change), or (b) a repo-level baseline C1/C2 that unchanged levels copy verbatim without a diagrammer dispatch (keeping all
-  three levels in specs and PRs). Updates `c4.md`, `check-spec.py`, `c4-section.py` and templates. Needs CW-18 (and CW-21
-  first to avoid template overlap).
 - [x] **CW-21** (small): tie implementer model default to tier, acting on `docs/experiments/implementer-model.md`. Baseline
   Sonnet-medium was 20/20 DONE with 0 STOPPED and 8/8 CLEAN; Opus-medium (CW-3..CW-13) also had 0 STOPPED at 2× the price.
   After confirming with the remaining concurrent Sonnet controls (or on the user's decision), default routine `medium` tickets
@@ -88,7 +81,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   dialogue. Also extract `small-ticket.md`, `reopen.md` and shared `dispatch-implementer.md` (deduplicating `/wf-build` and
   `/wf-close`), switch skills to omit `--context` (using CW-16's `--git-common-dir` default), verify whether Claude Code
   expands `${CLAUDE_PLUGIN_ROOT}` in skill body text before replacing `{SKILL_DIR}/../..`, and enforce byte budgets in
-  `test_plugin.py`. Needs CW-19, CW-20, CW-21 and CW-22.
+  `test_plugin.py`. Needs CW-19, CW-21 and CW-22.
 - [ ] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
   partial-commit gaps (revisits CW-4, CW-6 and CW-11). The gate accepts one literal form: `cd <folder>`, `git add` without
   `-f`/`--chmod`, then `git commit` with `-m`, `-F <file>` or `-F - <<'EOF'`, and optional `-- <paths>`. Any other command that
@@ -109,8 +102,12 @@ Tickets in the same wave touch disjoint files and can run in parallel in separat
 bumps and `ROADMAP.md` ticks merge across PRs):
 
 - **Wave 1 (no prereqs):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
-- **Wave 2:** CW-19 (after CW-15, CW-16, CW-17, CW-18), CW-20 (after CW-18, CW-21), CW-22 (after CW-16, CW-21)
-- **Wave 3:** CW-23 (after CW-19, CW-20, CW-21, CW-22)
+- **Wave 2:** CW-19 (after CW-15, CW-16, CW-17, CW-18), CW-22 (after CW-16, CW-21)
+- **Wave 3:** CW-23 (after CW-19, CW-21, CW-22)
 - **Wave 4:** CW-25 (after CW-23)
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
+
+CW-20, drawing fewer C4 diagrams, was dropped on 2027-01-01: the diagrammer was 1.6 to 4.6% of a ticket's tokens in the
+six token ledgers that record it, and C2 and C3 changed in all nine specs with diagrams that were checked. All three
+levels stay.
