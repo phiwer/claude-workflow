@@ -225,7 +225,7 @@ Sections, in this order:
 - **Frontmatter:** `updated` goes from specs and stays required in ADRs. `unread: AC4, chunk 2` is optional.
 - **A draft section in an `approved` or `built` spec:** `Gates: only in a draft`. A `superseded` one may have it.
 - **Length:** medium 600 and 1,500 words, large 1,000 and 3,000. Counted as today, without diagrams, tables and code.
-  Impact ends at a table, a heading, "Chunk notes:" or the next label that is not indented.
+  Impact ends at a table, a heading, "Chunk notes:" or the next label that is not indented. A label starts its line, without a bullet or after `-`, `*`, `+` or a number.
 
 ```
 spec: OK (540 words to approve, 900 with the details)
@@ -317,3 +317,7 @@ None
 - Chunk 3: the search for old section names (AC14) also covers `README.md`, and "Verification in older docs".
 - Chunk 3: a new test compares the word limits in `writing-a-spec.md` and `README.md` with those in `check-spec.py`.
 - Chunk 3, not seen failing: `SectionNamesTest.test_the_search_finds_the_old_names_and_lets_the_new_ones_pass`: it tests the search of the test itself.
+- Review fixes: an indented Out of scope, Stop if or Impact label is now reported as missing, since an indented label does not end the text before it.
+- Review fixes: the labels of Decision have a check of their own in `check-spec.py`, which still accepts a label that is only mentioned in inline code.
+- Review fixes, not seen failing: `CheckSpecTests`, the cases in loops: each test was seen failing at its first wrong case, the later cases in the same
+  loop were not seen one by one.
