@@ -82,13 +82,13 @@ when the ticket starts; a small ticket has no spec in the repo.
   bytes, `/wf-close` at 17,000 and `/wf-build` at 9,000. Smaller than first planned: the 12 KB and 10 KB targets would save
   at most about 2.5% of tokens (estimate), and the design review and the close's gap fixing stay in `SKILL.md`, so CW-7
   still holds. Needs CW-19, CW-21 and CW-22.
-- [ ] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
+- [x] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
   partial-commit gaps (revisits CW-4, CW-6 and CW-11). The gate accepts one literal form: `cd <folder>`, `git add` without
   `-f`/`--chmod`, then `git commit` with `-m`, `-F <file>` or `-F - <<'EOF'`, and optional `-- <paths>`. Any other command that
   may commit is refused when the session's folder, or one that it names, has guardrails. On a throwaway copy of the index,
   `git commit --dry-run` shows what the commit leaves out; a file that needs a pass may not be left out or staged in an older
   version. Merges, commits of only free paths, the match of `Workflow:` lines and the question about protected files stay.
-  Design approved on 2027-01-01: `docs/specs/cw/cw-24-commit-gate-allowlist.md`. Updates `docs/guide/` too. No prereqs.
+  Design approved on 2027-01-01: `docs/specs/archive/cw/cw-24-commit-gate-allowlist.md`. Updates `docs/guide/` too. No prereqs.
 - [ ] **CW-25** (medium): replace brittle exact-sentence regexes in `test_plugin.py` (623 lines) with an opt-in behavioral
   smoke harness. Keep structural invariants in `test_plugin.py` (frontmatter, valid paths/agents, banned legacy names,
   word-limit sync, skill byte budgets), prune exact-sentence prose assertions, and promote CW-8's scripted scratch-repo
@@ -102,16 +102,49 @@ when the ticket starts; a small ticket has no spec in the repo.
   way to override. Decide how it gets on the user's `PATH`, since an installed plugin lives in a folder per version. Update
   `README.md` and the guide, which name the `claude --model` lines. Needs CW-19, which changes the same pages and ends a long
   build with the command for a fresh session.
+- [ ] **CW-27** (small): make `phiwer:researcher` the actual default in `/wf-design` Step 4 instead of reading code into the
+  Opus Elephant context. Zero `phiwer:researcher` subagents were dispatched across CW-8, CW-9, CW-13, CW-19 and CW-24, even
+  though `docs/guide/working-effectively.md` says researchers keep code out of the design session—driving 78–84% main-session
+  cache-read (5.2M–8.4M Opus tokens) in CW-19 and CW-24. Tighten Step 4 (and Step 5): read directly only for 1–2 small
+  already-known files (or the spec itself); dispatch `phiwer:researcher` (Sonnet) in parallel for codebase exploration,
+  impact searches across callers/tests/docs, and reading earlier specs or ADRs. Needs CW-23 (avoids `wf-design/SKILL.md`
+  overlap and keeps it within CW-23's byte cap).
+- [ ] **CW-28** (small): resolve Minor review findings once inside `/wf-build` so they stop spilling into `/wf-close`. In
+  five consecutive tickets (CW-8, CW-9, CW-13, CW-19, CW-24), `/wf-build` marked the review `CLEAN` and `/wf-close` then
+  dispatched a second `implementer`, `code-reviewer` and test runner to fix Minor findings or small doc polish (472k–862k
+  subagent tokens plus ~1M+ main-session tokens each time; in CW-4, CW-8 and CW-19 fixing Minors also introduced new Minors).
+  In `/wf-build` Step 2, when Pass 1 has no Blocker or Major but reports Minor findings, ask once right there: "Accept Minors
+  as-is (recommended)" or "Fix selected Minors now (1 pass)" before recording `Build review: CLEAN` and handing off to
+  close. Needs CW-23 (which frees byte-cap headroom in `wf-build/SKILL.md`, currently 8,989 of 9,000 bytes).
+- [x] **CW-29** (small): switch `phiwer/agents/implementer.md` commits from `-F .claude/workflow/<ID>-commit.txt` to
+  `git commit -F - <<'EOF'`. CW-24's AC13 manual check showed headless/subagent sessions can be blocked from writing under
+  `.claude/`, forcing a fallback to `-m`, and CW-24's commit gate now natively accepts `git commit -F - <<'EOF'`. Update
+  `implementer.md`, `guardrails-build.md` if needed, and `test_plugin.py` (keep `commit.txt` in `close-check.py` cleanup for
+  in-flight tickets). No prereqs.
+- [ ] **CW-30** (small): fix `close-check.py` rule-citation false positives and restore the `run-agy.py` timeout retry
+  dropped from CW-18. In `close-check.py`, `never_cited()` passes an empty excluded-prefix set to
+  `check-rule-citations.never_cited()`, causing false positives on `(see ARCH-3)` cross-references to `[ARCH-3]` prose rules:
+  auto-exclude prefixes defined as `[PREFIX-N]` in the rule files (via `check-rule-coverage.prose_rules()`), restore cwd
+  after `os.chdir(ticket.root)` in `never_cited()` and `coverage()`, and fix `ledger()` when `wf-close-s2` exists without
+  `wf-close` (CW-19 Accepted gaps). In `run-agy.py`, retry once on `TimeoutExpired` only (never on sign-in or quota errors),
+  splitting `--timeout` across attempts so a stalled request does not burn 9.5 minutes as in CW-9. No prereqs.
+- [ ] **CW-31** (small): lighter Round-2 rule for `medium` design reviews. Revisits CW-7 for `medium` only: CW-19 (`medium`)
+  still ran two full critic + two full goldfish rounds (1.1M subagent tokens plus extra Opus Elephant turns). Keep full-pair
+  Round 2 for `large` (and after `UNCLEAR`), but for `medium` allow Round 2 to run only the reader whose concern changed, or
+  skip Round 2 when fixes are local clarifications that do not change placement, public interfaces or acceptance criteria.
+  Needs CW-23 and CW-27.
 
 ## Parallel waves
 
 Tickets in the same wave touch disjoint files and can run in parallel in separate worktrees (only `plugin.json` version
 bumps and `ROADMAP.md` ticks merge across PRs):
 
-- **Wave 1 (no prereqs):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
-- **Wave 2:** CW-19 (after CW-15, CW-16, CW-17, CW-18), CW-22 (after CW-16, CW-21)
-- **Wave 3:** CW-23 (after CW-19, CW-21, CW-22), CW-26 (after CW-19)
-- **Wave 4:** CW-25 (after CW-23)
+- **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
+- **Wave 2 (done):** CW-19, CW-22
+- **Wave 3 (ready now; CW-29 done):** CW-23, CW-26, CW-30
+- **Wave 4:** CW-27 (after CW-23), CW-28 (after CW-23)
+- **Wave 5:** CW-31 (after CW-23, CW-27)
+- **Wave 6:** CW-25 (after CW-23; best run after CW-27, CW-28, CW-29 and CW-31 to avoid `test_plugin.py` churn)
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
 

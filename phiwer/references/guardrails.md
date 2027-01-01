@@ -17,47 +17,61 @@ guardrails are active.
 
 The plugin's hook (`phiwer/hooks/hooks.json`) starts `phiwer/scripts/commit_gate.py` before each git
 command of Claude, also in a subagent and after a session is resumed. The gate judges no file itself: it
-compares the files with the last pass. Commits that the developer makes outside Claude never reach it.
+compares the files with the last pass, and asks git what the commit would hold. Commits that the developer
+makes outside Claude never reach it.
 
+- **The form.** The gate reads a commit in one form only, in a command of its own:
+  ```
+  [cd <folder> &&] [git add <paths> && …] git commit [-q] (-m '<text>' | -F <file>) [-- <paths>]
+  ```
+  - `git add` can have `-A`, `--all`, `-u`, `--update` and `--`, and can occur more than once.
+  - `-m` can be repeated, and `-qm` is accepted too. The text can have several lines. `-F` reads a file that exists before the command
+    runs. The message can also be a heredoc with quotes around its word, which ends the command:
+    `git commit -F - <<'EOF'`.
+  - Every word is literal. A variable, `$(…)`, a backtick, `$'…'`, `*`, `~`, `{a,b}` or a backslash outside quotes is refused
+    (a backslash at the end of a line, between two words, is fine). In a message, `'costs $5'` and `"costs \$5"` are fine.
+- **Everything that passed is in it.** A pass is about all changed files together, so the commit has to take every one that
+  needs a pass, as it is on disk. A passed change can't be split over two commits, and a stray new file blocks the commit.
 - **The record.** A pass in chunk mode or `--change` mode records a digest of `HEAD` and of every changed
   file, in the git folder of the worktree. The next run in one of those modes removes it first. A changed
   file, a new file or a new commit after the pass makes it invalid; `git add` does not. A pass in chunk mode
   also records what it was for: the ticket in the doc's frontmatter, and the chunk or `all`.
 - **The message.** A line `Workflow: <ID> chunk <n>` in the message needs the pass of that ticket and that
-  chunk, and a line `Workflow: <ID> fix` one of that ticket with `--chunk all`. Each such line must fit. An `--amend` without a
-  new message keeps the lines of the commit that it replaces. A commit without such a line can have any pass, but its chunk does not count as done.
+  chunk, and a line `Workflow: <ID> fix` one of that ticket with `--chunk all`. Each such line must fit. A commit
+  without such a line can have any pass, but its chunk does not count as done.
 - **Free paths** need no pass: what is under `specDir`, and the `roadmapFile`. A file that matches
   `protectedPaths`, `shrinkOnlyPaths` or `growOnlyPaths` is never free.
-- **Goes on:** a commit while a merge is in progress, a commit that names only free paths after `--`
-  (whatever else has changed), a commit without a `Workflow:` line when only free files have changed, and a commit
-  of exactly the files that passed, when the message fits.
+- **Goes on:** a commit while a merge is in progress, in any form. In the form: a commit that names only free paths after
+  `--` (whatever else has changed), a commit without a `Workflow:` line when only free files have changed, and a
+  commit of all the files that passed, when the message fits. Free files may be left out.
 - **Asks the user:** when the pass covers a changed protected file or a changed or removed line of an
   existing test, also when the doc or `--allow` permitted it. When nobody can answer, it is refused.
-- **Refused:** everything else, with the command to run in the message. Also a commit after something in the
-  same command that could change files (only `cd`, `git add` without `-f` or `--chmod`, `git status`, `diff`, `log`,
-  `show` and `rev-parse` may come before it), and a commit in a folder that is given with a variable.
-  Also a message that the gate cannot read before the commit runs: `-F -`, a file that is not there, and a `Workflow:` line in
-  `--trailer` or `$'…'`. The same holds for a message that git copies from another commit: `-C`, `-c`, `--reuse-message`,
-  `--reedit-message`, `--fixup=amend:…` and `--fixup=reword:…`; only `--amend` with `-C HEAD` or `-c HEAD` is judged as an
-  `--amend` without a new message. And for a message in `-m` in which the shell puts something: `$(…)`, a backtick or a
-  variable. A heredoc (`-m "$(cat <<'EOF' … )"`) can be read, with `<<EOF` only when its text has none of these; so can a
-  literal `$` or backtick, in `'…'` or after `\`. Write the message to a file first, and give it with `-F <file>`. A `Workflow:` line cannot
-  be added when no changed file needs a pass, for example with `--amend` or `--allow-empty`.
+- **Refused:** everything else, with what to do in the message.
+  - **Another form:** any other option, such as `-a`, `--amend`, `--no-verify`, `-C` or `--trailer`, `git add -f` or `--chmod`,
+    `git -C <folder> commit`, an assignment or another command before the commit, anything after it
+    (`git commit … && git log`), and `;` or a new line in place of `&&`. This holds when the session's folder, or one that the command
+    names, has guardrails, so also for a commit in a repo without them, from a session in one that has them.
+  - **No commit at all:** a command that only mentions `git … commit`, when it also has a heredoc, `$`, a backtick, a backslash or
+    a bracket. Run its git part in a command of its own.
+  - **A part:** a commit that leaves out a file that needs a pass, or takes it in an older staged version. The message
+    names the files. Add them too; if one does not belong in the commit, ask the user.
+  - **A `Workflow:` line** when no changed file needs a pass. A chunk that changed only free files names them after `--`.
+  - **Git can't make the commit**, for example because its `git add` fails, or the git calls take over 50 seconds together.
+
   Never work around a refusal: run what the message says, or ask the user.
 - **The config itself:** no run passes while `.claude/guardrails.json` is changed, so only the user can
   commit it, outside Claude. While the one in `HEAD` is invalid, every commit of Claude is refused, except
   during a merge.
 
 **Limits.** The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
-`bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. It can miss a commit after a `cd` or `pushd` that
-fails, or after `popd`, and an executable bit that `git add --chmod` staged in an earlier command. In a command that
-cannot be split into words, it does not see that a message is built by the shell or copied from another commit. Nor does it see a
-message that git takes from `.git/MERGE_MSG` when the commit has no message option, for example after `git cherry-pick -n`, a variable in the value of `--trailer` or
-`--fixup` or in place of whole options (`git commit $ARGS`), a `Workflow:` line spelled with escapes in `$'…'`,
-one that is only complete with the text of a heredoc (`chunk $(cat <<'EOF' … )`), or a line or variable that a backslash at the end of a line splits. It lets a
-commit of only a part of the files that passed go on. The script sees only what `git status` shows: an implementer
-can hide a file from it (`git update-index --skip-worktree`, a new `.gitignore` entry,
-`.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
+`bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. Nor does it see a commit whose words the shell
+builds (`git $ARGS`, `$2git commit`, `{git,commit}`), or, from a session in a folder without guardrails, one in a folder that it
+can't read (`cd "$DIR" && git commit …`). A `pre-commit` hook of the project that changes files runs after the gate.
+The hook does not start for `/usr/bin/git commit`, so that commit is made without a pass: `hooks.json` starts the gate only for
+`Bash(git *)`. With `core.fileMode=false`, a file mode staged by hand (`git update-index --chmod`) is committed although it is
+not on disk and the pass did not cover it; with `core.fileMode=true` the gate refuses it.
+The script sees only what `git status` shows: an implementer can hide a file from it (`git update-index --skip-worktree`, a new
+`.gitignore` entry, `.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
 (for example with CODEOWNERS), stays the authority for merged code.
 
 ## Config: `.claude/guardrails.json`

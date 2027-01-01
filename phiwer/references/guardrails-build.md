@@ -9,12 +9,15 @@ reads the config and the doc from commits, so what is not committed does not cou
 
 ## Every commit
 
-A hook, the commit gate, refuses a commit when the files are not exactly the ones that passed the last run, or
-when its message names a chunk that the pass was not for. A refusal says what to do. Do that, or ask the user;
-never commit in another way.
+A hook, the commit gate, refuses a commit when the files are not exactly the ones that passed the last run, when it
+leaves out one of them, or when its message names a chunk that the pass was not for. It reads a commit in one form only.
+A refusal says what to do. Do that, or ask the user; never commit in another way.
 
 - **A command of its own:** `git add -- <paths> && git commit -m "<message>"`, with a plain `-m` or
-  `-F <file>`. Nothing else goes before the commit: an assignment, `cat` or `head` is refused too.
+  `-F <file>`. Nothing else goes before the commit or after it: an assignment, `cat`, `head` or `&& git log` is refused too. So is
+  any other option, such as `-a` or `--amend`.
+- **Every changed file in it:** `git add` names all that changed, also new and deleted files. Only the files that need no pass (the
+  specs and the roadmap) may be left out. If another file does not belong in the commit, ask the user.
 - **Only the doc or the ledger:** name the paths. Then no pass is needed, also with unfinished code in the tree:
   `git add -- <paths> && git commit -m "<message>" -- <paths>`.
 - **A chunk or a review fix:** only the implementer commits these, after a pass of chunk mode. Never write a

@@ -128,11 +128,11 @@ After `Attempts` failed runs, answer `STOPPED` with the failed check, and commit
 
 ## Commit
 
-One commit holds the whole chunk. Follow the project's rules for the message, and write it to
-`.claude/workflow/<ID>-commit.txt`, where `<ID>` is the doc's `ticket:` in upper case. Remove an old file there first
-(`rm -f`). For example:
+One commit holds the whole chunk. Name every file of the chunk, and follow the project's rules for the message. Give it in
+the command, never in a file. For example:
 
-```
+```bash
+git add -- <paths> && git commit -F - <<'EOF'
 TRA-1544 Refund an order in parts
 
 <what and why, by the project's rules>
@@ -142,6 +142,7 @@ Not seen failing: RefundTest.rejectsZero: the type already forbids it
 Gap: the doc does not say who may refund; built for every signed-in user
 Attempts: 2
 Workflow: TRA-1544 chunk 2
+EOF
 ```
 
 - `Deviation:`, `Not seen failing:` and `Gap:`: one line for each case, without a line break in it. The build session copies
@@ -150,11 +151,9 @@ Workflow: TRA-1544 chunk 2
 - `Workflow:` always, as a line of its own, exactly in this form. For review fixes (`Chunk: all`) it is
   `Workflow: TRA-1544 fix`. Trailers that the project or Claude Code asks for may follow.
 
-Commit in a command of its own, with nothing but `git add` before it, and name every file of the chunk:
-```bash
-git add -- <paths> && git commit -F .claude/workflow/<ID>-commit.txt
-```
-If the chunk changed only files under the spec folder or the roadmap, name them for the commit too: add `-- <paths>` at the end.
+Commit in a command of its own, with nothing but `git add` before it and nothing after the last `EOF`. Keep the quotes in
+`<<'EOF'`: without them the shell changes `$` and backticks in the message. If the chunk changed only files under the spec folder
+or the roadmap, name them for the commit too: `git commit -F - -- <paths> <<'EOF'`.
 
 A hook may refuse the commit. Do what it says, but never `--change`, and never commit in another way. If it refuses
 after a pass for your chunk and you followed these steps, answer `STOPPED` with its text. It may also ask the user about a protected file or an

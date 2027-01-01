@@ -123,9 +123,23 @@ A hook of the plugin runs before each git command of Claude. In a repo with guar
 in `HEAD`, it refuses a `git commit` unless the files are exactly the ones that passed the last run, also in
 a subagent and after you resume a session. Your own commits outside Claude are not affected.
 
+- **One form.** The gate reads a commit only in this form, in a command of its own:
+
+  ```
+  [cd <folder> &&] [git add <paths> && …] git commit [-q] (-m '<text>' | -F <file>) [-- <paths>]
+  ```
+
+  The message can also be a heredoc: `git commit -F - <<'EOF'`. `git add` can have `-A` or `-u`. Every word is literal, without
+  variables, `$(…)` or wildcards.
+- **Any other form is refused**, such as `git commit -a`, `--amend`, `--no-verify`, `git -C <folder> commit`, another command before
+  the commit, or `git commit … && git log`. The refusal shows the form and the part that doesn't fit. Two cases can surprise you: a
+  commit in a repo without guardrails, from a session in one that has them, needs the form too; and a command that only mentions
+  `git … commit` is refused when it also has a heredoc, `$`, a backtick, a backslash or a bracket.
+- **Everything that passed is in the commit.** One that leaves out a changed file, or takes an older staged version of it, is refused,
+  and the refusal names the files. So a passed change can't be split over two commits, and a stray new file blocks the commit.
+  Only files that need no pass may be left out.
 - **The pass has to fit the message.** A commit with the line `Workflow: <TICKET> chunk <n>` needs a pass for that chunk, and one
-  with `Workflow: <TICKET> fix` (a review fix) a pass with `--chunk all`. A message that the gate can't read, or that git copies from
-  another commit (`-C`), is refused.
+  with `Workflow: <TICKET> fix` (a review fix) a pass with `--chunk all`.
 - **No pass needed:** the files under `specDir` and the `roadmapFile`, when only those have changed or when the
   commit names only those, unless the config protects them. Also the commit that ends a merge.
 - **You are asked** at the commit when it changes a protected file or an existing test, also when the design doc
@@ -164,8 +178,12 @@ else `0`.
 - The commit gate sees only `git commit` itself, not a commit that another command makes: `git merge`,
   `git rebase`, a script, `bash -c "git commit"` or a git alias. It does not look at pushes, and
   `claude --bare` runs no hooks.
-- A commit of only a part of the files that passed, or of an older staged version, goes on. The checks at the
-  end of the build and CI judge the result.
+- It does not see a commit whose words the shell builds, such as `git $ARGS` or `{git,commit}`. From a session in a folder without
+  guardrails, it also misses one in a folder that it can't read, as in `cd "$DIR" && git commit`.
+- The hook does not start for `/usr/bin/git commit`, so that commit is made without a pass.
+- With `core.fileMode=false`, a file mode staged by hand (`git update-index --chmod`) is committed although it is not on disk and
+  the pass did not cover it. With `core.fileMode=true`, the gate refuses it.
+- A `pre-commit` hook of your project that changes files runs after the gate, so those changes are not checked.
 - The script sees only what `git status` shows. A file hidden from it (`git update-index
   --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
 - Growing a shrink-only baseline is a human edit.
