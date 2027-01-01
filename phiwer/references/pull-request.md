@@ -1,7 +1,7 @@
 # Pull request
 
 Used by `/wf-close`, and by `/wf-design` after a small change. `/wf-design` also uses it for a medium or large
-design, with the differences under "During the design". The user decides: pushing and opening a pull request are
+design, and `/wf-build` at its start, with the differences under "For a design". The user decides: pushing and opening a pull request are
 visible to others.
 
 1. **Is there something to open?** Skip this file, and say why in one line, when there is no remote or
@@ -32,27 +32,34 @@ visible to others.
 
 Result: `opened <url>`, `updated <url>`, `pushed` (the user opens it), `not now` or `nothing to open`. Never merge it.
 
-## During the design
+## For a design
 
-The pull request lets others comment on a design before it is approved. Follow the items above, but:
+The pull request shows a medium or large design, and its code follows on the same branch. `/wf-design` always asks for it
+once the approved design is committed, and `/wf-build` asks at its start when the branch has no open one. Before the
+approval there is one only when the user asks for it. Follow the items above, but:
 
 - **Text:** only "Why", "What" (what will change, and where it will live), "Look closely at" (the decisions that
   need a second opinion) and "Spec". Start with the line "Design only: the code follows on this branch." Then add the
   diagrams.
-- **Diagrams:** copy them with the script, never by hand. They don't count towards the 200 words.
+- **Diagrams:** always there. Copy them with the script, never by hand. They don't count towards the 200 words.
   ```bash
   python3 "{SKILL_DIR}/../../scripts/c4-section.py" "{doc path}" >> ".claude/workflow/{TICKET}-pr.md"
   ```
-  If it fails, show the error and leave the diagrams out.
+  If it fails, fix the cause first: a wrong path, or diagrams that the spec lacks. Have those drawn as in
+  `{SKILL_DIR}/../../skills/wf-design/references/c4.md`, and commit the spec. Then run the script again.
 - **Always a draft,** so that nobody merges a design without its code. The options are "Push and open as draft" and
-  "Not now". Say in the question that a yes also covers pushing later commits of this design to it.
+  "Not now".
+- **Ask before every push,** also one to a pull request that is open already. A push can need a touch of the user's
+  security key, and they may be away: push only right after their yes.
+- **A push that fails,** or a `gh` command: instead of item 5, show the error and ask again, with "Try again" and
+  "Not now", as often as it takes. Never force, and never change the remote or the sign-in.
 
 ## The branch has one already
 
 `gh pr view --json url,state,isDraft,body` shows it. One whose `state` is not `OPEN` does not count: open a new one.
 
-- **During the design:** push. If the diagrams or the text have changed, write the text again and update the
-  description with `gh pr edit --body-file ".claude/workflow/{TICKET}-pr.md"`.
+- **For a design:** if the diagrams or the text have changed, write the text again. Ask, with "Push and update" and
+  "Not now". On yes: `git push`, and for a new text `gh pr edit --body-file ".claude/workflow/{TICKET}-pr.md"`.
 - **When the work is done** (`/wf-close`, or a small change): the description may still be the one from the design.
   Write the text of item 2. If the present description has the heading "C4 diagrams", add the diagrams again with the
   script above, from the spec where it is now. Keep what a person has added to the description. In item 3 say that

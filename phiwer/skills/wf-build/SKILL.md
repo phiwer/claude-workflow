@@ -40,6 +40,10 @@ Where the ticket stands:
 6. **Clean tree.** Before the first dispatch, show the user what `uncommitted` lists. Unfinished work of the
    next chunk can stay: its implementer goes on from it. Anything else is committed, stashed or removed first, as
    they choose. Never delete files yourself.
+7. **The design's pull request.** In state `approved` or `building`, when the branch has no open pull request
+   (`gh pr view --json url,state`; without `gh`, a branch that was pushed counts as having one), ask whether to push and open
+   the draft: follow "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`, where `{SKILL_DIR}/../..` is
+   `${CLAUDE_PLUGIN_ROOT}`. After "Not now", or with nothing to open, the build goes on.
 
 Tell the user in two lines which chunks are done and which one is next.
 
