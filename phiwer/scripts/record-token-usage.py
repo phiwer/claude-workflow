@@ -5,21 +5,20 @@ Locates the current session's transcript via $CLAUDE_CODE_SESSION_ID (searched
 under $CLAUDE_CONFIG_DIR/projects), sums its `usage` plus the usage of any
 subagents it spawned (`<session>/subagents/agent-*.jsonl`), then:
 
-  --mode record : writes a "## Token Usage" section into the phase artifact (if
-                  given) and a tokenUsage entry into the workflow context JSON.
-  --mode total  : reads the context's recorded per-phase usage and writes a
-                  "## Token Usage (all phases)" grand-total table into the
-                  artifact (used by /wf-close). The table surfaces non-cached
+  --mode record : prints the phase's usage and writes a tokenUsage entry into the
+                  workflow context JSON.
+  --mode total  : reads the context's recorded per-phase usage and prints a
+                  grand-total table (used by /wf-close). The table surfaces non-cached
                   output (generated) tokens per phase alongside the gross total.
 
 If --ledger-dir is given, every --mode record call also appends to a git-committed CSV
 ledger (ticket, phase, who ran it, model, tokens) -- unlike the context JSON (gitignored,
-deleted by /wf-close) and the per-doc markdown tables (scattered across many files), the
-ledger is a durable, structured record of what every feature/phase actually cost, and who
+deleted by /wf-close), the ledger is a durable, structured record of what every feature/phase actually cost, and who
 ran it. The ledger is one file per ticket, <ledger-dir>/<TICKET>.csv, so branches working on
 different tickets never edit the same file and merging them cannot conflict. Read the whole
 ledger by globbing the directory; each file has its own header. --mode total appends one further row per feature with phase="ALL_PHASES_TOTAL",
-attributed to whoever ran the completing phase -- i.e. who completed the feature.
+attributed to whoever ran the completing phase -- i.e. who completed the feature. A close that was
+interrupted adds one more when it goes on: the last one counts.
 
 Ledger rows carry a `scope` column:
   phase    : the per-phase summary (the only kind before the detail columns were added; old
@@ -186,23 +185,6 @@ def _phase_section(main, sub, subcount):
                  "Excludes this recording step and the phase's final summary._")
     lines.append("")
     return "\n".join(lines), combined
-
-
-def _upsert(artifact, heading, body):
-    """Insert or replace a section that begins with an exact heading line."""
-    try:
-        with open(artifact, encoding="utf-8") as handle:
-            content = handle.read()
-    except FileNotFoundError:
-        return False
-    pattern = re.compile(r"(?m)^" + re.escape(heading) + r"\n.*?(?=\n## |\Z)", re.S)
-    if pattern.search(content):
-        content = pattern.sub(body.rstrip() + "\n", content, count=1)
-    else:
-        content = content.rstrip() + "\n\n" + body.rstrip() + "\n"
-    with open(artifact, "w", encoding="utf-8") as handle:
-        handle.write(content)
-    return True
 
 
 def _current_user():
@@ -502,9 +484,6 @@ def _record(args, cfg, sid):
     sub, subcount = _sum_files(sub_paths, skip)
     section, combined = _phase_section(main, sub, subcount)
 
-    if args.artifact:
-        _upsert(args.artifact, "## Token Usage", section)
-
     _merge_stray_contexts(args.context, data)
     usage = data.setdefault("tokenUsage", {})
     usage[args.phase] = {
@@ -562,8 +541,6 @@ def _total(args):
                  "from cache; the remainder of each phase's total is input, the bulk of "
                  "it cache reads._")
     body = "\n".join(lines)
-    if args.artifact:
-        _upsert(args.artifact, "## Token Usage (all phases)", body)
     print(body)
 
     if args.ledger_dir:
@@ -579,7 +556,6 @@ def main():
     parser = argparse.ArgumentParser(description="Record workflow phase token usage.")
     parser.add_argument("--phase", default="", help="phase key, e.g. wf-build")
     parser.add_argument("--context", default="", help="path to {FEATURE-ID}-context.json")
-    parser.add_argument("--artifact", default="", help="phase artifact markdown file")
     parser.add_argument("--mode", choices=["record", "total", "detail", "split"],
                         default="record")
     parser.add_argument("--session", default="",

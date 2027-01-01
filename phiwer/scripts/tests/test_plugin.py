@@ -338,6 +338,7 @@ class SpecStructureTest(unittest.TestCase):
     """What the skills write into a spec keeps to the sections that check-docs.py defines."""
 
     CLOSE = "skills/wf-close/SKILL.md"
+    BUILD = "skills/wf-build/SKILL.md"
 
     def step(self, number):
         found = re.search(rf"^## Step {number}:.*?(?=^## |\Z)", read(self.CLOSE), re.S | re.M)
@@ -347,18 +348,46 @@ class SpecStructureTest(unittest.TestCase):
         self.assertRegex(self.step(1), r"accept them and record them in As-built under `### Accepted gaps`")
         self.assertNotIn("Open questions", self.step(1))
 
-    def test_later_lines_go_above_the_accepted_gaps(self):
-        self.assertRegex(self.step(1), r"last heading in As-built[^.]*later[^.]* goes above it")
-        self.assertRegex(self.step(2), r"Fill in As-built, above `### Accepted gaps`")
-        self.assertRegex(self.step(2), r"add a line to its As-built, above `### Accepted gaps`")
-        self.assertRegex(one_line(read("skills/wf-build/SKILL.md")),
-                         r"`Not seen failing:` goes into As-built, above `### Accepted gaps`")
+    def test_later_lines_go_above_the_first_heading(self):
+        self.assertRegex(self.step(1), r"every later line for As-built goes above its first `###` heading")
+        self.assertRegex(self.step(2), r"Fill in As-built, above its first `###` heading")
+        self.assertRegex(self.step(2), r"add a line to its As-built, above its first `###` heading")
+        self.assertRegex(one_line(read(self.BUILD)),
+                         r"`Not seen failing:` goes into As-built, above its first `###` heading")
 
-    def test_there_is_one_retrospective(self):
+    def test_as_built_always_says_something(self):
+        self.assertRegex(self.step(2), r"If nothing differs, write that")
+
+    def test_there_is_one_retrospective_in_as_built(self):
         text = self.step(3)
-        self.assertRegex(text, r"one `## Retrospective` section, directly after As-built")
+        self.assertRegex(text, r"As-built has one `### Retrospective`, its last heading, below `### Accepted gaps`")
         self.assertRegex(text, r"extend it[^.]*never add a second")
-        self.assertNotIn("Append a", text)
+        self.assertNotRegex(text, r"(?<!#)## Retrospective`")
+
+    def test_the_close_leaves_no_token_table_and_no_date_in_the_spec(self):
+        text = read(self.CLOSE)
+        for gone in ("--artifact", "Token Usage", "updated:"):
+            with self.subTest(gone):
+                self.assertNotIn(gone, text)
+
+    def test_an_interrupted_close_always_records_the_tokens(self):
+        start = self.step(0)
+        self.assertRegex(start, r"earlier close was interrupted: fill in what is missing, then always go on from Step 6")
+        self.assertNotIn("Step 7", start)
+        self.assertIn("last `ALL_PHASES_TOTAL` row counts", self.step(6))
+
+    def test_the_close_names_a_phase_that_the_total_lacks(self):
+        self.assertRegex(self.step(6), r"every phase that the ledger has for the ticket.*"
+                                       r"tell the user which phases are not in the total")
+        self.assertRegex(self.step(7), r"token total, with the phases that are not in it")
+
+    def test_build_and_close_name_the_sections_of_the_definition(self):
+        self.assertIn("against the Chunks table", self.step(1))
+        self.assertIn("For each spec that Interfaces and details lists under Earlier specs", self.step(2))
+        self.assertIn("(Chunks, Alternatives or As-built)", one_line(read(self.BUILD)))
+        for path in (self.CLOSE, self.BUILD):
+            with self.subTest(path):
+                self.assertNotRegex(read(path), r"\bImplementation\b|\bVerification\b|doc's Context")
 
     def test_the_archive_step_names_what_is_refused(self):
         text = self.step(7)
