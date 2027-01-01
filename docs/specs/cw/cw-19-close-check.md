@@ -263,6 +263,7 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 - [x] Chunk 1: The script that reports and cleans up
 - [x] Chunk 2: The close uses the script
 - [x] Chunk 3: A long build ends with the command for a fresh session
+- Build review: CLEAN after 2 pass(es) on 34aed2f..49ed8e8; `python3 -m unittest discover -s phiwer/scripts/tests` (379) and `python3 .github/check-version.py origin/main` green, on Python 3.14 and 3.10; main: merged 34aed2f (the fetch failed, so GitHub may be ahead)
 
 ## As-built
 - Version 7.5.0, not 7.4.0: CW-22 released 7.4.0 on `main` first. CW-20's branch also has 7.4.0 and needs its own number when it merges.
