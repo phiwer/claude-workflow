@@ -269,7 +269,7 @@ The copy must keep the time of the index (`shutil.copy2`): with a new time, git 
 exits with more than 1 or prints a line that starts with `error:` or `fatal:`, the commit is refused with "Commit refused: git cannot make this commit:" and that text. Paths under `DROPPED_PREFIXES` in `run-guardrails.py` don't count as left out; one that the commit takes does count.
 All git calls of the gate share one deadline of 50 seconds, since the hook stops at 60; each gets the time that is left.
 
-**Order of the decision,** once the form is read (only whole lines count as a `Workflow:` line): no guardrails: goes on. Merge in progress: goes on. Paths after `--`, and all that it takes is free (`is_free`): goes on. No
+**Order of the decision,** once the form is read (only whole lines count as a `Workflow:` line): no guardrails: goes on. Merge in progress: goes on. The dry run fails: refused with the text of git, also without a pass. Paths after `--`, and all that it takes is free (`is_free`): goes on. No
 record for `commit_state`: refused as today. A file that is not free is left out: refused. Then `check_lines` with the lines of the message, and the question, as today. The file of `-F` is read only after the check of the pass; one that can't be read gets the refusal of the form.
 
 **Refusals.** The ones about the pass, the config and the `Workflow:` line stay. The first one below replaces those about the command, its folder and a message that can't be read:
@@ -315,7 +315,7 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 
 ### Chunk progress
 - [x] Chunk 1: Read one form of a commit
-- [ ] Chunk 2: Refuse a commit of a part
+- [x] Chunk 2: Refuse a commit of a part
 - [ ] Chunk 3: Docs and version
 
 ## As-built
@@ -326,6 +326,10 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
   both shells run `git>f commit`.
 - Chunk 1: a redirection that only zsh has, such as `>!`, makes a command not plain, because bash and zsh take different words as its target.
 - Chunk 1: a heredoc right after a digit (`2<<'EOF'`) is refused, because it is not standard input then.
-- Chunk 1: the script has 455 lines, over the 450 of the outcome in Intent and under the 500 of "Stop if"; chunk 2 adds more.
+- The script has 471 lines after chunk 2 (455 after chunk 1), over the 450 of the outcome in Intent and under the 500 of "Stop if".
 - Not seen failing (chunk 1): `test_a_literal_dollar_goes_on`, `test_a_deleted_or_moved_file_is_free`, `test_commands_without_a_commit_go_on`
   and `test_other_paths_do_not`: the old gate gave the same answers.
+- Chunk 2: the dry run also sets `submodule.<name>.ignore=dirty` for each submodule that has its own ignore setting, because that setting
+  goes before `diff.ignoreSubmodules` and a submodule with changed files then blocked every commit (AC15).
+- Chunk 2: only a file that `git status` shows counts as left out, because the pass does not cover a hidden one, such as a submodule with
+  `diff.ignoreSubmodules=all`; this also drops the paths under `DROPPED_PREFIXES`.
