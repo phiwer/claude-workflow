@@ -192,7 +192,7 @@ before you suggest going on in a fresh session.
    ```
    Message: `{TICKET} Draft design` or `{TICKET} Approve design`, adapted to the project's commit
    rules. If nothing changed, there is no commit. If a hook refuses it, show the error and let the user
-   decide. Never push, except for the design's pull request (Step 7) and on the user's yes.
+   decide. Never push, except for the design's pull request (Steps 7 and 8) and on the user's yes.
 
 ## Step 4: Plan toward the gates
 
@@ -346,13 +346,12 @@ if someone would raise it again. Expect a fair share of findings to be noise; fi
 Only the user approves. Run the check in `references/writing-a-spec.md`: problems are fixed first, and a
 warning about length goes to the user with what you propose to cut or split.
 
-**Pull request for the design.** Before you ask for approval, offer once to let others see the design: a draft pull
-request with the C4 diagrams in its description. If the branch has an open one already, don't offer: read its comments,
-and update it if the design has changed. First commit the draft ("Commit the design" in Step 3), then follow
-"During the design" in `{SKILL_DIR}/../../references/pull-request.md`. If it was opened, ask the user whether to wait
-for comments or go on to the approval. If they wait, record the token usage (Step 8, item 1), commit and push it, and
-stop: `/wf-design {TICKET}` goes on from the draft. Comments on the pull request are input for the user's judgment, as in Step 6;
-what they change may need the second round ("Later changes" in Step 5).
+**Pull request before the approval:** only when the user asks for one; don't offer it, since Step 8 asks after the approval.
+Commit the draft ("Commit the design" in Step 3), follow "For a design" in `{SKILL_DIR}/../../references/pull-request.md`, and ask
+whether to wait for comments or go on to the approval. If they wait, record the token usage (Step 8, item 1), commit it, ask
+to push it, and stop: `/wf-design {TICKET}` goes on from the draft. If the branch has an open pull request, read its comments
+before you ask for approval. They are input for the user's judgment, as in Step 6; what they change may need the second
+round ("Later changes" in Step 5).
 
 When all gates for the tier are met, ask the user to read the first four sections, Intent, Decision, Acceptance criteria and Scope:
 the rest is for the builder. Add in a few lines what does not stand there: what gate 6 has under `unread:`, and every existing test,
@@ -386,10 +385,12 @@ active and the ticket needs it, offer a better title or description (`Offers` in
    fi
    ```
    Also do this before suggesting the user continue planning in a fresh session, and commit the ledger with the draft.
-2. Commit the approved design, the ledger row included ("Commit the design" in Step 3). If the design has an open pull
-   request, push the commit to it ("The branch has one already" in `pull-request.md`).
-3. Display:
+2. Commit the approved design, the ledger row included ("Commit the design" in Step 3).
+3. **Pull request:** always ask, right after that commit, whether to push and open the draft pull request, or to update
+   the one that is open. Follow "For a design" in `{SKILL_DIR}/../../references/pull-request.md`.
+4. Display:
    > Design approved: `{doc path}`, committed as `{sha}` on `{branch}` (or: not committed, and why)
+   > Pull request: {its result}
    >
    > **Next**: start a new session and run `/wf-build {TICKET}`. It works from the doc alone.
 

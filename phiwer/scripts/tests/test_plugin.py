@@ -200,14 +200,32 @@ class PullRequestTest(unittest.TestCase):
 
     section = BuildTest.section
 
-    def test_the_design_can_open_a_draft_pull_request_with_its_diagrams(self):
-        during = self.section("references/pull-request.md", "During the design")
-        self.assertIn("scripts/c4-section.py", during)
-        self.assertIn("Always a draft", during)
+    def test_the_pull_request_of_a_design_is_a_draft_and_always_has_the_diagrams(self):
+        design = one_line(self.section("references/pull-request.md", "For a design"))
+        self.assertIn("scripts/c4-section.py", design)
+        self.assertIn("Always a draft", design)
+        self.assertRegex(design, r"If it fails, fix the cause first")
+        self.assertNotIn("leave the diagrams out", design)
         self.assertTrue(os.path.isfile(os.path.join(PLUGIN, "scripts/c4-section.py")))
-        approval = self.section("skills/wf-design/SKILL.md", "Step 7")
-        self.assertRegex(approval, r"Before you ask for approval.*references/pull-request\.md")
+
+    def test_nothing_of_a_design_is_pushed_before_a_yes(self):
+        design = one_line(self.section("references/pull-request.md", "For a design"))
+        self.assertRegex(design, r"Ask before every push")
+        self.assertRegex(design, r"push that fails.*ask again")
+        self.assertNotIn("covers pushing later commits", design)
         self.assertNotRegex(one_line(read("skills/wf-design/SKILL.md")), r"Never push\.")
+
+    def test_the_design_asks_after_the_approved_design_is_committed(self):
+        record = one_line(self.section("skills/wf-design/SKILL.md", "Step 8"))
+        self.assertRegex(record, r"Commit the approved design.*always ask.*references/pull-request\.md")
+        approval = one_line(self.section("skills/wf-design/SKILL.md", "Step 7"))
+        self.assertRegex(approval, r"Pull request before the approval.*only when the user asks for one")
+        self.assertNotIn("offer once", approval)
+
+    def test_the_build_asks_at_its_start_when_there_is_no_open_pull_request(self):
+        start = one_line(self.section("skills/wf-build/SKILL.md", "Step 0"))
+        self.assertRegex(start, r"no open pull request.*\"For a design\" in `\$\{CLAUDE_PLUGIN_ROOT\}/references/pull-request\.md`")
+        self.assertRegex(start, r'"Not now".*the build goes on')
 
     def test_the_close_updates_the_pull_request_of_the_design(self):
         already = self.section("references/pull-request.md", "The branch has one already")

@@ -28,11 +28,11 @@ when the ticket starts; a small ticket has no spec in the repo.
   and Gates go at the approval, and the token table and `updated` go altogether. Finished specs get `structure: legacy`.
   Needs CW-9. Discovery: `docs/discovery/spec-sections/2027-01-01-discovery.md`. To check on the next two or three tickets:
   the developer approves from the first four sections alone, and builders don't stop more often.
-- [ ] **CW-14** (small): `/wf-design` always asks to push and open the draft pull request for a medium or large design, right
+- [x] **CW-14** (small): `/wf-design` always asks to push and open the draft pull request for a medium or large design, right
   after the approved design is committed, instead of offering it once before the approval. Pushing needs a touch of the
   developer's key, so nothing is pushed before they answer, and a push that fails is asked about again. The C4 diagrams are
   always in the description: if `c4-section.py` fails, the cause is fixed first. `/wf-build` asks the same at its start when
   the branch has no open pull request; "Not now" lets the build go on. A pull request before the approval is opened only
-  when the developer asks for one. Has no draft spec yet.
+  when the developer asks for one.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
