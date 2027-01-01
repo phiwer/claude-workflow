@@ -217,7 +217,7 @@ in `SKILL.md`.
 | 1 | `phiwer/skills/wf-design/SKILL.md`, `phiwer/skills/wf-design/references/small-ticket.md`, `phiwer/skills/wf-design/references/reopen.md`, `phiwer/scripts/tests/test_plugin.py` | Move the two paths; may change existing tests: those that read them in `SKILL.md` | AC1, AC2 |
 | 2 | `phiwer/references/dispatch-implementer.md`, `phiwer/skills/wf-build/SKILL.md`, `phiwer/skills/wf-close/SKILL.md`, `phiwer/scripts/tests/test_plugin.py` | One home for the brief and the model; may change existing tests: the model defaults | AC3 |
 | 3 | `phiwer/skills/wf-design/SKILL.md`, `phiwer/skills/wf-build/SKILL.md`, `phiwer/skills/wf-close/SKILL.md`, `phiwer/skills/wf-init/SKILL.md`, `phiwer/skills/wf-discover/SKILL.md`, `phiwer/skills/wf-design/references/small-ticket.md`, `phiwer/skills/wf-design/references/reopen.md`, `phiwer/skills/wf-design/references/c4.md`, `phiwer/skills/wf-design/references/writing-a-spec.md`, `phiwer/skills/wf-design/references/architecture-decision.md`, `phiwer/references/dispatch-implementer.md`, `phiwer/references/agy.md`, `phiwer/references/guardrails-build.md`, `phiwer/references/guardrails-setup.md`, `phiwer/references/pull-request.md`, `phiwer/scripts/tests/test_plugin.py`, `phiwer/scripts/tests/test_record_token_usage.py`, `phiwer/scripts/record-token-usage.py`, `docs/guide/configuration.md` | One way to write paths; no `--context`; may change existing tests: those on `{SKILL_DIR}` and `-context.json` | AC4, AC5, AC6 |
-| 4 | `phiwer/scripts/tests/test_plugin.py`, `phiwer/.claude-plugin/plugin.json`, `ROADMAP.md` | Size caps; version 7.7.0; the roadmap line says the smaller scope | AC7, AC8 |
+| 4 | `phiwer/scripts/tests/test_plugin.py`, `phiwer/.claude-plugin/plugin.json`, `ROADMAP.md` | Size caps; version 7.8.0; the roadmap line says the smaller scope | AC7, AC8 |
 
 Chunk notes: 2 after 1, 3 after 2, 4 after 3.
 AC8 is checked at the close.
@@ -230,4 +230,4 @@ AC8 is checked at the close.
 - Build review: CLEAN after 1 pass(es) on 8117150..f2e9eb8; `python3 -m unittest discover -s phiwer/scripts/tests` green (406 tests); main: merged 8117150
 
 ## As-built
-- The release is 7.7.0. Chunk 4's commit says 7.6.0, but `main` had released 7.6.1 before it was merged in.
+- The release is 7.8.0. Chunk 4's commit says 7.6.0, but `main` released 7.6.1 and 7.7.0 while the ticket was built.

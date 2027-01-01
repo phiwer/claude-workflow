@@ -73,6 +73,13 @@ class HookTest(unittest.TestCase):
                           "if": "Bash(git *)", "timeout": 60, "onFailure": "block"}, hook)
         self.assertTrue(os.path.isfile(hook["args"][0].replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN)))
 
+    def test_the_mod_names_a_model_for_each_phase(self):
+        # Its behaviour is tested by `claude plugin test phiwer`, which CI cannot run.
+        self.assertEqual(["./register.ts"], json.loads(read("hooks/hooks.json"))["modules"])
+        named = re.findall(r"^  'phiwer:([\w-]+)': '(?:opus|sonnet)',$", read("hooks/register.ts"), re.M)
+        phases = [os.path.basename(os.path.dirname(path)) for path in SKILLS]
+        self.assertEqual(sorted(set(phases) - {"wf-init"}), sorted(named))
+
 
 class JiraTest(unittest.TestCase):
 

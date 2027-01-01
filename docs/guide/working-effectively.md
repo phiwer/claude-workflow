@@ -48,9 +48,9 @@ You can read the rest when it interests you. You approve from four sections, and
 **Choose the tier by risk, not by size.** A two-line change to an auth check can be large, and 500 lines in a module of their own can be
 medium. When the fix is obvious and easy to take back, say small: a design doc for a typo is how people give up on a process.
 
-**Start each phase in a new session, with the right model.** Design and discovery with `claude --model opus`, since that is where
-judgment counts. Build and close with `claude --model sonnet`, since that session only directs. The implementers have their own model,
-which you choose at the approval.
+**Start each phase with an empty conversation:** `/clear`, or a new session. The phase command then picks
+[the model](phases.md#the-model-of-each-phase): Opus for design and discovery, since that is where judgment counts, and Sonnet
+for build and close, since that session only directs. The implementers have their own model, which you choose at the approval.
 
 **Start again when a session gets long.** Nothing is lost: run the same command with the same ticket. The build suggests it every three
 to four chunks; take the suggestion.
