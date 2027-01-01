@@ -18,7 +18,7 @@ ticket: <TICKET-ID>
 status: draft        # draft | approved | built | superseded. Only the user sets approved.
 superseded-by:       # set by /wf-close of the ticket that replaces this one
 tier: medium         # medium | large
-implementer: opus    # opus | sonnet. sonnet for routine, tightly specified tickets; see /wf-build.
+implementer: sonnet  # sonnet | opus. opus for a large or subtle ticket; see /wf-design Step 7.
 implementer_effort: medium  # low | medium | high | xhigh. Raise only for high-stakes tickets.
 bounded-context: <context>
 ---

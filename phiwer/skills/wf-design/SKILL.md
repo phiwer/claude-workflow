@@ -361,9 +361,10 @@ On approval, set `status: approved` in the frontmatter and remove Open questions
 `unread:` goes into `unread:` in the frontmatter, such as `unread: AC4, chunk 2`: the user accepted it with the approval, and a reopened
 design reads it first. Leave the key out when everything was read. Then run the check once more.
 
-In the same question, propose the implementer model and effort. Default `opus` at `medium`
-effort. Suggest `sonnet` (half the token price) for a routine, tightly specified ticket where
-the chunks follow existing patterns and a mistake would be cheap to catch in review. Suggest
+In the same question, propose the implementer model and effort, with the reason. Default `sonnet` at `medium`
+effort for a routine medium ticket: tightly specified, the chunks follow existing patterns, and a mistake would
+be cheap to catch in review. Default `opus` at `medium` effort for a large ticket, and for a medium one that is
+subtle, where a mistake would be hard to catch in review; it costs twice as much per token. Suggest
 `high` effort only for a large-tier doc where a subtle mistake would be costly and hard to catch
 in review: security, privacy or money paths, data migrations, concurrency. Record the choice as
 `implementer:` and `implementer_effort:` in the frontmatter.

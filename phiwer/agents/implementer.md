@@ -2,7 +2,7 @@
 name: implementer
 description: Implements one chunk of an approved design doc in a fresh context, runs the guardrails or the tests, repairs what they find, and commits the chunk. Pass it ONLY the brief - `Doc:`, `Chunk:`, `Guardrails:` when they are active, `Attempts:`, and for review fixes `Chunk: all` with `Findings:`. It follows the file plan, and stops and reports on significant deviations instead of deciding. Use from /wf-build, one dispatch per chunk, and from /wf-close for small gaps.
 tools: Read, Grep, Glob, Edit, Write, Bash
-model: opus
+model: sonnet
 effort: medium
 ---
 

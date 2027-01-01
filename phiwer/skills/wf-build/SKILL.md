@@ -60,7 +60,7 @@ One chunk at a time: the first open one whose dependencies in the chunk notes ar
    Attempts: {maxAttempts, else 3}
    ```
    If it needs more than the doc has, that is a gap to fix in the doc. Set the `model` and `effort` of the Agent call from the doc's
-   `implementer` (default `opus`) and `implementer_effort` (default `medium`), the same for every dispatch of the ticket.
+   `implementer` (default `sonnet`, for a large tier `opus`) and `implementer_effort` (default `medium`), the same for every dispatch of the ticket.
 2. **Verify,** whatever the answer says:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ticket.py" {TICKET}; git log -1 --format='%H, parent %P%n%B'
