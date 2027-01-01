@@ -200,6 +200,23 @@ class BuildTest(unittest.TestCase):
         self.assertRegex(self.section("skills/wf-close/SKILL.md", "Step 1"),
                          r"let a subagent with `model: haiku` run the test")
 
+    def test_a_short_build_closes_at_once_and_a_long_one_names_the_command_for_a_new_session(self):
+        end = self.section(self.SKILL, "Step 3")
+        self.assertRegex(end, r"review is CLEAN and nothing is left for the user\. After a short build, close at once: read "
+                              r"`\$\{CLAUDE_PLUGIN_ROOT\}/skills/wf-close/SKILL\.md`")
+        self.assertRegex(end, r"long when this session built more than two chunks or a review fix: then don't close, "
+                              r"unless the user says to.*run `/wf-close \{TICKET\}` in a new session")
+
+    def test_no_text_says_that_every_clean_build_closes_the_ticket(self):
+        paths = [os.path.join(PLUGIN, self.SKILL), os.path.join(PLUGIN, "skills/wf-close/SKILL.md"), os.path.join(REPO, "README.md"),
+                 os.path.join(REPO, "docs/guide/phases.md"), os.path.join(REPO, "docs/guide/quick-start.md")]
+        for path in paths:
+            with self.subTest(path):
+                text = one_line(read(path))
+                self.assertNotRegex(text, r"(?i)after a clean build|a clean build goes on|if all is clean, it closes|"
+                                          r"closes the ticket when (all|the result) is")
+                self.assertRegex(text, r"(?i)short (clean )?build")
+
     def test_the_build_skill_stays_small(self):
         self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 9000)
 
