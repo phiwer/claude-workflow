@@ -33,12 +33,13 @@ Once per project, take the recommended answers and commit the files it names:
 Then, for a ticket:
 
 ```
-# claude --model opus
 /phiwer:wf-design DEMO-1 Let support staff filter the order list by status
 
-# a new session: claude --model sonnet
+/clear
 /phiwer:wf-build DEMO-1
 ```
+
+Each command [puts the session on its model](docs/guide/phases.md#the-model-of-each-phase): Opus to design, Sonnet to build.
 
 The design ends with your approval. The build makes one checked commit per chunk, and has the result reviewed. When all is clean, it closes the ticket
 after a short build; after a long one it names the command that closes it in a new session. The
