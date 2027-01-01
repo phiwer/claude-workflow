@@ -1,7 +1,7 @@
 ---
 title: Slim the design and close skills
 ticket: CW-23
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: sonnet
@@ -228,6 +228,22 @@ AC8 is checked at the close.
 - [x] Chunk 3: Write paths one way and drop `--context` (attempts: 4)
 - [x] Chunk 4: Cap the sizes and release
 - Build review: CLEAN after 1 pass(es) on 8117150..f2e9eb8; `python3 -m unittest discover -s phiwer/scripts/tests` green (406 tests); main: merged 8117150
+- Build review: CLEAN after 1 pass(es) on f2e9eb8..b4071f3; `python3 -m unittest discover -s phiwer/scripts/tests` green (407 tests), `claude plugin test phiwer` green (13 tests); main: merged b88b1ed
 
 ## As-built
 - The release is 7.8.0. Chunk 4's commit says 7.6.0, but `main` released 7.6.1 and 7.7.0 while the ticket was built.
+
+### Accepted gaps
+- AC8 was not run. Philip Werner chose on 2027-01-01 to merge without the manual check and to keep track of bugs. No live
+  session has shown that the skills follow the moved instructions and paths; the likeliest place for a wrong path is a
+  short build that reads `wf-close/SKILL.md` and closes at once.
+
+### Retrospective
+- **Gaps:** no chunk stopped. The doc did not say how a moved step refers back to `SKILL.md`, or how `{PLUGIN_ROOT}` is
+  defined between chunks 2 and 3; the implementers filled both in and said so. Chunk 3, the widest one (20 files in the
+  plan), reported 4 attempts against a limit of 3.
+- **Went well:** four chunks and one review pass with no Blocker or Major. The caps hold after both merges of `main`.
+- **To change:** the version clashed with tickets built at the same time, as before. No rule: `check-version.py` in the
+  CI catches it. AC8 needed four live runs by hand and was skipped; CW-24 ran its manual check headless, so the user only
+  had to judge the result. A manual criterion should say how it is run in that way.
+- Seen once: a manual criterion that was too much work to run as written.

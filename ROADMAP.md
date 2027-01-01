@@ -75,13 +75,14 @@ when the ticket starts; a small ticket has no spec in the repo.
   `/wf-design` Step 2 and `tiers.md`, offer a one-pass `phiwer:code-reviewer` check before commit when a small change
   touches more than two files or a risky path, and allow optional one-line token-ledger recording via
   `record-token-usage.py`. Needs CW-16 (and CW-21 first to avoid `wf-design/SKILL.md` overlap).
-- [ ] **CW-23** (medium): slim the design and close skills, and standardize `${CLAUDE_PLUGIN_ROOT}`. The two paths of
+- [x] **CW-23** (medium): slim the design and close skills, and standardize `${CLAUDE_PLUGIN_ROOT}`. The two paths of
   `/wf-design` that most runs skip move into `small-ticket.md` and `reopen.md`, and the implementer brief with its model
   defaults into a shared `dispatch-implementer.md`, which `/wf-build` and `/wf-close` read. `{SKILL_DIR}` goes, the skills
   stop passing `--context` to the token script (using CW-16's default), and `test_plugin.py` caps `/wf-design` at 24,500
   bytes, `/wf-close` at 17,000 and `/wf-build` at 9,000. Smaller than first planned: the 12 KB and 10 KB targets would save
   at most about 2.5% of tokens (estimate), and the design review and the close's gap fixing stay in `SKILL.md`, so CW-7
   still holds. Needs CW-19, CW-21 and CW-22.
+  Merged without its manual check (AC8): watch for wrong plugin paths, most of all when a short build goes on to close.
 - [x] **CW-24** (large): replace the 704-line Bash parser in `commit_gate.py` with a strict allowlist and close the
   partial-commit gaps (revisits CW-4, CW-6 and CW-11). The gate accepts one literal form: `cd <folder>`, `git add` without
   `-f`/`--chmod`, then `git commit` with `-m`, `-F <file>` or `-F - <<'EOF'`, and optional `-- <paths>`. Any other command that
