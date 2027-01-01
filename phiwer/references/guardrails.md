@@ -206,7 +206,7 @@ runs the preflight before the first chunk and lets a subagent run `--all` at the
 
 - **Rule files** (ADRs) matched by `ruleFiles` are rules; the id is the repo-relative path. An ADR
   whose status (MADR frontmatter `status:`, the first line under `## Status`, or a `Status:`
-  line) starts with `superseded`, `deprecated` or `rejected` is inactive.
+  line) starts with `superseded`, `deprecated`, `rejected`, `obsolete` or `withdrawn` is inactive.
 - **Prose rules** in `CLAUDE.md` and `.claude/rules/*.md` that are meant to be enforced start their
   list item with a bracketed id: `- [ARCH-3] Aggregates reference other aggregates by id only.`
   Pattern `[A-Z][A-Z0-9]*-\d+`. Ticket tags stay in parentheses, `(TRA-1475)`, so they never
