@@ -231,7 +231,7 @@ Where sections are required, optional ones that are there hold text too. A comme
 | `ticket`, `tier` | filled in; `tier` is `medium` or `large` | not used |
 | `structure` | `legacy`, only when `built` or `superseded` | `legacy` |
 
-A comment after a value is not part of it. A placeholder is text in angle brackets, such as `<the decision>`; a lone `<`, type parameters
+A comment after a value is not part of it. A placeholder is text in angle brackets that starts with a letter, such as `<the decision>`; a lone `<`, type parameters
 (`List<String>`) and inline code are not. A lone HTML tag is one, unless it is in backticks. With `legacy`, only `status`, the `**Rule:**` line of an ADR, and the `ticket` and place of a spec are checked.
 
 A spec is a Markdown file under the spec folder named `<ticket ID>-*.md`, with the ID pattern of `ticket.py`, or with a `ticket` or a `status` in its frontmatter.
@@ -248,7 +248,7 @@ docs: PROBLEMS
 The message about order shows the full list of the definition. A wrong status gives `status is 'Draft', not one of ...`, for both kinds, and a wrong
 `structure` gives `frontmatter: structure is ...`. Other texts: as in `check-spec.py`.
 
-What opens and closes a code block follows CommonMark, in every check of the three scripts.
+For section headings, what opens and closes a code block follows CommonMark.
 
 For structure problems `archive-spec.py` prints `archive: <doc> has problems:` with one `- <problem>` line each, and exits with 2.
 
@@ -325,6 +325,7 @@ by hand, and run the script tests after the archive step, before the push.
 - [x] Chunk 3: ADRs in the same frame
 - [x] Chunk 4: The specs of this repo pass
 - Build review: CLEAN after 2 pass(es) on f5612a7..d4637f3; `python3 -m unittest discover -s phiwer/scripts/tests` (263 tests) and `check-docs.py --spec-dir docs/specs` green; main: merged f5612a7; confirmed findings: both 0, only claude 1, only agy 0 (agy timed out in pass 1)
+- Build review: CLEAN after 1 pass(es) on ea3de20..583c148 (the fixes of the close); `python3 -m unittest discover -s phiwer/scripts/tests` (268 tests) and `check-docs.py --spec-dir docs/specs` green; main: up to date; confirmed findings: both 0, only claude 0, only agy not known (agy timed out)
 
 ## Open questions
 None
@@ -357,3 +358,5 @@ None
 - Close, not seen failing: `CheckDocsTests.test_placeholders_of_the_bundled_templates` (guards that every template placeholder is still found).
 - A `**Rule:**` that starts with `<` or `[` still counts as not filled in, as before this ticket: `list-adrs.py` decides it the same way, and would hide
   a rule that only the docs check accepts.
+- Known limits of code blocks: links and placeholders after a block that is never closed are still reported, and a `**Rule:**` line that is only inside a
+  block counts as the rule of an ADR.
