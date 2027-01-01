@@ -507,6 +507,13 @@ class CloseFactsTest(unittest.TestCase):
         self.assertRegex(self.step(6), r"second recording[^.]*run the report again")
         self.assertRegex(self.step(6), r"`closed`[^.]*no `phase-key:` line.*highest `wf-close` number in the ledger")
 
+    def test_the_close_out_names_only_free_paths(self):
+        step = self.step(7)
+        self.assertRegex(step, r"\*\*The close-out\*\*[^*]*under `freePaths`")
+        self.assertRegex(step, r"\*\*All the rest\*\* goes in one second commit:[^*]*the spec and the ledger too")
+        self.assertRegex(step, r"[Nn]one (?:is )?free[^.]*only (?:this|the second) (?:one|commit)")
+        self.assertNotRegex(step, r"those under `\{specDir\}`")
+
     def test_the_clean_up_comes_after_the_pull_request_and_before_the_worktree_goes(self):
         step = self.step(7)
         self.assertRegex(step, r"Commit the doc.*\*\*Pull request\.\*\*.*close-check\.py\" \{TICKET\} --cleanup"
@@ -739,7 +746,7 @@ class InitTest(unittest.TestCase):
 
     def test_the_guardrails_setup_names_the_paths_and_the_docs_check(self):
         setup = read(self.GUARDRAILS)
-        for name in ("protectedPaths", "growOnlyPaths", "shrinkOnlyPaths", "check-docs.py"):
+        for name in ("protectedPaths", "growOnlyPaths", "shrinkOnlyPaths", "freePaths", "check-docs.py"):
             with self.subTest(name):
                 self.assertIn(name, setup)
 
@@ -796,6 +803,25 @@ class InitTest(unittest.TestCase):
         self.assertEqual(1, text.count("--spec-dir"))
         self.assertRegex(text, r"## Last message .*In every run, when an existing `\.claude/guardrails\.json` has a "
                                r"`--spec-dir` that differs from the chosen `specDir`[^.]*by hand")
+
+    def test_the_guardrails_question_shows_the_free_paths(self):
+        question = re.search(r"^### 5\. Guardrails\n.*?(?=^### )", read(self.SKILL), re.S | re.M).group(0)
+        self.assertRegex(one_line(question), r"Ask one question that shows [^:]*`freePaths`[^:]*spec folder[^:]*roadmap"
+                                             r"[^:]*: \"Use these\"")
+
+    def test_a_new_config_frees_the_spec_folder_and_the_roadmap(self):
+        setup = read(self.GUARDRAILS)
+        self.assertRegex(one_line(setup), r"\*\*`freePaths`\*\*[^*]*`\{specDir\}/\*\*`[^*]*`roadmapFile`")
+        written = json.loads(re.search(r"^## The file\n.*?^```json\n(.*?)^```", setup, re.S | re.M).group(1))
+        self.assertEqual("{specDir}/**", written["freePaths"][0])
+        self.assertIn("roadmapFile", written["freePaths"][1])
+
+    def test_every_run_names_an_existing_config_without_the_free_paths(self):
+        text = one_line(read(self.SKILL))
+        covers = r"`freePaths` [^.]*cover [^.]*`specDir` [^.]*`roadmapFile`"
+        self.assertRegex(text, r"## Last message .*In every run, .*" + covers + r"[^.]*by hand")
+        # "Keep everything" ends without the last message, so the list of settings says it too.
+        self.assertRegex(text, r"## Later run 1\. List every setting .*" + covers + r".* 2\. Ask: \"Keep everything\"")
 
     def test_the_docs_check_is_copied_only_when_it_is_chosen(self):
         self.assertRegex(one_line(read(self.GUARDRAILS)),
@@ -910,6 +936,11 @@ class SmallTicketTest(unittest.TestCase):
         self.assertRegex(commit, r"record-token-usage\.py\" --cleanup --ticket \"\{TICKET\}\"")
         self.assertRegex(commit, r"only when the user chose or asked for it")
         self.assertRegex(commit, r"fails or writes no file, go on without it\. Record once")
+
+    def test_a_roadmap_or_ledger_that_is_not_free_is_in_the_pass(self):
+        items = self.items()
+        self.assertRegex(items["Check it"], r"`roadmapFile`[^.]*not under `freePaths`[^.]*before the run")
+        self.assertRegex(items["Commit"], r"ledger[^.]*not under `freePaths`[^.]*item 1 once more")
 
 
 class DocsTest(unittest.TestCase):

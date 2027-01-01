@@ -187,11 +187,12 @@ the user which phases are not in the total, and leave the ledger as it is.
    **With guardrails** (`git cat-file -e HEAD:.claude/guardrails.json` succeeds), a hook refuses a commit whose
    files have not passed. Give each commit a command of its own (only `git add` may come before it), with a plain
    `-m` or `-F <file>`, in this order:
-   - **The close-out** needs no pass when it names its paths, and only free ones: those under `{specDir}` and the
-     `roadmapFile`, unless the config protects them. Name the old path of the moved spec too, if git
-     tracked it: `git add -- <paths that exist> && git commit -m "<message>" -- <all paths>`.
-   - **All the rest** goes in one second commit: rule changes, links that `archive-spec.py` corrected elsewhere,
-     files deleted outside `{specDir}`. First run change mode from the repo root, with `--allow` for each protected
+   - **The close-out** needs no pass when it names its paths, and only free ones: those under `freePaths` in
+     `git show HEAD:.claude/guardrails.json` (without the key `docs/specs/`), unless the config protects them. None free: make only
+     the second commit. Name the old path of the moved spec too, if git tracked it:
+     `git add -- <paths that exist> && git commit -m "<message>" -- <all paths>`.
+   - **All the rest** goes in one second commit: every file that is not free, the spec and the ledger too, rule changes, links
+     that `archive-spec.py` corrected elsewhere, deleted files. First run change mode from the repo root, with `--allow` for each protected
      file or existing test whose change the user approved:
      ```bash
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --change --base {git rev-parse HEAD} --allow <path> --report ".claude/workflow/{TICKET}-guardrails.json"

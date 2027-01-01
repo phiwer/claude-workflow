@@ -31,19 +31,24 @@ makes outside Claude never reach it.
   - Every word is literal. A variable, `$(…)`, a backtick, `$'…'`, `*`, `~`, `{a,b}` or a backslash outside quotes is refused
     (a backslash at the end of a line, between two words, is fine). In a message, `'costs $5'` and `"costs \$5"` are fine.
 - **Everything that passed is in it.** A pass is about all changed files together, so the commit has to take every one that
-  needs a pass, as it is on disk. A passed change can't be split over two commits, and a stray new file blocks the commit.
-- **The record.** A pass in chunk mode or `--change` mode records a digest of `HEAD` and of every changed
-  file, in the git folder of the worktree. The next run in one of those modes removes it first. A changed
-  file, a new file or a new commit after the pass makes it invalid; `git add` does not. A pass in chunk mode
-  also records what it was for: the ticket in the doc's frontmatter, and the chunk or `all`.
+  needs a pass, as it is on disk; with a `Workflow:` line that is every changed file, the free ones too. A passed change can't be split over two commits, and a stray new file blocks the commit.
+- **The record.** A pass in chunk mode or `--change` mode records two digests in the git folder of the worktree, each of `HEAD` and
+  of changed files: `state` of those that are not free (`null` when there are none), and `all` of every one. A commit with a
+  `Workflow:` line is compared with `all`, any other with `state`. The next run in one of those modes removes the record first,
+  and there is none when nothing changed. A changed file, a new file or a new commit after the pass makes it invalid, but for
+  `state` a free file does not count; `git add` never does. A pass in chunk mode also records what it was for: the ticket in the
+  doc's frontmatter, and the chunk or `all`. A record from before 7.9.0 has no `all` and fits no `Workflow:` line.
 - **The message.** A line `Workflow: <ID> chunk <n>` in the message needs the pass of that ticket and that
-  chunk, and a line `Workflow: <ID> fix` one of that ticket with `--chunk all`. Each such line must fit. A commit
+  chunk, and a line `Workflow: <ID> fix` one of that ticket with `--chunk all`. Each such line must fit. No file is free in such
+  a commit, so one of only a spec or the roadmap needs the pass too. A commit
   without such a line can have any pass, but its chunk does not count as done.
-- **Free paths** need no pass: what is under `specDir`, and the `roadmapFile`. A file that matches
-  `protectedPaths`, `shrinkOnlyPaths` or `growOnlyPaths` is never free.
-- **Goes on:** a commit while a merge is in progress, in any form. In the form: a commit that names only free paths after
-  `--` (whatever else has changed), a commit without a `Workflow:` line when only free files have changed, and a
-  commit of all the files that passed, when the message fits. Free files may be left out.
+- **Free paths** need no pass in a commit without a `Workflow:` line: the files that match `freePaths` in the config of `HEAD`,
+  by default only `docs/specs/**`. The list replaces the default, and `[]` frees nothing. `specDir` and `roadmapFile` in
+  `project-config.json` free nothing. `.claude/guardrails.json`, and a file that matches `protectedPaths`, `shrinkOnlyPaths` or
+  `growOnlyPaths`, is never free.
+- **Goes on:** a commit while a merge is in progress, in any form. In the form, without a `Workflow:` line: a commit that names only
+  free paths after `--` (whatever else has changed), a commit when only free files have changed, and a commit of all the files
+  that passed, where free files may be left out. With the line: a commit of every changed file, when the message fits the pass.
 - **Asks the user:** when the pass covers a changed protected file or a changed or removed line of an
   existing test, also when the doc or `--allow` permitted it. When nobody can answer, it is refused.
 - **Refused:** everything else, with what to do in the message.
@@ -55,7 +60,10 @@ makes outside Claude never reach it.
     a bracket. Run its git part in a command of its own.
   - **A part:** a commit that leaves out a file that needs a pass, or takes it in an older staged version. The message
     names the files. Add them too; if one does not belong in the commit, ask the user.
-  - **A `Workflow:` line** when no changed file needs a pass. A chunk that changed only free files names them after `--`.
+  - **A `Workflow:` line** when nothing changed, or without the pass of what it names over every changed file.
+  - **Temp folders:** a commit that takes a new, changed or deleted file under `.claude/workflow/` or `.claude/worktrees/`, which no
+    run judges. This holds after a pass and for a free path too. Leave it out of `git add`, or unstage it with
+    `git restore --staged -- <paths>`. Only the user commits such a file or its removal, outside Claude.
   - **Git can't make the commit**, for example because its `git add` fails, or the git calls take over 50 seconds together.
 
   Never work around a refusal: run what the message says, or ask the user.
@@ -63,7 +71,7 @@ makes outside Claude never reach it.
   commit it, outside Claude. While the one in `HEAD` is invalid, every commit of Claude is refused, except
   during a merge.
 
-**Limits.** The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
+**Limits.** A commit during a merge goes on unjudged, so it can also change the config, and with it `freePaths`. The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
 `bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. Nor does it see a commit whose words the shell
 builds (`git $ARGS`, `$2git commit`, `{git,commit}`), or, from a session in a folder without guardrails, one in a folder that it
 can't read (`cd "$DIR" && git commit …`). A `pre-commit` hook of the project that changes files runs after the gate.
@@ -94,7 +102,8 @@ The path is fixed (the script has no `--config` argument). How `/wf-init` choose
   "protectedPaths": ["CLAUDE.md", "AGENTS.md", ".claude/rules/**", ".claude/checks/**", "docs/adr/**",
                      "architecture-tests/**"],
   "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"],
-  "growOnlyPaths": ["**/src/test/**"]
+  "growOnlyPaths": ["**/src/test/**"],
+  "freePaths": ["docs/specs/**", "ROADMAP.md"]
 }
 ```
 
@@ -110,6 +119,7 @@ The path is fixed (the script has no `--config` argument). How `/wf-init` choose
 | `protectedPaths` | no | list of globs the implementer may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs from which lines may be removed but none added | `[]` |
 | `growOnlyPaths` | no | list of globs (tests) where files and lines may be added, but no existing line changed or removed | `[]` |
+| `freePaths` | no | list of globs; files that Claude may commit without a pass, such as the specs and the roadmap ("Free paths" above) | `["docs/specs/**"]` |
 | `ruleFiles` | no | list of globs; each matched file (an ADR) is one rule | `[]` |
 
 Anything else is an invalid config (script exit 2). Unknown keys are ignored.
@@ -120,7 +130,7 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   `CLAUDE_CODE_GIT_BASH_PATH` if set, else `bash` on `PATH`, else the platform shell. The
   report's `shell` field names the one used (`"platform"` for the last). With a bash shell,
   exit 126 or 127 means the command could not start: a script error, not a failure.
-- **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `growOnlyPaths`, `ruleFiles` and File cells):
+- **Globs** (one matcher for `protectedPaths`, `shrinkOnlyPaths`, `growOnlyPaths`, `freePaths`, `ruleFiles` and File cells):
   matched against the whole `/`-separated repo-relative path, anchored, case-sensitive;
   backslashes become `/`. `**/` is zero or more whole directories, any other `**` is any
   characters including `/`, `*` is any characters except `/`, `?` is one character except `/`,
@@ -128,10 +138,11 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
   `src/**` matches `src/A.java` and `src/a/B.java`; `**/pom.xml` matches `pom.xml` and
   `a/b/pom.xml`; `CLAUDE.md` does not match `docs/CLAUDE.md`.
 - **Read from a commit**, never from the working tree: at `--base` in chunk mode, at `HEAD` in
-  `--all` and preflight. An implementer can neither edit nor delete it to change its verdict.
+  `--all`, preflight and the commit gate. An implementer can neither edit nor delete it to change its verdict.
 - **Fixed rules.** `.claude/guardrails.json` is always protected and can never be authorized. A
   path matching `shrinkOnlyPaths` is exempt from `protectedPaths` and from scope, but still
-  judged as shrink-only. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored.
+  judged as shrink-only. Paths under `.claude/workflow/` and `.claude/worktrees/` are ignored, and
+  the commit gate refuses a commit that takes one.
 - **Authorized protected paths.** The approved doc is the maintainer's authorization: a changed
   protected file is allowed when a File cell of the requested chunk holds that exact path as a
   literal backticked token (no `*` or `?`). A glob token never authorizes. Preflight lists every
