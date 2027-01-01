@@ -439,6 +439,9 @@ class CloseFactsTest(unittest.TestCase):
         found = re.search(rf"^## Step {number}:.*?(?=^## |\Z)", read(self.SKILL), re.S | re.M)
         return one_line(found.group(0))
 
+    def test_the_close_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 17000)
+
     def test_no_separate_command_collects_a_fact(self):
         text = one_line(read(self.SKILL))
         for command in ("ticket.py", "git diff", "symbolic-ref", "check-rule-citations.py", "check-rule-coverage.py",
@@ -602,6 +605,9 @@ class RarePathsTest(unittest.TestCase):
             with self.subTest(text):
                 self.assertIn(text, reference)
                 self.assertNotIn(text, skill)
+
+    def test_the_design_skill_stays_small(self):
+        self.assertLessEqual(len(read(self.SKILL).encode("utf-8")), 24500)
 
     def test_the_small_ticket_is_read_when_the_tier_is_confirmed(self):
         self.assertRegex(self.section(self.SKILL, "Step 2:"),
