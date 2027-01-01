@@ -16,8 +16,8 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [x] **CW-7** (medium): one review round in the design, a second only over changes. Needs CW-6. Checked during the next
   medium or large design: still to do (AC8 in its spec).
 - [x] **CW-8** (medium): reduce `/wf-init` to what the workflow needs. Needs CW-6.
-- [ ] **CW-9** (medium): one structure for all specs and ADRs, the sections that `/wf-close` adds included. `check-docs.py`
-  checks every spec and ADR against it. Has no draft spec yet.
+- [x] **CW-9** (medium): one structure for all specs and ADRs, the sections that `/wf-close` adds included. `check-docs.py`
+  checks every spec and ADR against it.
 - [x] **CW-10** (small): a pull request opened during the design shows the C4 diagrams in its description.
 - [ ] **CW-11** (small): a test goes through the options of `git commit -h` and fails for one that the commit gate does not
   know. Ways around the gate were found only by running it, in CW-4 and again in CW-6. Has no draft spec yet.

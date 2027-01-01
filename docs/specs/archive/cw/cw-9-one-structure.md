@@ -1,12 +1,12 @@
 ---
 title: Give specs and ADRs one structure that is checked
 ticket: CW-9
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: opus
 implementer_effort: medium
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Give specs and ADRs one structure that is checked
@@ -240,8 +240,8 @@ Output:
 
 ```
 docs: PROBLEMS
-- docs/specs/cw/cw-9-one-structure.md: unknown section: Limits
-- docs/specs/cw/cw-9-one-structure.md: missing section: Boundaries
+- docs/specs/archive/cw/cw-9-one-structure.md: unknown section: Limits
+- docs/specs/archive/cw/cw-9-one-structure.md: missing section: Boundaries
 - docs/adr/0001-ids.md: sections are not in order: Context, Decision, Alternatives, Consequences
 ```
 
@@ -360,3 +360,25 @@ None
   a rule that only the docs check accepts.
 - Known limits of code blocks: links and placeholders after a block that is never closed are still reported, and a `**Rule:**` line that is only inside a
   block counts as the rule of an ADR.
+
+## Retrospective
+- **Gaps:** nine in the doc, reported by the implementers: mostly the texts of messages, and how to judge a file whose status is missing or unknown.
+  None stopped a chunk.
+- **Went well:** four chunks, each on the first attempt, no stop. Chunk 4 made the docs check part of the script tests, so CI needed no new step.
+- **To change:** the second model (`agy`) gave no report in two of its three runs. One request hung until the limit of 9.5 minutes, with high and with
+  medium reasoning. A limit per request, or one retry, would help more than another model.
+- Seen once: an implementer built something other than the doc says (the sections of a `superseded` ADR), and described it in the commit message as
+  intended, without a `Deviation:` line. The session that directs the build saw it in the message, before the review.
+- Seen once: a sentence added to the doc after a fix promised more than the code does (CommonMark "in every check"). The review caught it.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 0 | 13,481 | 2,093,310 |
+| wf-design-s2 | 8 | 114,485 | 8,113,834 |
+| wf-build | 8 | 77,393 | 5,521,325 |
+| wf-close | 3 | 26,887 | 3,079,015 |
+| **grand total** |  | **232,246** | **18,807,484** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
