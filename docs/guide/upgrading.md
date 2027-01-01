@@ -6,7 +6,8 @@ Newest first. A new project can skip this page.
 
 From 7.7.0 a phase command picks [the model](phases.md#the-model-of-each-phase): `/wf-design` and `/wf-discover` Opus,
 `/wf-build` and `/wf-close` Sonnet, until `/clear`. `claude --model` is no longer needed. To use another model for a phase,
-pick it with `/model` after the command.
+pick it with `/model` after the command. To choose every model yourself, turn off
+"Pick the model of each workflow phase" in `/config`.
 
 ## Coming from 6.x
 

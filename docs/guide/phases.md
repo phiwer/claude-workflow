@@ -18,6 +18,9 @@ You don't have to pick it. From the moment you type a phase command, the session
 - Subagents are not touched: each of the plugin's agents names its own model. Your session's model setting stays as it was,
   so a subagent of your own that names none gets that one.
 - Only a command that you type does this, not a skill that Claude starts by itself.
+- The model is told which one it is, so a `Co-Authored-By` line names it, by family only: `Claude Sonnet`.
+- **To turn it off,** set "Pick the model of each workflow phase" to off in `/config`. Installing the plugin asks it;
+  it is on by default.
 
 A skill cannot do this, since a `model:` in it holds for one turn only, so the plugin does it with a
 [mod](../../phiwer/hooks/register.ts). It is tried on Claude Code 2.1.354 and 2.1.358. If the status line shows nothing after

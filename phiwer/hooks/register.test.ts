@@ -5,9 +5,12 @@ const ran = (command: string) =>
   ({ command, args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } }) as const
 
 /** Answers beneath the plugin, and collects the model that each request names. */
-function beneath(on: any, status: (string | undefined)[] = []): string[] {
+function beneath(on: any, status: (string | undefined)[] = [], session = 'claude-opus-5-6'): string[] {
   const asked: string[] = []
   on('command.run', () => ({ text: '' }))
+  on('session.model', () => ({ value: session }))
+  on('prompt.submit', (_: unknown, e: { text: string; context?: string[] }) => ({ text: e.text, context: e.context }))
+  on('prompt.attachment', (_: unknown, e: { text: string }) => ({ text: e.text }))
   on('session.end', (_: unknown, e: { sessionId: string }) => ({ sessionId: e.sessionId }))
   on('ui.status', (_: unknown, e: { text?: string }) => {
     status.push(e.text)
@@ -89,4 +92,52 @@ test('the status line names the phase and its model, and /clear takes it away', 
   await $.command.run(ran('phiwer:wf-build'))
   await $.session.end({ reason: 'clear', sessionId: 's', resume: { id: 's' } } as any)
   expect(status).toEqual(['wf-build: sonnet', undefined])
+})
+
+const submit = ($: any) => $.prompt.submit({ text: '/x', origin: { kind: 'composer' }, wait: false })
+const attach = ($: any, type: string, text: string, agentId?: string) =>
+  $.prompt.attachment({ type, text, ...(agentId && { agentId }) })
+
+const POWERED = 'You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6.'
+const TRAILER = 'Attribution for git commits and pull requests:\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'
+
+test('the model is told that it is the phase model, and signs as it', async ($, on) => {
+  beneath(on)
+  await $.command.run(ran('phiwer:wf-build'))
+  expect((await attach($, 'model', POWERED)).text).toEqual('You are powered by Claude Sonnet.')
+  expect((await attach($, 'any', TRAILER)).text).toContain('Co-Authored-By: Claude Sonnet <noreply@anthropic.com>')
+})
+
+test('a subagent, another reminder and a same-family session are told nothing new', async ($, on) => {
+  beneath(on)
+  await $.command.run(ran('phiwer:wf-build'))
+  expect((await attach($, 'model', POWERED, 'agent-1')).text).toEqual(POWERED)
+  expect((await attach($, 'any', 'Claude Opus wrote this')).text).toEqual('Claude Opus wrote this')
+  await $.command.run(ran('phiwer:wf-design'))
+  expect((await attach($, 'model', POWERED)).text).toEqual(POWERED)
+})
+
+test('the command that changes the answering model says so once', async ($, on) => {
+  beneath(on)
+  await $.command.run(ran('phiwer:wf-build'))
+  expect((await submit($)).context?.join()).toContain('Claude Sonnet')
+  expect((await submit($)).context).toEqual(undefined)
+  await $.command.run(ran('phiwer:wf-design'))
+  expect((await submit($)).context?.join()).toContain('Claude Opus')
+})
+
+test('a command that leaves the session model says nothing', async ($, on) => {
+  beneath(on)
+  await $.command.run(ran('phiwer:wf-design'))
+  expect((await submit($)).context).toEqual(undefined)
+})
+
+test('with the setting off, the plugin leaves the model alone', { options: { phaseModels: false } }, async ($, on) => {
+  const status: (string | undefined)[] = []
+  const asked = beneath(on, status)
+  await $.command.run(ran('phiwer:wf-build'))
+  await step($, 'claude-opus-5-6')
+  expect(asked).toEqual(['claude-opus-5-6'])
+  expect(status).toEqual([])
+  expect((await attach($, 'model', POWERED)).text).toEqual(POWERED)
 })
