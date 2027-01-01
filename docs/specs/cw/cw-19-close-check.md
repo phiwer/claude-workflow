@@ -239,7 +239,8 @@ stale worktrees: /home/me/project/.claude/worktrees/cw-16 (worktree-cw-16)
 
 `/wf-close` then uses: in Step 1 `drift`, `diff` and the table lines; in Step 4 the rule lines; in Step 6 `phase-key`; in Step 7 `--cleanup`, after the commit and the pull request and
 before the worktree is removed. It runs the report again after a fix commit in Step 1 and after a rule change in Step 4. It runs this script, not `ticket.py`, in
-the `!` line and when `/wf-build` started it. When a file could not be deleted, it gives the user the `rm` command. `temp files` and
+the `!` line and when `/wf-build` started it. It shows the user the `kept:` and `unknown:` lines of `--cleanup`. When a file could not be deleted, it gives the user the `rm`
+command, `rm -r` for a folder. When `phase-key` is `not checked`, Step 6 asks the user for the key. `temp files` and
 `ledger` are for the user to see; the check of the total in Step 6 stays. `drift: not checked` or `not reviewed` counts as drift over the whole branch, so the review of Step 1, item 4
 runs. Any other `not checked` is shown to the user, and the close goes on. Before the retrospective, it reads `.claude/workflow/{TICKET}-findings.md` if that is there.
 
@@ -260,7 +261,7 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 
 ### Chunk progress
 - [x] Chunk 1: The script that reports and cleans up
-- [ ] Chunk 2: The close uses the script
+- [x] Chunk 2: The close uses the script
 - [ ] Chunk 3: A long build ends with the command for a fresh session
 
 ## As-built
