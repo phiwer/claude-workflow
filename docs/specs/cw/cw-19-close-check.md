@@ -16,7 +16,7 @@ unread: Outcome, Downside, AC7, Interfaces and details
   turn by turn what a script could report at once, and each turn carries the whole build's context.
 - **Why now:** the scripts it builds on are ready (CW-15, CW-16, CW-18).
 - **Outcome:** after three or more chunks, the main session of the close takes under 1.3M tokens. In those three it took 1.6M to 2.6M. We
-  see it in the ledger at the first such close with 7.4.0; if it misses, CW-23 cuts further.
+  see it in the ledger at the first such close with 7.5.0; if it misses, CW-23 cuts further.
 
 ## Decision
 A new script prints what `ticket.py` prints and, when the ticket is `built`, the facts that `/wf-close` now collects with separate commands.
@@ -252,7 +252,7 @@ runs. Any other `not checked` is shown to the user, and the close goes on. Befor
 |-------|------|--------|-----|
 | 1 | `phiwer/scripts/close-check.py`, `phiwer/scripts/tests/test_close_check.py` | The script and its tests | AC1, AC2, AC3, AC4, AC5, AC6, AC7, AC8, AC9 |
 | 1 | `phiwer/scripts/check-rule-citations.py`, `phiwer/scripts/tests/test_check_rule_citations.py` | Add `never_cited`; a test that it agrees with the printed report | AC5 |
-| 1 | `phiwer/.claude-plugin/plugin.json` | Version 7.4.0 | AC1 |
+| 1 | `phiwer/.claude-plugin/plugin.json` | Version 7.5.0 | AC1 |
 | 2 | `phiwer/skills/wf-close/SKILL.md`, `phiwer/scripts/tests/test_plugin.py` | Replace the separate commands by the lines of the script; may change existing tests: those that expect `ticket.py` in the `!` line or after "Started by `/wf-build`", and the deletion of the context file as prose | AC10 |
 | 3 | `phiwer/skills/wf-build/SKILL.md`, `phiwer/skills/wf-close/SKILL.md`, `phiwer/scripts/tests/test_plugin.py` | The end of a long build, and both descriptions. Shorten other text of `/wf-build` without changing a rule: a test keeps the file within 9,000 bytes, and it has exactly that | AC11 |
 | 3 | `README.md`, `docs/guide/phases.md`, `docs/guide/quick-start.md` | Say when a build closes the ticket by itself | AC11 |
@@ -265,5 +265,6 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 - [x] Chunk 3: A long build ends with the command for a fresh session
 
 ## As-built
-- CW-22, on a branch that is not in `main`, also releases 7.4.0. Built as the doc says; check the version when the two meet.
+- Version 7.5.0, not 7.4.0: CW-22 released 7.4.0 on `main` first. CW-20's branch also has 7.4.0 and needs its own number when it merges.
+- `ROADMAP.md` is not in the Chunks table: CW-26 was added to it on this branch.
 - The "Long builds" paragraph of `/wf-build` is now headed "Many chunks", so that "long" has one meaning in the file.
