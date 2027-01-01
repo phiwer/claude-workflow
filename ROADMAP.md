@@ -113,7 +113,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   In `/wf-build` Step 2, when Pass 1 has no Blocker or Major but reports Minor findings, ask once right there: "Accept Minors
   as-is (recommended)" or "Fix selected Minors now (1 pass)" before recording `Build review: CLEAN` and handing off to
   close. Needs CW-23 (which frees byte-cap headroom in `wf-build/SKILL.md`, currently 8,989 of 9,000 bytes).
-- [ ] **CW-29** (small): switch `phiwer/agents/implementer.md` commits from `-F .claude/workflow/<ID>-commit.txt` to
+- [x] **CW-29** (small): switch `phiwer/agents/implementer.md` commits from `-F .claude/workflow/<ID>-commit.txt` to
   `git commit -F - <<'EOF'`. CW-24's AC13 manual check showed headless/subagent sessions can be blocked from writing under
   `.claude/`, forcing a fallback to `-m`, and CW-24's commit gate now natively accepts `git commit -F - <<'EOF'`. Update
   `implementer.md`, `guardrails-build.md` if needed, and `test_plugin.py` (keep `commit.txt` in `close-check.py` cleanup for
@@ -138,7 +138,7 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 
 - **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
 - **Wave 2 (done):** CW-19, CW-22
-- **Wave 3 (ready now):** CW-23, CW-26, CW-29, CW-30
+- **Wave 3 (ready now; CW-29 done):** CW-23, CW-26, CW-30
 - **Wave 4:** CW-27 (after CW-23), CW-28 (after CW-23)
 - **Wave 5:** CW-31 (after CW-23, CW-27)
 - **Wave 6:** CW-25 (after CW-23; best run after CW-27, CW-28, CW-29 and CW-31 to avoid `test_plugin.py` churn)
