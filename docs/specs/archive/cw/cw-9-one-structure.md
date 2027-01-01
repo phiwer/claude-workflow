@@ -361,6 +361,8 @@ None
   a rule that only the docs check accepts.
 - Known limits of code blocks: links and placeholders after a block that is never closed are still reported, and a `**Rule:**` line that is only inside a
   block counts as the rule of an ADR.
+- Changed by CW-13 (`docs/specs/archive/cw/cw-13-four-sections-to-approve.md`): a spec has seven sections, Open questions and Gates only in a draft, and no
+  token table or `updated`.
 
 ## Retrospective
 - **Gaps:** nine in the doc, reported by the implementers: mostly the texts of messages, and how to judge a file whose status is missing or unknown.

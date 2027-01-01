@@ -1,9 +1,10 @@
 ---
 title: Seven sections in a spec, four to approve
 ticket: CW-13
-status: approved
+status: built
 superseded-by:
 tier: medium
+structure: legacy
 implementer: opus
 implementer_effort: medium
 updated: 2027-01-01
@@ -322,3 +323,28 @@ None
 - Review fixes: the labels of Decision have a check of their own in `check-spec.py`, which still accepts a label that is only mentioned in inline code.
 - Review fixes, not seen failing: `CheckSpecTests`, the cases in loops: each test was seen failing at its first wrong case, the later cases in the same
   loop were not seen one by one.
+- Review fixes: `/wf-close` names a reopened ticket as a second cause of a phase missing from the total; Plan names only another machine.
+- Also on this branch, outside the file plan: CW-13 in `ROADMAP.md`, the token ledger of this ticket, and a line in As-built of CW-7 and CW-9.
+- Known limit: an indented label is reported as "missing", without a hint that the indent is the cause.
+
+## Retrospective
+- **Gaps:** eight in the doc, reported by the implementers: where a text ends that is counted, what is not checked, and the details of reopening.
+  None stopped a chunk.
+- **Went well:** three chunks and the fix, each on the first attempt. The findings file named the lesson of CW-4 (a fix for a minor finding opens a new
+  hole when only the reported case is tested) and the neighbouring cases to test; the second review found no new hole.
+- **Went well:** `agy` gave a report in both runs. In the first it found two minor things that Claude's reviewer did not.
+- **To change:** `git fetch` and `git push` need the user's security key, so a session cannot do them alone. The first review ran without knowing
+  whether `main` had moved.
+- Seen once: a check and the template it judges disagreed (the comment above `None` in Open questions), because no test ran that check on the section
+  as the template has it.
+
+## Token Usage (all phases)
+
+| phase | subagents | output (non-cached) | total tokens |
+|-------|----------:|--------------------:|-------------:|
+| wf-design | 7 | 104,464 | 7,322,161 |
+| wf-build | 5 | 87,119 | 5,644,773 |
+| wf-close | 3 | 24,247 | 2,261,702 |
+| **grand total** |  | **215,830** | **15,228,636** |
+
+_"output (non-cached)" is generated tokens, which are never served from cache; the remainder of each phase's total is input, the bulk of it cache reads._
