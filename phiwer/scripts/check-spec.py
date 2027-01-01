@@ -45,6 +45,14 @@ def labelled(text, label):
     return found.group(1).strip() if found else ""
 
 
+def missing(text, label):
+    """The problem of a label without text, with a hint when it is only there indented."""
+    text = docs.without_code(text)
+    at = lambda indent: re.search(rf"^{indent}{BULLET}\*\*{label}:\*\*", text, re.M)
+    hint = ": its label is indented, start it at the margin" if at(r"[ \t]+") and not at("") else ""
+    return f"{label} is missing{hint}"
+
+
 def words(text):
     """The number of words, without diagrams, tables and code blocks."""
     lines = [line for line in prose(text).splitlines() if not line.lstrip().startswith("|")]
@@ -71,8 +79,9 @@ def check(text):
             problems.append(f"{name}: placeholder left: {left[0]}{more} (real code goes in backticks)")
 
     if "Decision" in body:
+        decision = prose(body["Decision"])
         for label in DECISION:
-            if not re.search(rf"\*\*{label}:\*\*[ \t]*\S", body["Decision"]):
+            if not re.search(rf"\*\*{label}:\*\*[ \t]*\S", decision):
                 problems.append(f"Decision: {label} is missing")
         below = parts(body["Decision"], "###")[1:]
         if not any(name == "Alternatives" and re.search(r"^[-*] +\S", prose(part), re.M) for name, part in below):
@@ -100,7 +109,7 @@ def check(text):
 
     for name, label in (("Scope", "Out of scope"), ("Scope", "Stop if"), ("Chunks", "Impact")):
         if name in body and not labelled(body[name], label):
-            problems.append(f"{name}: {label} is missing")
+            problems.append(f"{name}: {missing(body[name], label)}")
 
     details = body.get("Interfaces and details", "")
     if front.get("tier") == "large" and not any(name == "Rollout" and docs.filled(part)

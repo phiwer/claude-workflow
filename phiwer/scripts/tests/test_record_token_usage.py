@@ -1,5 +1,7 @@
-"""Tests for record-token-usage.py: a session that runs several phases counts each response once."""
+"""Tests for record-token-usage.py: a session that runs several phases counts each response once, the verdicts of
+the subagents are recorded, and a ticket has one context file, whichever checkout it is recorded from."""
 import csv
+import importlib.util
 import json
 import os
 import shutil
@@ -110,6 +112,152 @@ class SharedSessionTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError) as failed:
                     self.run_script("--mode", mode, "--phase", "wf-close", "--artifact", "spec.md")
                 self.assertIn("unrecognized arguments: --artifact", failed.exception.stderr)
+
+
+class OutcomeTests(unittest.TestCase):
+    """The reports as the agents wrote them: as text, or as the input of the tool that hands them back."""
+
+    REPORTS = {
+        "DONE": "Status: DONE\nCommit: abc",
+        "STOPPED": "**Status:** STOPPED",
+        "BLOCKED": "Status: `BLOCKED`",
+        "CLEAN": "All criteria are met.\n\n**Verdict:**\nCLEAN",
+        "VIOLATIONS": "## Verdict\n\nVIOLATIONS: 2 blocker/major",
+        "READY": "**Verdict:** READY. The guesses are small.",
+        "GAPS": "## Verdict\n**GAPS.** Chunk 2 is open.",
+        "UNCLEAR": "**Verdict**: UNCLEAR",
+        "CLEAR": "**Verdict:** **CLEAR**",
+        "RENDERED": "Status: RENDERED\nFiles: a.svg",
+        "NOT_RENDERED": "Status: NOT_RENDERED",
+        "FAILED": "Status: FAILED\nError: no brief",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("record_token_usage", SCRIPT)
+        cls.script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.script)
+
+    def outcome(self, *contents):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", encoding="utf-8") as handle:
+            for content in contents:
+                handle.write(json.dumps({"type": "assistant", "message": {"content": content}}) + "\n")
+            handle.flush()
+            return self.script._breakdown(handle.name)[1]
+
+    def test_each_verdict_is_found(self):
+        for expected, report in self.REPORTS.items():
+            with self.subTest(expected):
+                self.assertEqual(expected, self.outcome([{"type": "text", "text": report}]))
+                self.assertEqual(expected, self.outcome(
+                    [{"type": "tool_use", "name": "SubagentHandback", "input": {"content": report}}]))
+
+    def test_the_last_verdict_counts(self):
+        self.assertEqual("READY", self.outcome([{"type": "text", "text": "**Verdict:** GAPS"}],
+                                               [{"type": "text", "text": "**Verdict:** READY"}]))
+
+    def test_other_text_is_no_verdict(self):
+        for text in ("The verdict is open. CLEAN code.", "Status: RENDERED | NOT_RENDERED | FAILED",
+                     "Findings: 0 Blocker, 2 Major", "**Verdict:** READYMADE", "Status CLEAN"):
+            with self.subTest(text):
+                self.assertEqual("", self.outcome([{"type": "text", "text": text}]))
+
+
+class ContextFileTests(SharedSessionTests):
+    """Without --context, every checkout of a repository uses one file in the common git directory. The tests of
+    SharedSessionTests run again, here without --context."""
+
+    def setUp(self):
+        super().setUp()
+        self.main = os.path.join(self.tmp, "main")
+        self.tree = os.path.join(self.tmp, "tree")
+        self.git(self.tmp, "init", "-q", self.main)
+        self.git(self.main, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "--allow-empty", "-m", "start")
+        self.git(self.main, "worktree", "add", "-q", self.tree)
+        self.shared = os.path.join(self.main, ".git", "phiwer-workflow", "X-1-context.json")
+
+    @staticmethod
+    def git(cwd, *args):
+        subprocess.run(["git", *args], cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def call(self, *args, cwd=None, session="S", check=True):
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(self.tmp, "cfg"), CLAUDE_CODE_SESSION_ID=session)
+        return subprocess.run([sys.executable, SCRIPT, *args], cwd=cwd or self.main, env=env, check=check,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
+
+    def run_script(self, *args, ticket="X-1", session="S", cwd=None):
+        return self.call("--ledger-dir", os.path.join(self.tmp, "ledger"), "--ticket", ticket, *args,
+                         session=session, cwd=cwd).stdout
+
+    def old_file(self, root, name="X-1-context.json"):
+        return os.path.join(root, ".claude", "workflow", name)
+
+    def write(self, path, text="{}"):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def test_the_worktree_and_the_main_checkout_share_the_file(self):
+        self.respond("a", 1000)
+        folder = os.path.join(self.tree, "sub")
+        os.makedirs(folder)
+        self.run_script("--phase", "wf-build", cwd=folder)
+        self.assertTrue(os.path.isfile(self.shared))
+        self.assertIn("| wf-build | 0 | 0 | 1,000 |", self.run_script("--mode", "total"))
+
+    def test_phases_recorded_with_context_are_in_the_total_and_count_once(self):
+        # A session may record one phase with --context and the next without, or the other way round.
+        for first, second in ((["--context", self.old_file(self.main)], []),
+                              ([], ["--context", self.old_file(self.main)])):
+            with self.subTest(first=first):
+                self.respond("a", 1000)
+                self.run_script("--phase", "wf-build", *first)
+                self.respond("b", 200)
+                self.run_script("--phase", "wf-close", *second)
+                self.run_script("--mode", "total", *second)
+                self.assertEqual(self.phases(), {"wf-build": 1000, "wf-close": 200, "ALL_PHASES_TOTAL": 1200})
+                shutil.rmtree(os.path.dirname(self.shared))
+                shutil.rmtree(os.path.join(self.main, ".claude"))
+                shutil.rmtree(os.path.join(self.tmp, "ledger"))
+                os.remove(os.path.join(self.project, "S.jsonl"))
+
+    def test_outside_git_the_file_is_in_the_workflow_folder(self):
+        self.respond("a", 1000)
+        self.run_script("--phase", "wf-build", cwd=self.tmp)
+        self.assertTrue(os.path.isfile(self.old_file(self.tmp)))
+
+    def test_without_context_a_ticket_is_needed(self):
+        for args in (["--phase", "wf-build"], ["--mode", "total"], ["--cleanup"]):
+            with self.subTest(args):
+                result = self.call(*args, check=False)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("--ticket", result.stderr)
+
+    def test_cleanup_deletes_the_files_of_the_ticket_only(self):
+        mine = [self.shared, self.old_file(self.main), self.old_file(self.tree)]
+        kept = [self.shared.replace("X-1", "X-10"), self.old_file(self.main, "X-10-context.json"),
+                self.old_file(self.tree, "X-1-pr.md"), self.old_file(self.main, "token-session-S.json"),
+                os.path.join(os.path.dirname(self.shared), "token-session-S.json")]
+        for path in mine + kept:
+            self.write(path)
+        printed = self.call("--cleanup", "--ticket", "X-1", cwd=self.tree).stdout
+        self.assertEqual([], [path for path in mine if os.path.exists(path)])
+        self.assertEqual([], [path for path in kept if not os.path.exists(path)])
+        self.assertEqual(3, printed.count("X-1-context.json"))
+        self.assertIn("nothing to delete", self.call("--cleanup", "--ticket", "X-1").stdout)
+
+    def test_cleanup_goes_with_no_other_action(self):
+        self.write(self.shared)
+        for args in (["--phase", "wf-close"], ["--mode", "total"], ["--context", "other.json"]):
+            with self.subTest(args):
+                self.assertEqual(2, self.call("--cleanup", "--ticket", "X-1", *args, check=False).returncode)
+        self.assertTrue(os.path.exists(self.shared))
+
+    def test_a_ticket_cannot_lead_out_of_the_folder(self):
+        self.write(os.path.join(self.main, ".git", "X-1-context.json"))
+        self.call("--cleanup", "--ticket", "../X-1")
+        self.assertTrue(os.path.exists(os.path.join(self.main, ".git", "X-1-context.json")))
 
 
 if __name__ == "__main__":

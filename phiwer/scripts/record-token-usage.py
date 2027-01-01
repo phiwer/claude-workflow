@@ -26,7 +26,8 @@ Ledger rows carry a `scope` column:
   main     : the main session's tokens, one row per (model, effort) it ran on.
   subagent : the subagents' tokens, one row per (agent_type, model, effort), with the number
              of dispatches and their outcomes (implementer DONE/STOPPED/BLOCKED, reviewer
-             CLEAN/VIOLATIONS).
+             CLEAN/VIOLATIONS, goldfish READY/GAPS/UNCLEAR, outsider CLEAR/GAPS/UNCLEAR,
+             diagrammer RENDERED/NOT_RENDERED/FAILED).
 Detail rows (main, subagent) leave the phase summary columns blank, so summing phase_total
 over a file still counts each phase once. Every row counts each API response once (by
 message id). Phase rows with a blank scope predate that: they summed every transcript line,
@@ -42,6 +43,14 @@ It leaves the old file in place; delete it once the result looks right.
 A session can run several phases. Each API response belongs to the first ticket and phase that
 recorded it: --mode record remembers the message ids per session in token-session-<id>.json next
 to the context file, and later phases of that session leave them out.
+
+Without --context, the context file is <git-common-dir>/phiwer-workflow/<ticket>-context.json, one
+file for all worktrees of the repository (outside git: .claude/workflow/ in the current directory).
+Context and session files in the other places are read too, so phases recorded with and without
+--context add up, and a session that does both counts each response once.
+
+--cleanup --ticket <id> deletes the ticket's context file in every one of these places, and does
+nothing else. The session files stay: a later phase of the same session still needs them.
 
 Best-effort: any missing file is treated as zero and never aborts the phase.
 """
@@ -62,7 +71,12 @@ LEDGER_HEADER = ("timestamp", "ticket", "phase", "user", "model",
                   "scope", "agent_type", "effort", "dispatches", "outcomes",
                   "input_tokens", "output_tokens", "cache_read_tokens",
                   "cache_creation_tokens")
-OUTCOME_RE = re.compile(r"(?:Status|Verdict):?\**:?\s*`?(DONE|STOPPED|BLOCKED|CLEAN|VIOLATIONS)")
+# Searched in JSON, where a line break is a backslash and an n. The verdict follows a colon or stands on the line
+# after a heading. A list of verdicts ("RENDERED | FAILED") is the template, not a verdict.
+OUTCOME_RE = re.compile(
+    r"(?:Status|Verdict)\**\s*(?::|\\n)(?:[\s*`]|\\n)*"
+    r"(DONE|STOPPED|BLOCKED|CLEAN|VIOLATIONS|READY|GAPS|UNCLEAR|CLEAR|RENDERED|NOT_RENDERED|FAILED)"
+    r"\b(?!\s*\|)")
 
 
 def _find_main_transcript(cfg, sid):
@@ -140,6 +154,16 @@ def _message_ids(path):
 
 def _session_file(context_path, sid):
     return os.path.join(os.path.dirname(context_path) or ".", f"token-session-{sid}.json")
+
+
+def _load_owners(context_path, sid):
+    """Which ticket and phase recorded each message id of this session. Phases recorded with and
+    without --context keep that in different folders, so all of them are read."""
+    owners = {}
+    for path in [context_path] + _stray_contexts(context_path):
+        for msg_id, owner in _load_context(_session_file(path, sid)).items():
+            owners.setdefault(msg_id, owner)
+    return owners
 
 
 def _save_session(path, owners):
@@ -340,11 +364,15 @@ def _append_ledger(ledger_path, *rows):
         print(f"token-usage: could not write ledger {ledger_path}: {exc}", file=sys.stderr)
 
 
+def _file_name(ticket):
+    return re.sub(r"[^A-Za-z0-9._-]", "_", ticket)
+
+
 def _ledger_file(ledger_dir, ticket):
     """Path of a ticket's ledger file, or "" when no ledger directory was given."""
     if not ledger_dir:
         return ""
-    return os.path.join(ledger_dir, re.sub(r"[^A-Za-z0-9._-]", "_", ticket) + ".csv")
+    return os.path.join(ledger_dir, _file_name(ticket) + ".csv")
 
 
 def _split(args):
@@ -396,33 +424,69 @@ def _load_context(path):
     return {}
 
 
-def _worktree_roots():
-    """Every checkout of the current repository (main first), or [] outside git."""
+def _git(*args):
+    """Output lines of a git command, or [] when it fails."""
     try:
-        result = subprocess.run(("git", "worktree", "list", "--porcelain"), capture_output=True,
-                                text=True, timeout=5, check=False)
+        result = subprocess.run(("git",) + args, capture_output=True, text=True, timeout=5,
+                                check=False)
     except (OSError, subprocess.SubprocessError):
         return []
-    if result.returncode != 0:
-        return []
-    return [line[len("worktree "):] for line in result.stdout.splitlines()
-            if line.startswith("worktree ")]
+    return result.stdout.splitlines() if result.returncode == 0 else []
+
+
+def _shared_dir():
+    """The folder that all worktrees of the repository share, or "" outside git."""
+    common = _git("rev-parse", "--git-common-dir")
+    return os.path.join(os.path.abspath(common[0]), "phiwer-workflow") if common else ""
+
+
+def _context_dirs():
+    """Every folder that can hold context files: the shared one first, then .claude/workflow in
+    each checkout (main first)."""
+    shared = _shared_dir()
+    if not shared:
+        return [os.path.join(".claude", "workflow")]
+    return [shared] + [os.path.join(line[len("worktree "):], ".claude", "workflow")
+                       for line in _git("worktree", "list", "--porcelain")
+                       if line.startswith("worktree ")]
+
+
+def _default_context(ticket):
+    return os.path.join(_context_dirs()[0], f"{_file_name(ticket)}-context.json")
+
+
+def _stray_contexts(context_path):
+    """Where else this context file may be. The files need not exist."""
+    target = os.path.realpath(context_path)
+    paths = [os.path.join(folder, os.path.basename(context_path)) for folder in _context_dirs()]
+    return [path for path in paths if os.path.realpath(path) != target]
+
+
+def _cleanup(ticket):
+    """Delete the ticket's context file wherever it is."""
+    context = _default_context(ticket)
+    found = [path for path in [context] + _stray_contexts(context) if os.path.isfile(path)]
+    for path in found:
+        try:
+            os.remove(path)
+            print(f"token-usage: deleted {path}")
+        except OSError as exc:
+            print(f"token-usage: could not delete {path}: {exc}", file=sys.stderr)
+    if not found:
+        print(f"token-usage: nothing to delete for {ticket}")
 
 
 def _merge_stray_contexts(context_path, data):
-    """Best-effort recovery for a context file written into a worktree instead of the main
-    checkout. Confirmed on TRA-1531: /wf-design wrote its context (and its token usage) under
-    the worktree after EnterWorktree, while /wf-build and /wf-close used the main checkout's
-    file, so the design phase was missing from the grand total. Copies in phases and keys the
-    main file lacks; never overwrites, so a phase is never counted twice. Returns the list of
-    stray files merged."""
-    target = os.path.realpath(context_path)
-    name = os.path.basename(context_path)
+    """Best-effort recovery for a context file written in another place than this one: with
+    --context instead of the default, or into a worktree instead of the main checkout. Confirmed
+    on TRA-1531: /wf-design wrote its context (and its token usage) under the worktree after
+    EnterWorktree, while /wf-build and /wf-close used the main checkout's file, so the design
+    phase was missing from the grand total. Copies in phases and keys that this file lacks; never
+    overwrites, so a phase is never counted twice. Returns the list of stray files merged."""
     usage = data.setdefault("tokenUsage", {})
     merged = []
-    for root in _worktree_roots():
-        candidate = os.path.join(root, ".claude", "workflow", name)
-        if not os.path.isfile(candidate) or os.path.realpath(candidate) == target:
+    for candidate in _stray_contexts(context_path):
+        if not os.path.isfile(candidate):
             continue
         stray = _load_context(candidate)
         for phase, value in (stray.get("tokenUsage") or {}).items():
@@ -475,7 +539,7 @@ def _record(args, cfg, sid):
     data = _load_context(args.context)
     owner = f"{args.ticket or data.get('featureId') or 'unknown'}/{args.phase}"
     session_file = _session_file(args.context, sid)
-    owners = _load_context(session_file)
+    owners = _load_owners(args.context, sid)
     skip = {msg_id for msg_id, by in owners.items() if by != owner}
     for path in [main_tx] + sub_paths:
         for msg_id in _message_ids(path):
@@ -555,9 +619,13 @@ def _total(args):
 def main():
     parser = argparse.ArgumentParser(description="Record workflow phase token usage.")
     parser.add_argument("--phase", default="", help="phase key, e.g. wf-build")
-    parser.add_argument("--context", default="", help="path to {FEATURE-ID}-context.json")
+    parser.add_argument("--context", default="",
+                         help="path to {FEATURE-ID}-context.json; defaults to "
+                              "<git-common-dir>/phiwer-workflow/<ticket>-context.json")
     parser.add_argument("--mode", choices=["record", "total", "detail", "split"],
-                        default="record")
+                        help="default: record")
+    parser.add_argument("--cleanup", action="store_true",
+                         help="only delete the context files of --ticket, in every checkout")
     parser.add_argument("--session", default="",
                          help="session id to read instead of $CLAUDE_CODE_SESSION_ID "
                               "(for --mode detail backfills)")
@@ -574,10 +642,19 @@ def main():
     cfg = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     sid = args.session or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 
+    if args.cleanup:
+        if not args.ticket or args.context or args.mode or args.phase:
+            parser.error("--cleanup needs --ticket, and goes without --context, --mode and --phase")
+        _cleanup(args.ticket)
+        return
+    args.mode = args.mode or "record"
+    if args.mode in ("record", "total") and not args.context:
+        if not args.ticket:
+            parser.error(f"--mode {args.mode} needs --ticket or --context")
+        args.context = _default_context(args.ticket)
+
     if args.mode == "split":
         _split(args)
-    elif args.mode in ("record", "total") and not args.context:
-        parser.error("--context is required for --mode " + args.mode)
     elif args.mode == "total":
         _total(args)
     elif args.mode == "detail":

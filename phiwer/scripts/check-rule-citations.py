@@ -14,8 +14,12 @@ have come up -- but it is a legitimate candidate for a human to reconsider durin
 space by default.
 
 Usage:
-    python3 check-rule-citations.py --rules CLAUDE.md [--rules .claude/rules/*.md ...] \
-        --archive-dir docs/specs/archive [--design-dir docs/design] [--stale-days 90]
+    python3 check-rule-citations.py --rules CLAUDE.md .claude/rules/*.md --design-dir docs/specs
+    python3 check-rule-citations.py --rules CLAUDE.md --archive-dir docs/specs/archive
+
+--design-dir is read with all its folders, an archive in it included. The default of --archive-dir
+therefore counts only without --design-dir. --exclude-prefix names prefixes of rule ids, so that
+"(see ORD-05)" does not count as a ticket tag.
 
 Best-effort: a missing/unreadable file is skipped, never aborts.
 """
@@ -29,10 +33,7 @@ TAG_PATTERN = re.compile(r"\(([^)]*?\b([A-Z][A-Z0-9]+-\d+)\b[^)]*)\)")
 TICKET_IN_TEXT = re.compile(r"\b([A-Z][A-Z0-9]+-\d+)\b")
 FRONTMATTER_TICKET = re.compile(r"^ticket:\s*([A-Za-z][A-Za-z0-9]+-\d+)\s*$", re.MULTILINE)
 
-# Rule-numbering schemes (this project's own ORD-NN convention) are cross-references to
-# other rules, not ticket citations -- excluded by default so "(see ORD-05)" isn't mistaken
-# for a ticket tag. Extend with --exclude-prefix for other projects' internal rule IDs.
-DEFAULT_EXCLUDED_PREFIXES = {"ORD"}
+DEFAULT_ARCHIVE = "docs/specs/archive"
 
 
 def _read(path):
@@ -94,14 +95,16 @@ def _ticket_from_design_doc(path, content):
     return match.group(1).upper() if match else _ticket_from_path(path)
 
 
-def _find_citations(archive_dir, design_dir=None):
+def _find_citations(archive_dir=None, design_dir=None):
     """{ticket: {citing_ticket: [file, ...]}} -- every OTHER ticket's phase artifact (or
     design doc) that mentions this ticket's tag."""
     citations = {}
     # The design dir (the spec dir since 2.5) usually contains the archive, so a file can match
     # both globs: count each file once, as an archived phase artifact if it is one.
-    paths = {os.path.normpath(p): False
-             for p in glob.glob(os.path.join(archive_dir, "**", "*_PHASE*.md"), recursive=True)}
+    paths = {}
+    if archive_dir:
+        for p in glob.glob(os.path.join(archive_dir, "**", "*_PHASE*.md"), recursive=True):
+            paths[os.path.normpath(p)] = False
     if design_dir:
         for p in glob.glob(os.path.join(design_dir, "**", "*.md"), recursive=True):
             paths.setdefault(os.path.normpath(p), True)
@@ -124,12 +127,13 @@ def main():
     parser = argparse.ArgumentParser(description="Report citation counts for tagged CLAUDE.md rules.")
     parser.add_argument("--rules", nargs="+", default=["CLAUDE.md"],
                          help="rule file path(s) or globs to scan for (TICKET) tags")
-    parser.add_argument("--archive-dir", default="docs/specs/archive",
-                         help="directory to scan for phase artifacts citing those tags")
+    parser.add_argument("--archive-dir", default="",
+                         help="directory to scan for phase artifacts citing those tags "
+                              f"(default: {DEFAULT_ARCHIVE}, or none with --design-dir)")
     parser.add_argument("--design-dir", default="",
                          help="directory of wf-design docs to scan as well (ticket from frontmatter)")
     parser.add_argument("--exclude-prefix", nargs="*", default=[],
-                         help="additional non-ticket prefixes to exclude (ORD is always excluded)")
+                         help="prefixes that are not tickets, such as those of rule ids")
     args = parser.parse_args()
 
     rule_files = _expand(args.rules)
@@ -137,13 +141,14 @@ def main():
         print("check-rule-citations: no rule files found, skipping", file=sys.stderr)
         return
 
-    excluded = DEFAULT_EXCLUDED_PREFIXES | {p.upper() for p in args.exclude_prefix}
+    excluded = {p.upper() for p in args.exclude_prefix}
     tags = _extract_tags(rule_files, excluded)
     if not tags:
         print("check-rule-citations: no ticket-tagged rules found in the given files", file=sys.stderr)
         return
 
-    citations = _find_citations(args.archive_dir, args.design_dir or None)
+    archive_dir = args.archive_dir or ("" if args.design_dir else DEFAULT_ARCHIVE)
+    citations = _find_citations(archive_dir, args.design_dir)
 
     print(f"# Rule citation report ({len(tags)} tagged rules)\n")
     print("| Origin ticket | Rule | Cited by | Times |")
