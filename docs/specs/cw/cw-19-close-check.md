@@ -219,7 +219,7 @@ temp files: /home/me/project/.claude/workflow/CW-19-pr.md
 
 `--cleanup` looks in `.claude/workflow/` of every worktree for `{TICKET}-c4/`, `-commit.txt`, `-findings.md`, `-guardrails*.json`, `-agy-*.md` and, with
 `--pr-open`, `-pr.md`. It does not follow links: in a `.claude/workflow` folder that is a link it deletes nothing and lists the ticket's files as `kept:`, and a link to
-another checkout's folder adds no line. For the context files it runs `record-token-usage.py --cleanup --ticket <TICKET>`, which exits 0 even when it
+another checkout's folder adds no line. For the context files it runs `record-token-usage.py --cleanup --ticket <TICKET>` (the exception for a linked folder is in As-built), which exits 0 even when it
 fails: a `could not delete` in its stderr makes the exit code 1. In a state other than `closed` it prints the lines of `ticket.py` and nothing else. Otherwise each file gives a line with an absolute path; then follow the two lines about worktrees:
 
 ```
@@ -234,7 +234,7 @@ stale worktrees: /home/me/project/.claude/worktrees/cw-16 (worktree-cw-16)
 - **The ticket's worktree** is found whichever copy of the spec counts: the ID in the folder or branch name, else the branch whose newest own
   `Workflow:` line is the ticket's, else the worktree that the state comes from. Known limit: a fast-forwarded branch without the ID in its name,
   seen from another checkout, is not found.
-- **`worktree merged`:** whether `HEAD` is in `base`; left out in the main checkout.
+- **`worktree merged`:** whether the tips of the ticket's worktrees are all in `base`; left out when it has none besides the main checkout.
 - **`stale worktrees`:** the tip is an ancestor of `base` but not on its first-parent line, where the tip of a branch without commits of its own normally is, and
   `changed_files` of `run-guardrails.py` finds nothing in it.
   The main checkout, the ticket's worktree and detached ones are never listed. Known limits, accepted because nothing is removed: a fast-forwarded branch
@@ -243,7 +243,8 @@ stale worktrees: /home/me/project/.claude/worktrees/cw-16 (worktree-cw-16)
 `/wf-close` then uses: in Step 1 `drift`, `diff` and the table lines; in Step 4 the rule lines; in Step 6 `phase-key`; in Step 7 `--cleanup`, after the commit and the pull request and
 before the worktree is removed. It runs the report again after a fix commit in Step 1 and after a rule change in Step 4. It runs this script, not `ticket.py`, in
 the `!` line and when `/wf-build` started it. It shows the user the `kept:` and `unknown:` lines of `--cleanup`. When a file could not be deleted, it gives the user the `rm`
-command, `rm -r` for a folder. When `phase-key` is `not checked`, Step 6 asks the user for the key. `temp files` and
+command, `rm -r` for a folder. When `phase-key` is `not checked`, Step 6 asks the user for the key. After the close-out the report has no `phase-key:`
+line, and Step 6 takes the next number that the ledger does not have. `temp files` and
 `ledger` are for the user to see; the check of the total in Step 6 stays. `drift: not checked` or `not reviewed` counts as drift over the whole branch, so the review of Step 1, item 4
 runs. Any other `not checked` is shown to the user, and the close goes on. Before the retrospective, it reads `.claude/workflow/{TICKET}-findings.md` if that is there.
 
@@ -267,6 +268,7 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
 - [x] Chunk 2: The close uses the script
 - [x] Chunk 3: A long build ends with the command for a fresh session
 - Build review: CLEAN after 2 pass(es) on 34aed2f..49ed8e8; `python3 -m unittest discover -s phiwer/scripts/tests` (379) and `python3 .github/check-version.py origin/main` green, on Python 3.14 and 3.10; main: merged 34aed2f (the fetch failed, so GitHub may be ahead)
+- Build review: CLEAN after 1 pass(es) on e55b2fe..534d8aa; `python3 -m unittest discover -s phiwer/scripts/tests` (383) and `python3 .github/check-version.py origin/main` green, on Python 3.14 and 3.10
 
 ## As-built
 - Version 7.5.0, not 7.4.0: CW-22 released 7.4.0 on `main` first. CW-20's branch also has 7.4.0 and needs its own number when it merges.
