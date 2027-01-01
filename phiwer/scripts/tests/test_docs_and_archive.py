@@ -6,20 +6,37 @@ import tempfile
 import unittest
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SPEC = """---
-ticket: TRA-1
-status: {status}
----
-# One
+TEXT = ("Problem", "Context", "Architecture decision", "C4 diagrams", "Plan", "Acceptance criteria", "Boundaries",
+        "Implementation", "Gates")
+
+
+def spec(status, *more, tier="medium", front="", without=()):
+    """A spec with every required section but `without`, and with `more` sections, as text, after them."""
+    names = [name for name in TEXT if name not in without]
+    return (f"---\ntitle: One\nticket: TRA-1\nstatus: {status}\ntier: {tier}\n"
+            f"updated: 2026-12-31\n{front}---\n\n# One\n\n"
+            + "".join(f"## {name}\nText.\n\n" for name in names) + "".join(more))
+
+
+def adr(status, *more, front="", without=()):
+    """An ADR with its four sections but `without`, and with `more` sections, as text, after them."""
+    bodies = {"Context": "Text.", "Decision": "Text.\n\n- **Rule:** Do it.", "Alternatives": "- x: lost.",
+              "Consequences": "- y"}
+    return (f"---\ntitle: Ids only\nstatus: {status}\nupdated: 2026-12-31\n{front}---\n\n# ADR-1: Ids only\n\n"
+            + "".join(f"## {name}\n{body}\n\n" for name, body in bodies.items() if name not in without) + "".join(more))
+
+
+BUILT = ("## As-built\nAs planned.\n\n", "## Retrospective\nFine.\n")
+LINKS = """# One
 
 [code](../../../src/a.java) and [other](tra-2-two.md#plan) and [site](https://e.com/docs/specs/tra/tra-1-one.md)
 ![image](tra-1-assets/x.png) and `[text](file)`
-
-## As-built
-{built}
-## Retrospective
-Fine.
 """
+
+
+def linked(status, *more, **kwargs):
+    """A spec as from `spec`, with links in it."""
+    return spec(status, *more, **kwargs).replace("# One\n", LINKS, 1)
 
 
 class RepoCase(unittest.TestCase):
@@ -34,7 +51,7 @@ class RepoCase(unittest.TestCase):
     def write(self, name, text):
         path = os.path.join(self.repo, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
 
     def read(self, name):
@@ -61,7 +78,7 @@ class ArchiveTests(RepoCase):
     def setUp(self):
         super().setUp()
         self.git("init", "-q")
-        self.write(self.OLD, SPEC.format(status="built", built="As planned.\n"))
+        self.write(self.OLD, linked("built", *BUILT))
         self.write("docs/specs/tra/tra-1-assets/x.png", "x")
         self.write("docs/specs/tra/tra-2-two.md", "---\nticket: TRA-2\nstatus: approved\n---\n"
                    "Earlier: `docs/specs/tra/tra-1-one.md`, [it](tra-1-one.md), [ref]\n\n[ref]: ./tra-1-one.md#plan\n")
@@ -94,13 +111,58 @@ class ArchiveTests(RepoCase):
         self.git("add", "-A")
         self.assertEqual(self.git("diff", "--cached", "--", self.OLD, "AGENTS.md"), "")
 
-    def test_refuses_an_unfinished_spec(self):
-        for status, built, reason in (("approved", "x\n", "status is approved"), ("built", "", "As-built not")):
-            self.write(self.OLD, SPEC.format(status=status, built=built))
-            code, out = self.script("archive-spec.py", self.OLD)
-            self.assertEqual(code, 2)
+    def refused(self, text, *reasons):
+        """The spec with this text is refused for these reasons, and nothing has moved or changed."""
+        self.write(self.OLD, text)
+        before = self.git("status", "--short", "-uall")
+        code, out = self.script("archive-spec.py", self.OLD)
+        self.assertEqual(code, 2, out)
+        for reason in reasons:
             self.assertIn(reason, out)
-            self.assertTrue(self.exists(self.OLD))
+        self.assertNotIn("moved:", out)
+        self.assertEqual(self.git("status", "--short", "-uall"), before)
+        self.assertEqual(self.read(self.OLD), text.replace("\r\n", "\n"))
+        self.assertTrue(self.exists("docs/specs/tra/tra-1-assets/x.png"))
+        self.assertFalse(self.exists(self.NEW))
+
+    def test_refuses_an_unfinished_spec(self):
+        self.refused(linked("approved", *BUILT), "status is approved")
+        self.refused(linked("built", "## As-built\n\n", BUILT[1]), "empty section: As-built")
+        self.refused(linked("built", BUILT[0]), "missing section: Retrospective")
+
+    def test_refuses_a_structure_problem(self):
+        self.refused(linked("built", *BUILT, "\n## Limits\nText.\n", without=["Plan"]),
+                     "unknown section: Limits", "missing section: Plan")
+        self.refused(linked("built", *BUILT).replace("title: One\n", ""), "frontmatter: title is not filled in")
+        self.refused(linked("built", *BUILT, "\n## Limits\n").replace("\n", "\r\n"), "unknown section: Limits")
+
+    def test_refuses_a_legacy_spec_that_closes(self):
+        for text in (linked("built", *BUILT, front="structure: legacy\n"),
+                     "---\nticket: TRA-1\nstatus: built\nstructure: legacy\n---\n## Verification\n"):
+            self.refused(text, "structure: legacy")
+
+    def test_a_superseded_spec_needs_no_sections(self):
+        few = [name for name in TEXT if name != "Problem"]
+        self.refused(linked("superseded", without=few), "frontmatter: superseded-by is not filled in")
+        self.write(self.OLD, linked("superseded", without=few, front="superseded-by: TRA-2\n"))
+        code, out = self.script("archive-spec.py", self.OLD)
+        self.assertEqual(code, 0, out)
+
+    def test_windows_line_ends(self):
+        self.write(self.OLD, linked("built", *BUILT).replace("\n", "\r\n"))
+        code, out = self.script("archive-spec.py", self.OLD)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.repo, self.NEW), "rb") as handle:
+            self.assertNotRegex(handle.read(), rb"[^\r]\n")
+
+    def test_all_and_restore_do_not_judge_the_structure(self):
+        self.write(self.OLD, linked("built", "## Limits\n", front="structure: legacy\n"))
+        code, out = self.script("archive-spec.py", "--all")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.exists(self.NEW))
+        code, out = self.script("archive-spec.py", self.NEW, "--restore")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.exists(self.OLD))
 
     def test_all(self):
         code, out = self.script("archive-spec.py", "--all")
@@ -108,7 +170,7 @@ class ArchiveTests(RepoCase):
         self.assertTrue(self.exists("docs/specs/tra/tra-2-two.md"))
 
     def test_untracked_spec(self):
-        self.write("docs/specs/tra/tra-3-x.md", SPEC.format(status="built", built="x\n").replace("TRA-1", "TRA-3"))
+        self.write("docs/specs/tra/tra-3-x.md", linked("built", *BUILT).replace("TRA-1", "TRA-3"))
         self.assertEqual(self.script("archive-spec.py", "docs/specs/tra/tra-3-x.md")[0], 0)
         self.assertIn("../../../../src/a.java", self.read("docs/specs/archive/tra/tra-3-x.md"))
 
@@ -119,10 +181,10 @@ class CheckDocsTests(RepoCase):
         super().setUp()
         self.write("AGENTS.md", "See [adr](docs/adr/) and `docs/adr/1.md`.\n```\n[x](gone.md)\n```\n")
         self.write("CLAUDE.md", "@AGENTS.md\n")
-        self.write("docs/adr/1.md", "# A\n\n- **Status:** Accepted\n- **Rule:** Do it.\n")
-        self.write("docs/adr/2.md", "# B\n\n- **Status:** Superseded by ADR-1\n")
-        self.write("docs/specs/tra/a.md", "---\nticket: TRA-1\nstatus: approved\n---\n")
-        self.write("docs/specs/archive/tra/b.md", "---\nticket: TRA-2\nstatus: built\n---\n")
+        self.write("docs/adr/1.md", adr("accepted"))
+        self.write("docs/adr/2.md", adr("superseded", front="superseded-by: ADR-1\n"))
+        self.write("docs/specs/tra/a.md", spec("approved", "## As-built\n"))
+        self.write("docs/specs/archive/tra/b.md", spec("built", *BUILT))
 
     def check(self, *extra):
         return self.script("check-docs.py", "--adr-dir", "docs/adr", "--spec-dir", "docs/specs", *extra)
@@ -136,9 +198,9 @@ class CheckDocsTests(RepoCase):
             ("AGENTS.md", "x\n" * 201, "AGENTS.md: 201 lines, at most 200"),
             ("AGENTS.md", "[a](docs/no.md)\n", "AGENTS.md: docs/no.md does not exist"),
             ("docs/adr/1.md", "# A\n", "docs/adr/1.md: status is 'missing'"),
-            ("docs/adr/1.md", "# A\n- **Status:** Proposed | Accepted\n", "status is 'Proposed | Accepted'"),
-            ("docs/specs/tra/a.md", "---\nticket: T-1\nstatus: built\n---\n", "is built but not archived"),
-            ("docs/specs/archive/tra/b.md", "---\nticket: T-1\nstatus: draft\n---\n", "is in the archive but draft"),
+            ("docs/adr/1.md", adr("proposed | accepted"), "status is 'proposed | accepted'"),
+            ("docs/specs/tra/a.md", spec("built", *BUILT), "is built but not archived"),
+            ("docs/specs/archive/tra/b.md", spec("draft"), "is in the archive but draft"),
         ]
         for name, text, expected in cases:
             before = self.read(name)
@@ -149,16 +211,229 @@ class CheckDocsTests(RepoCase):
             self.write(name, before)
 
     def test_missing_rule_warns(self):
-        self.write("docs/adr/1.md", "# A\n- **Status:** Accepted\n- **Rule:** <what>\n")
-        code, out = self.check()
-        self.assertEqual(code, 0)
-        self.assertIn("warning: docs/adr/1.md: no '**Rule:**' line", out)
-        self.assertEqual(self.check("--require-rule")[0], 1)
+        for text in (adr("accepted").replace("Do it.", "<what>"),
+                     "---\nstatus: accepted\nstructure: legacy\n---\n# A\n"):
+            self.write("docs/adr/1.md", text)
+            code, out = self.check()
+            self.assertEqual(code, 0, out)
+            self.assertIn("warning: docs/adr/1.md: no '**Rule:**' line", out)
+            self.assertEqual(self.check("--require-rule")[0], 1)
 
     def test_only_claude_md(self):
         os.remove(os.path.join(self.repo, "AGENTS.md"))
         self.write("CLAUDE.md", "Rules.\n")
         self.assertEqual(self.check()[0], 0)
+
+    def found(self, text, name="docs/specs/tra/a.md"):
+        """The problems of a spec with this text; those of an archived one without its place."""
+        self.write(name, text)
+        code, out = self.check()
+        os.remove(os.path.join(self.repo, name))
+        lines = [line[len(f"- {name}: "):] for line in out.splitlines() if line.startswith(f"- {name}: ")]
+        self.assertEqual(code, 1 if lines else 0, out)
+        return lines
+
+    def archived(self, text):
+        return self.found(text, "docs/specs/archive/tra/c.md")
+
+    def test_unknown_section(self):
+        for status in ("draft", "approved"):
+            text = spec(status, "## As-built\n", "Text.\n\n## Limits\nText.\n")
+            self.assertEqual(self.found(text), ["unknown section: Limits"])
+        for status in ("built", "superseded"):
+            text = spec(status, *BUILT, "\n## Limits\n", front="superseded-by: TRA-2\n")
+            self.assertEqual(self.archived(text), ["unknown section: Limits"])
+        for hidden in ("```\n## Limits\n```\n", "~~~~\n~~~\n## Limits\n~~~~\n", "<!-- Later:\n## Limits\n-->\n"):
+            self.assertEqual(self.found(spec("approved", "## As-built\n", hidden)), [])
+
+    def test_what_opens_and_closes_a_code_block(self):
+        tail = "## As-built\n"
+        for line in ("```a``` is code", "  ```a``` is code", "````a``` b```` is code", "```a` b", "``` ```"):
+            self.assertEqual(self.found_adr(adr("accepted").replace("Text.", line, 1)), [], line)
+            self.assertEqual(self.found(spec("approved", tail).replace("Text.", line, 1)), [], line)
+            self.assertEqual(self.found(spec("approved", tail, f"{line}\n## Limits\n")), ["unknown section: Limits"])
+        for block in ("```java\n## Limits\n```\n", "    ```\n## Limits\n    ```\n", "````\n```\n## Limits\n````\n",
+                      "```\n## Limits\n`````  \n", "~~~ a `b` ~~~\n## Limits\n~~~\n", "~~~\n```\n## Limits\n~~~\n",
+                      "```\n```a``` is code\n## Limits\n```\n", "```\n```java\n## Limits\n```\n"):
+            self.assertEqual(self.found(spec("approved", tail, block)), [], block)
+            self.assertEqual(self.found(spec("approved", tail, block, "## Limits\n")), ["unknown section: Limits"])
+        self.assertEqual(self.found(spec("approved", tail, "```\n## Limits\n")), [])
+
+    def test_code_in_the_instructions(self):
+        block = "```\n[x](gone.md)\n```\n"
+        self.write("CLAUDE.md", f"```a``` is code\n@AGENTS.md\n{block}")
+        self.assertEqual(self.check(), (0, "docs: OK\n"))
+        self.write("AGENTS.md", f"```a``` is code\n[a](docs/no.md)\n{block}")
+        self.assertEqual(self.check(), (1, "docs: PROBLEMS\n- AGENTS.md: docs/no.md does not exist\n"))
+        self.write("AGENTS.md", "~~~ a `b` ~~~\n[x](gone.md)\n~~~~\n```\n```a``` is code\n[x](gone.md)\n```\n")
+        self.assertEqual(self.check(), (0, "docs: OK\n"))
+
+    def test_order_and_twice(self):
+        for status in ("draft", "approved"):
+            wrong = self.found(spec(status, "## As-built\n\n## Plan\nText.\n", without=["Plan"]))
+            self.assertEqual(len(wrong), 1)
+            self.assertTrue(wrong[0].startswith("sections are not in order: Problem, Context, Architecture"), wrong)
+            self.assertTrue(wrong[0].endswith("Gates, As-built, Retrospective, Token Usage (all phases)"), wrong)
+            self.assertEqual(self.found(spec(status, "## Gates\nText.\n\n## As-built\n")),
+                             ["section appears twice: Gates"])
+
+    def test_sections_that_a_status_requires(self):
+        few = [name for name in TEXT if name != "Problem"]
+        missing = [f"missing section: {name}" for name in few + ["As-built"]]
+        self.assertEqual(self.found(spec("draft", "## Rollout\n<!-- x -->\n", without=few, tier="large")), [])
+        self.assertEqual(self.found(spec("approved", without=few)), missing)
+        self.assertEqual(self.archived(spec("built", without=few)), missing + ["missing section: Retrospective"])
+        self.assertEqual(self.archived(spec("superseded", without=few, front="superseded-by: TRA-2\n")), [])
+        for empty in ("", "<!-- one\ntwo -->\n"):
+            self.assertEqual(self.found(spec("approved", "## As-built\n", without=["Plan"]).replace(
+                "## Acceptance", f"## Plan\n{empty}## Interfaces\n{empty}## Acceptance")),
+                ["empty section: Plan", "empty section: Interfaces"])
+            self.assertEqual(self.archived(spec("built", f"## As-built\n{empty}## Retrospective\n{empty}")),
+                             ["empty section: As-built", "empty section: Retrospective"])
+
+    def test_large_needs_a_rollout(self):
+        self.assertEqual(self.found(spec("draft", tier="large")), [])
+        self.assertEqual(self.found(spec("approved", "## As-built\n", tier="large")), ["missing section: Rollout"])
+        self.assertEqual(self.archived(spec("built", *BUILT, tier="large")), ["missing section: Rollout"])
+
+    def test_gaps_are_not_open_questions(self):
+        gap = "- AC4 is not done.\n"
+        text = spec("built", *BUILT)
+        for questions in (gap, f"None\n{gap}", "None yet: who pays?\n", f"```\n{gap}```\n"):
+            self.assertEqual(self.archived(text.replace("## Gates", f"## Open questions\n{questions}\n## Gates")),
+                             ["Open questions: not empty; settle them or let the user accept them elsewhere"])
+        accepted = text.replace("## Gates", "## Open questions\nNone\n\n## Gates").replace(
+            "As planned.\n", f"As planned.\n\n### Accepted gaps\n{gap}")
+        self.assertEqual(self.archived(accepted), [])
+
+    def test_legacy(self):
+        def old(status):
+            return f"---\nticket: TRA-1\nstatus: {status}\nstructure: legacy\n---\n## Verification\n"
+        self.assertEqual(self.archived(old("built")), [])
+        self.assertEqual(self.archived(old("superseded")), [])
+        self.assertEqual(self.found(old("built")), ["is built but not archived; run /wf-close"])
+        self.assertEqual(self.archived(old("built").replace("ticket: TRA-1\n", "")),
+                         ["frontmatter: ticket is not filled in"])
+        for status in ("draft", "approved"):
+            self.assertEqual(self.found(spec(status, "## As-built\n", front="structure: legacy\n")),
+                             ["frontmatter: structure is legacy, which only a built or superseded one may be"])
+        self.assertEqual(self.archived(spec("built", *BUILT, front="structure: old\n")),
+                         ["frontmatter: structure is 'old', not legacy"])
+
+    def test_frontmatter(self):
+        good = spec("approved", "## As-built\n")
+        cases = [
+            ("title: One\n", "", "frontmatter: title is not filled in"),
+            ("title: One\n", 'title: ""\n', "frontmatter: title is not filled in"),
+            ("ticket: TRA-1", "ticket: <TICKET-ID>", "frontmatter: ticket is not filled in"),
+            ("updated: 2026-12-31", "updated:   # when", "frontmatter: updated is not filled in"),
+            ("tier: medium", "tier: small", "frontmatter: tier must be medium or large"),
+            ("status: approved", "status: Approved",
+             "status is 'Approved', not one of draft, approved, built, superseded"),
+            ("status: approved\n", "", "status is 'missing', not one of draft, approved, built, superseded"),
+        ]
+        for old, new, expected in cases:
+            self.assertEqual(self.found(good.replace(old, new)), [expected])
+        self.assertEqual(self.found(good.replace("tier: medium", "tier: medium   # medium | large")), [])
+        self.assertEqual(self.found(good.replace("\n", "\r\n")), [])
+        for value in ("", "superseded-by:\n", "superseded-by:    # the ticket\n"):
+            self.assertEqual(self.archived(spec("superseded", front=value)),
+                             ["frontmatter: superseded-by is not filled in"])
+
+    def test_placeholders_in_the_frontmatter(self):
+        for title in ("Keep latency < 5 ms", "Keep latency <5 ms", "Keep 3 < x and y > 4", '"a <= b: c -> d"',
+                      "Return List<String>", "Use `<dialog>` for questions", "<"):
+            self.assertEqual(self.found(spec("draft").replace("title: One", f"title: {title}")), [], title)
+            self.assertEqual(self.found_adr(adr("accepted").replace("title: Ids only", f"title: {title}")), [], title)
+        for title in ("<Feature name>", "Add <Feature name> to orders", '"<the decision>"', "Keep x < 5 for <orders>",
+                      "<...>"):
+            self.assertEqual(self.found(spec("draft").replace("title: One", f"title: {title}")),
+                             ["frontmatter: title is not filled in"], title)
+        self.assertEqual(self.found(spec("draft").replace("2026-12-31", "<YYYY-MM-DD>")),
+                         ["frontmatter: updated is not filled in"])
+
+    def test_placeholders_of_the_bundled_templates(self):
+        folder = os.path.join(SCRIPTS, "..", "skills", "wf-design", "references")
+        names = [os.path.join("templates", name) for name in sorted(os.listdir(os.path.join(folder, "templates")))]
+        self.assertEqual(len(names), 3)
+        for name in names + ["adr-template.md"]:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                text = handle.read()
+            text = text[text.index("---\ntitle:"):]
+            keys = ["title", "updated"] if name == "adr-template.md" else ["title", "ticket", "updated"]
+            found = self.found_adr(text) if name == "adr-template.md" else self.found(text)
+            self.assertEqual([line for line in found if line.startswith("frontmatter:")],
+                             [f"frontmatter: {key} is not filled in" for key in keys], name)
+
+    ADR_STATUSES = ("proposed", "accepted", "rejected", "deprecated", "superseded")
+
+    def found_adr(self, text):
+        return self.found(text, "docs/adr/3.md")
+
+    def test_adr_unknown_section_order_and_twice(self):
+        for status in self.ADR_STATUSES:
+            def one(*more, **kwargs):
+                return self.found_adr(adr(status, *more, front="superseded-by: ADR-2\n", **kwargs))
+            self.assertEqual(one("## Limits\nText.\n"), ["unknown section: Limits"])
+            self.assertEqual(one("```\n## Limits\n```\n"), [])
+            self.assertEqual(one("## Context\nText.\n", without=["Context"]),
+                             ["sections are not in order: Context, Decision, Alternatives, Consequences"])
+            self.assertEqual(one("## Consequences\nText.\n"), ["section appears twice: Consequences"])
+
+    def test_adr_sections_that_a_status_requires(self):
+        few = ["Context", "Alternatives", "Consequences"]
+        for status in self.ADR_STATUSES:
+            loose = status == "proposed"
+            front = "superseded-by: ADR-2\n"
+            self.assertEqual(self.found_adr(adr(status, front=front, without=few)),
+                             [] if loose else [f"missing section: {name}" for name in few])
+            self.assertEqual(self.found_adr(adr(status, front=front).replace("- y", "<!-- y -->")),
+                             [] if loose else ["empty section: Consequences"])
+
+    def test_adr_status_is_in_the_frontmatter(self):
+        missing = "status is 'missing', not one of proposed, accepted, rejected, deprecated, superseded"
+        good = adr("accepted")
+        self.assertEqual(self.found_adr(good), [])
+        self.assertEqual(self.found_adr(good.replace("\n", "\r\n")), [])
+        without = good.replace("status: accepted\n", "")
+        self.assertEqual(self.found_adr(without.replace("## Context\n", "- **Status:** accepted\n\n## Context\n")),
+                         [missing])
+        self.assertEqual(self.found_adr(without.replace("## Context\n", "## Status\naccepted\n\n## Context\n")),
+                         [missing, "unknown section: Status"])
+        self.assertEqual(self.found_adr(adr("Accepted")), [missing.replace("missing", "Accepted")])
+
+    def test_adr_frontmatter(self):
+        good = adr("accepted")
+        for key, line in (("title", "title: Ids only\n"), ("updated", "updated: 2026-12-31\n")):
+            self.assertEqual(self.found_adr(good.replace(line, "")), [f"frontmatter: {key} is not filled in"])
+        self.assertEqual(self.found_adr(good.replace("title: Ids only", 'title: "Ids: only"')), [])
+        for front in ("", "superseded-by:   # the ADR\n"):
+            self.assertEqual(self.found_adr(adr("superseded", front=front)),
+                             ["frontmatter: superseded-by is not filled in"])
+        self.assertEqual(self.found_adr(adr("accepted", front="structure: old\n")),
+                         ["frontmatter: structure is 'old', not legacy"])
+
+    def test_adr_legacy(self):
+        for status in self.ADR_STATUSES:
+            text = f"---\nstatus: {status}\nstructure: legacy\n---\n# A\n\n**Rule:** Do it.\n\n## Status\n"
+            self.assertEqual(self.found_adr(text), [])
+            self.assertEqual(len(self.found_adr(text.replace(f"status: {status}", "status: done"))), 1)
+
+    def test_which_files_are_specs(self):
+        self.assertIn("status is 'missing', not one of draft, approved, built, superseded",
+                      self.found("# One\n", "docs/specs/b2b/b2b-1-one.md"))
+        notes = "docs/specs/notes.md"
+        self.assertIn("frontmatter: ticket is not filled in", self.found("---\nstatus: draft\n---\n", notes))
+        self.assertIn("status is 'missing', not one of draft, approved, built, superseded",
+                      self.found("---\nticket: TRA-1\n---\n", notes))
+        self.assertEqual(self.found("---\ntitle: Notes\n---\n## Limits\n", notes), [])
+
+
+class ThisRepoTests(RepoCase):
+
+    def test_the_docs_check_passes(self):
+        self.repo = os.path.abspath(os.path.join(SCRIPTS, "..", ".."))
+        self.assertEqual(self.script("check-docs.py", "--spec-dir", "docs/specs"), (0, "docs: OK\n"))
 
 
 if __name__ == "__main__":

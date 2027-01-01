@@ -249,7 +249,7 @@ Chunk notes: one chunk.
   one shows up.
 - Changed by CW-8 (docs/specs/archive/cw/cw-8-lean-init.md): the Jira setup moved from `/wf-init` to `phiwer/references/jira-setup.md`.
 
-## Open questions
+### Accepted gaps
 - AC4 and AC5 are unchecked, see As-built.
 - Transition by name saves the name of the transition that the user picked, and compares it with the ticket's status. When the two
   names differ, a ticket that is there already is not recognised. Found by the build review, not fixed.
@@ -258,7 +258,7 @@ Chunk notes: one chunk.
 
 ## Retrospective
 - **Gaps:** the implementer found three small ones (an ID given after a declined offer, a failed `getIssue` during a move, no
-  recommended answer in `/wf-init`). The build review found the two under Open questions; the goldfish rounds had not.
+  recommended answer in `/wf-init`). The build review found the two under Accepted gaps; the goldfish rounds had not.
 - **Went well:** one chunk, one review pass, no stop. The old prompts were kept to see the later test assertions fail too.
 - **To change:** WF-1 was also closed without a run against a real Jira, so the integration rests on reading alone.
 - Seen once: a design that shows a value "so that the user notices" an error, and acts on it without a pause.

@@ -8,11 +8,12 @@
 <spec dir>/<prefix>/<file> goes to <spec dir>/archive/<prefix>/<file>, with its <ticket>-assets
 folder. Links and paths to it in the repo's Markdown files are rewritten, and so are the relative links
 inside it. A spec that is not finished is refused: its status must be built or superseded and, for a
-single doc, As-built and Retrospective must be filled in. Nothing is committed; the changed files are
-printed. Run it from the repo root. Exit codes: 0 done, 2 refused or not possible. Stdlib only.
+single doc, its frontmatter and sections must be as check-docs.py defines them for that status; a built
+one that closes cannot have `structure: legacy`. Nothing is committed; the changed files are printed. Run it from the repo root. Exit codes: 0 done, 2 refused or not possible. Stdlib only.
 """
 import argparse
 import glob
+import importlib.util
 import os
 import posixpath
 import re
@@ -20,6 +21,11 @@ import subprocess
 import sys
 
 DONE = ("built", "superseded")
+
+_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check-docs.py")
+_spec = importlib.util.spec_from_file_location("check_docs", _path)
+docs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(docs)
 
 
 class Refused(Exception):
@@ -41,9 +47,13 @@ def front(text, key):
     return found.group(1) if found else ""
 
 
-def section(text, name):
-    found = re.search(rf"^## {name}[ \t]*\r?\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-    return re.sub(r"<!--.*?-->", "", found.group(1), flags=re.S).strip() if found else ""
+def structure_problems(text):
+    """What keeps a spec that closes out of the archive."""
+    problems = docs.structure_problems(text, "spec")
+    front = docs.split(text)[0]
+    if front.get("status") == "built" and front.get("structure") == "legacy":
+        problems.append("structure: legacy is only for specs that were finished before this structure")
+    return problems
 
 
 def norm(path):
@@ -64,9 +74,9 @@ def plan(doc, spec_dir, restore, strict):
     if not restore:
         if status not in DONE:
             raise Refused(f"{doc}: status is {status or 'missing'}, not built or superseded")
-        missing = [n for n in ("As-built", "Retrospective") if strict and not section(text, n)]
-        if missing:
-            raise Refused(f"{doc}: {' and '.join(missing)} not filled in")
+        problems = structure_problems(text) if strict else []
+        if problems:
+            raise Refused("\n- ".join([f"{doc} has problems:"] + problems))
     folder = f"{spec_dir if restore else archive}/{ticket.split('-')[0].lower()}"
     moves = [(doc, f"{folder}/{posixpath.basename(doc)}")]
     assets = f"{posixpath.dirname(doc)}/{ticket.lower()}-assets"

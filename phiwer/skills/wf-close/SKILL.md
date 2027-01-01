@@ -61,8 +61,8 @@ in the same session, so items 1 and 2 are done. The Jira check is not skipped: `
 `{base}` is the default branch: `git symbolic-ref --quiet refs/remotes/origin/HEAD | sed 's@^refs/remotes/@@'`, else
 `origin/main`, `main` or `master`.
 
-**Gaps and findings are the user's call:** fix them now, or accept them and record them under Open questions. This session
-edits no code.
+**Gaps and findings are the user's call:** fix them now, or accept them and record them in As-built under `### Accepted gaps`. This session
+edits no code. That heading is the last heading in As-built: every later line for As-built goes above it.
 
 - **Small:** one fresh implementer fixes all of them, before Step 2, because it accepts only a doc with
   `status: approved`. Commit the doc alone first if you changed it. Write the gaps to
@@ -88,20 +88,21 @@ edits no code.
 
 ## Step 2: Make the doc true
 
-- Fill in As-built: deviations from the plan and why, anything a future reader would otherwise
+- Fill in As-built, above `### Accepted gaps` if it is there: deviations from the plan and why, anything a future reader would otherwise
   be misled by. If a chunk is `done` with a commit but not ticked, tick it, and take over the `Deviation:`, `Not seen failing:`
   and `Gap:` lines of its commit message. Remove nothing from Alternatives. If what was built differs from a C4 diagram, correct the
   diagram's source in the doc and say so in As-built.
 - Set `status: built`, bump `updated:`.
 - **Earlier specs.** For each spec the doc's Context lists under Earlier specs as superseded by
-  this ticket, set its `status: superseded` and add `superseded-by: {TICKET}` to its
-  frontmatter. For each one this ticket changes in part, add a line to its As-built:
+  this ticket, set its `status: superseded` and `superseded-by: {TICKET}` in its
+  frontmatter. For each one this ticket changes in part, add a line to its As-built, above `### Accepted gaps` if it is there:
   `Changed by {TICKET} ({doc path}): <what changed>`. Edit nothing else in them: they are
   history. Archived ones are edited where they are; their status says whether they still hold.
 
 ## Step 3: Retrospective (short, in the doc)
 
-Append a `## Retrospective` section to the doc, at most ~15 lines:
+The doc has one `## Retrospective` section, directly after As-built, at most ~15 lines. If there is one from an
+earlier close, extend it and never add a second. It says:
 - **Goldfish/implementer gaps:** what the doc missed that a STOPPED, a doc gap or a review
   finding exposed, and at which stage it was caught.
 - **What went well / what to change** in the process, each traced to a cause.
@@ -183,7 +184,8 @@ committing.
    python3 "{SKILL_DIR}/../../scripts/archive-spec.py" "{doc path}" --spec-dir "{specDir}"
    ```
    It moves the spec and its assets to `{specDir}/archive/{prefix}/` and corrects the links to them. It refuses a
-   spec without `status: built`, As-built or Retrospective: complete that and run it again. Earlier specs that
+   spec without `status: built`, with a problem in its frontmatter or sections, or, when it is `built`, with `structure: legacy`, and names
+   what is wrong: correct that and run it again. Earlier specs that
    this ticket superseded are archived the same way if they are not yet. Use the new path as `{doc path}` from
    here on, in the pull request too, and commit every file it printed.
 2. Commit the doc, rule, roadmap and ledger changes following the project's commit rules (one

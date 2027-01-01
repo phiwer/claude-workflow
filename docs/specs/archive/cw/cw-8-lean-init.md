@@ -259,7 +259,7 @@ The skill stops at once outside a git repository, and in a linked worktree, wher
 - Second review fix: the test for "after the last answer" expects that rule as a sentence of its own; it asserts the same rule.
 - Second review fix: one test was replaced by `test_every_run_names_a_guardrail_with_another_spec_folder`, and `test_the_docs_check_is_copied_only_when_it_is_chosen` was added.
 
-## Open questions
+### Accepted gaps
 - "Keep everything" stops without naming a `--spec-dir` in `guardrails.json` that differs from `specDir`, although the Plan says "in every run".
   Found in review pass 3 and accepted by the user on 2026-12-31: rare, and every run that changes something names it.
 - A yes to Jira and "Change something" were not tried in a real session.

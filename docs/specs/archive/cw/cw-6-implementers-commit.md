@@ -329,9 +329,6 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - [x] Chunk 3: The context file belongs to the token script
 - Build review: CLEAN after 2 pass(es) on 0363b0972abdc2b5ddc1de1e7d936235e2e7d235..1c6300d0034fcb02c6568023f10049cc02798f6e; unittest (202 tests), check-docs.py, check-spec.py green; main: not checked: git fetch was refused by the remote, not behind the local origin/main
 
-## Open questions
-- AC14 and AC15 are not done. The user accepted on 2026-12-31 to close the ticket without them and to do both later. Until AC15 is judged, 6.0.0 is not released (Rollout).
-
 ## Gates
 - [x] 1. Problem stated and agreed
 - [x] 2. Assumptions challenged
@@ -369,6 +366,9 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - Close: AC1 to AC13, AC16 and AC17 have passing tests. Those of AC7 to AC13 check the text of the prompts, not that an agent follows it. No live build with this version was made.
 - Close: `git fetch` was refused, but GitHub's API showed that `origin/main` was up to date and the branch not behind it. The local `main` was merged after the review; it brought only the CW-10 entry in `ROADMAP.md`.
 - Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-6 ticked) and the token ledger.
+
+### Accepted gaps
+- AC14 and AC15 are not done. The user accepted on 2026-12-31 to close the ticket without them and to do both later. Until AC15 is judged, 6.0.0 is not released (Rollout).
 
 ## Retrospective
 - **Gaps:** the doc listed where the gate looks for a message, but not every way in which git gets one. The first implementer found `-C`, the build review `-m "$(cat <file>)"`, and

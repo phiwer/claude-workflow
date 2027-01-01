@@ -182,6 +182,8 @@ set it by hand (`"discoveryDir": "docs/ideas"`) to use another folder.
 All three have the same predefined sections: Problem, Context, Architecture decision, C4 diagrams, Plan,
 Interfaces, Rollout, Acceptance criteria, Boundaries, Implementation, Open questions, Gates and As-built.
 Interfaces and Open questions go away when they don't apply, and Rollout is required only for large tier.
+`/wf-close` adds Retrospective and Token Usage. The one definition, with the order and what each status requires, is
+`SPEC_SECTIONS` in [`check-docs.py`](phiwer/scripts/check-docs.py).
 
 - **Length.** A medium spec has at most 1,500 words and a large one 3,000, without diagrams, tables and code.
   `check-spec.py` warns when it is longer; then `/wf-design` proposes what to cut or how to split the ticket.
@@ -199,7 +201,8 @@ Interfaces and Open questions go away when they don't apply, and Rollout is requ
 
 Any other value is a path to a project template, relative to the repo root. It is read from the
 main checkout, so an untracked template also works from a worktree. A project template must
-keep the frontmatter, Gates, Alternatives, Implementation (with Chunk progress) and As-built.
+keep the frontmatter, Alternatives and Chunk progress. It has every section that `SPEC_SECTIONS` requires from
+`approved`, in that order, and no unknown ones: other content goes under a `###` heading in one of them.
 The bundled templates give structure only; project conventions belong in `CLAUDE.md` and
 `.claude/rules/`, which every phase already follows. `/wf-init` recommends a template from the
 detected stack.
@@ -478,8 +481,21 @@ python3 .claude/checks/check-docs.py --adr-dir docs/adr --spec-dir docs/specs
 ```
 
 It fails when `AGENTS.md` or `CLAUDE.md` has more than 200 lines (`--max-lines`) or a link to a missing file, when
-`CLAUDE.md` does not import `AGENTS.md`, when an ADR has no valid status, and when a finished spec is not
-archived. An accepted ADR without a `**Rule:**` line is a warning, or a failure with `--require-rule`. The
+`CLAUDE.md` does not import `AGENTS.md`, when a finished spec is not archived, and when a spec or an ADR has a problem
+in its structure:
+
+- **Frontmatter.** Both kinds have `title`, `status`, `updated` and, when superseded, `superseded-by`; a spec also has
+  `ticket` and `tier`. The status is written in lower case: `draft`, `approved`, `built` or `superseded` for a spec,
+  `proposed`, `accepted`, `rejected`, `deprecated` or `superseded` for an ADR. An ADR's status in a list or a
+  `## Status` section does not count.
+- **Sections.** Those of a spec are under [Config](#config). An ADR has Context, Decision, Alternatives and Consequences, in
+  that order. Unknown sections, a wrong order and a section that is there twice fail at any status; missing and
+  empty ones fail unless the status is `draft` or `proposed`, or `superseded` for a spec.
+- **Older files.** With `structure: legacy` in the frontmatter, the sections are not checked, only the status, the rule of an
+  ADR, and the ticket and place of a spec. A spec may have it only when it is `built` or `superseded`, and `/wf-close`
+  refuses it in a `built` spec that it archives.
+
+An accepted ADR without a `**Rule:**` line is a warning, or a failure with `--require-rule`. The
 [ADR template](phiwer/skills/wf-design/references/adr-template.md) has that line; `/wf-design` shows it when
 it lists the ADRs.
 

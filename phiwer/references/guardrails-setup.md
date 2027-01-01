@@ -14,8 +14,8 @@ list, cheapest first: compile, then architecture tests or lint, then tests. Each
 
 ## Docs check
 
-It keeps `AGENTS.md` and `CLAUDE.md` short and their links alive, checks the status of ADRs, and finds finished specs that
-are not in the archive.
+It keeps `AGENTS.md` and `CLAUDE.md` short and their links alive, checks the frontmatter and the sections of every ADR and
+spec, and finds finished specs that are not in the archive.
 
 Before the question, run the plugin's `check-docs.py` first, from the root of the repo:
 
@@ -38,6 +38,8 @@ the docs check only when it passes: with an old problem in it, every build would
   first in `checks`, with the same options as in the run. For finished specs outside the archive, also give the command
   that moves them:
   `python3 "{SKILL_DIR}/../../scripts/archive-spec.py" --all --spec-dir "{specDir}"`.
+  For ADRs, and for `built` or `superseded` specs, from before this structure, say that the line `structure: legacy` in the
+  frontmatter turns the check of their sections off. Their `status` still has to be in the frontmatter, in lower case.
 
 ## Paths
 

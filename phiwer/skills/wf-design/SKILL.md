@@ -158,8 +158,10 @@ For medium and large:
    born on the feature branch.
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
    headings and frontmatter only, `status: draft`. Read `references/writing-a-spec.md` first: the
-   sections are predefined, and the spec has a word limit. If a project template lacks one of the
-   sections that are always there, add it as in `references/templates/default.md`.
+   sections are predefined, and the spec has a word limit. If a project template lacks a
+   section that `SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py` requires, add it as in
+   `references/templates/default.md`. If it has one that is not in there, put that content under a `###` heading in
+   the section where it fits best, and tell the user.
 4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
    every label, arrow and annotation into the doc's Context section. Chat images don't survive
    the session; the transcription is what the Goldfish and implementer will see.

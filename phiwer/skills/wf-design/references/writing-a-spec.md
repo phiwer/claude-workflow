@@ -29,10 +29,13 @@ After each review round, read the whole spec once and cut before you dispatch th
 
 ## Sections
 
-- **Always:** Problem, Context, Architecture decision, C4 diagrams, Plan, Acceptance criteria,
-  Boundaries, Implementation, Gates, As-built. **For large:** Rollout.
-- **Only when they apply:** Interfaces, Rollout, Open questions, and the ones a template marks optional.
-- Keep the names and the order. A project's own sections may stand anywhere between them.
+The names, their order, and from which status each section is required are defined in one place:
+`SPEC_SECTIONS` in `{SKILL_DIR}/../../scripts/check-docs.py`. The template already has the ones for its
+kind of project.
+
+- Keep the names and the order. A section that is not in the definition is refused, at any status.
+- Content of your own, or of the project, goes under a `###` heading in the section where it fits best.
+- An optional section that doesn't apply goes away; one that stays holds text.
 
 ## Check
 

@@ -334,6 +334,45 @@ class RemovedPartsTest(unittest.TestCase):
         self.assertGreater(found, 0)
 
 
+class SpecStructureTest(unittest.TestCase):
+    """What the skills write into a spec keeps to the sections that check-docs.py defines."""
+
+    CLOSE = "skills/wf-close/SKILL.md"
+
+    def step(self, number):
+        found = re.search(rf"^## Step {number}:.*?(?=^## |\Z)", read(self.CLOSE), re.S | re.M)
+        return one_line(found.group(0))
+
+    def test_accepted_gaps_go_into_as_built(self):
+        self.assertRegex(self.step(1), r"accept them and record them in As-built under `### Accepted gaps`")
+        self.assertNotIn("Open questions", self.step(1))
+
+    def test_later_lines_go_above_the_accepted_gaps(self):
+        self.assertRegex(self.step(1), r"last heading in As-built[^.]*later[^.]* goes above it")
+        self.assertRegex(self.step(2), r"Fill in As-built, above `### Accepted gaps`")
+        self.assertRegex(self.step(2), r"add a line to its As-built, above `### Accepted gaps`")
+        self.assertRegex(one_line(read("skills/wf-build/SKILL.md")),
+                         r"`Not seen failing:` goes into As-built, above `### Accepted gaps`")
+
+    def test_there_is_one_retrospective(self):
+        text = self.step(3)
+        self.assertRegex(text, r"one `## Retrospective` section, directly after As-built")
+        self.assertRegex(text, r"extend it[^.]*never add a second")
+        self.assertNotIn("Append a", text)
+
+    def test_the_archive_step_names_what_is_refused(self):
+        text = self.step(7)
+        for part in ("`status: built`", "problem in its frontmatter or sections", "`structure: legacy`"):
+            with self.subTest(part):
+                self.assertIn(part, text)
+
+    def test_a_project_template_keeps_to_the_definition(self):
+        for skill in ("wf-design", "wf-init"):
+            with self.subTest(skill):
+                self.assertRegex(one_line(read(f"skills/{skill}/SKILL.md")),
+                                 r"project[^#]*`SPEC_SECTIONS`[^#]*`###` heading")
+
+
 class InitTest(unittest.TestCase):
     """/wf-init asks for the settings and writes them; the setups of Jira and the guardrails are references."""
 
