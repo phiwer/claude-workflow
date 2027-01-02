@@ -2,6 +2,18 @@
 
 Newest first. A new project can skip this page.
 
+## Coming from 7.12 or earlier
+
+From 7.13.0 the [token ledger](configuration.md#token-ledger) alone says what was counted, and it also gets the last steps of each phase.
+
+1. **Before the update,** finish your open sessions or run `/clear` in them. A session that recorded before the update and goes on
+   after it counts twice.
+2. **Delete the old side files by hand,** if you have them. Nothing reads or deletes them any more.
+   They are `token-session-*.json` and `*context.json`, in `.claude/workflow/` and in `.git/phiwer-workflow/` of the main checkout.
+
+Existing ledger rows stay as they are, and older files get the new columns with the next record. If a script of your own calls
+`record-token-usage.py`, take out `--context` and `--cleanup`, which are gone.
+
 ## Coming from 7.9 or earlier
 
 From 7.10.0 the commit gate reads which files need no pass from `freePaths` in `.claude/guardrails.json`, no longer from `specDir` and

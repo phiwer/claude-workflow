@@ -75,7 +75,7 @@ after about a month, so do it soon):
 
 ```bash
 python3 phiwer/scripts/record-token-usage.py --mode detail --session <session-id> \
-  --phase wf-build --ticket <TICKET> --context unused --ledger-dir <specDir>/token-ledger
+  --phase wf-build --ticket <TICKET> --ledger-dir <specDir>/token-ledger
 ```
 
 ## Decision rule

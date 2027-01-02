@@ -110,11 +110,11 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 ## Step 3: Record and close
 
 1. **Token usage.** `{phase-key}` is `wf-build` if the `phase` column of this worktree's `{specDir}/token-ledger/{TICKET}.csv`
-   lacks it, else the next number (`wf-build-s2`, `-s3`), also for a second recording in one session:
+   lacks it, else the next number (`wf-build-s2`, `-s3`), also for a second recording:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    ```
-   If it fails, say so, go on. Commit only the ledger, by name (`{TICKET} Record token usage`).
+   If it fails, say so, go on. Commit only the ledger and every other it printed, by name (`{TICKET} Record token usage`).
 2. Show: chunks built, commits, verdict, passes, accepted Minors, test result, what is left to the user.
 3. **Close** when the review is CLEAN and nothing is left for the user. After a short build, close at once: read
    `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. In that file

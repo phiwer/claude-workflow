@@ -37,12 +37,11 @@ looked. Then finish it here, and use none of this skill's other steps:
    If `roadmapFile` is set and the file has an entry for the ticket, mark it complete in the same commit, unless item 1 did. On the
    default branch, ask first whether to create a branch, as in "Commit the design" in Step 3.
    **Tokens,** only when the user chose or asked for it: run this just before the commit, and put
-   `{specDir}/token-ledger/{TICKET}.csv` in it. With guardrails, when the ledger is not under `freePaths`, run the
-   command of item 1 once more after recording; otherwise that file needs no new run. If it fails or
+   `{specDir}/token-ledger/{TICKET}.csv` in it, and every other ledger that the record printed. With guardrails, when the
+   ledger is not under `freePaths`, run the command of item 1 once more after recording; otherwise it needs no new run. If it fails or
    writes no file, go on without it. Record once: when the commit is refused and tried again, keep the rows that are there.
    ```bash
    python3 "{PLUGIN_ROOT}/scripts/record-token-usage.py" --phase small --ticket "{TICKET}" --ledger-dir "{specDir}/token-ledger"
-   python3 "{PLUGIN_ROOT}/scripts/record-token-usage.py" --cleanup --ticket "{TICKET}"
    ```
 4. **Pull request:** follow `{PLUGIN_ROOT}/references/pull-request.md`. "Why" and "What" come from this
    conversation.
