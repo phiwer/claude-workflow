@@ -1,7 +1,7 @@
 ---
 title: The ledger counts the whole phase
 ticket: CW-38
-status: approved
+status: built
 superseded-by:       # set by /wf-close of the ticket that replaces this one
 tier: medium         # medium | large
 implementer: opus    # sonnet | opus. opus for a large or subtle ticket; see /wf-design Step 7.
@@ -291,3 +291,15 @@ Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 re
 - Not seen failing: SharedSessionTests.test_a_total_without_a_ledger_says_so: the old script did this too, the test keeps it
 - Deviation: wf-build says "also for a second recording" without "in one session", to stay under the byte limit of test_plugin.py
 - Deviation: test_the_tokens_are_recorded_before_the_commit_and_leave_no_context_file is now called test_the_tokens_are_recorded_before_the_commit, and test_no_skill_passes_the_context_file_for_a_ticket is now test_no_text_has_a_context_file_or_a_total_row, which also covers wf-discover
+- The release is 7.13.0: `main` was at 7.12.2 when chunk 3 was built.
+- What the implementers found unsaid is now under Interfaces and details: which of two rows with the same `counted_until`
+  is the last, a verdict in a later line of a counted response, a missing argument (exit code 2), and how far a record
+  without `--ledger-dir` counts. A conflict between two branches that added the same tail is covered by "a row that stands
+  in both stays once". The diagrams are unchanged.
+
+### Retrospective
+- **Gaps:** no chunk stopped and the review was clean in one pass. The doc left four behaviours at the edges of the script
+  unsaid (see above); the implementer of chunk 2 filled them in and reported each.
+- **Went well:** three chunks, each checked and committed by its implementer. The new reader was compared with the old one
+  on the 816 transcripts of this machine, with the same totals, models and outcomes.
+- **To change:** the byte limit of `test_plugin.py` made chunk 3 shorten a phrase of `/wf-build` that said more.

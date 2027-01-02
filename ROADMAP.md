@@ -206,7 +206,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `commits: <n>`, and let `--cleanup` remove its temp files (five `*-pr.md` of small tickets are left in
   `.claude/workflow/`). Decide how far to look (`git log --all --grep`, `for-each-ref`), and whether a newer copy on a
   branch gives a `hint:` line or changes the state. Needs CW-34 and CW-36.
-- [ ] **CW-38** (medium): the ledger counts the whole phase, and each response once. (1) Each skill records before its last
+- [x] **CW-38** (medium): the ledger counts the whole phase, and each response once. (1) Each skill records before its last
   steps (`/wf-close` Step 6 before Step 7, `/wf-design` Step 8 item 1, `/wf-build` Step 3 item 1), and what follows is in
   no row: about a quarter of the tokens of the 23 recorded sessions, and most of a close (the `wf-close` row of CW-5 has
   104,599 tokens, and 1.68M follow it). `docs/guide/configuration.md` says "main session plus every subagent", and the
@@ -321,8 +321,8 @@ when the ticket starts; a small ticket has no spec in the repo.
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-38, CW-45, CW-47, CW-48
-- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39 (after CW-38),
+- **Wave 1 (ready now):** CW-31, CW-45, CW-47, CW-48
+- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39,
   CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 
