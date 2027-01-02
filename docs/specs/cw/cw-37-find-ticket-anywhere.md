@@ -276,6 +276,16 @@ Settled in chunk 3:
 - An own worktree whose folder is missing counts as broken too, so `worktree merged: no`; a broken one is found by its name or by the `Workflow:` lines of its branch.
 - When the squash itself resolved a conflict with the base, the merge test conflicts too, and the worktree counts as not merged.
 
+Settled in chunk 4:
+- The version is 7.17.0 and not 7.16.0, since main already has 7.16.0; merge main before the version check runs.
+- `elsewhere.md` also offers "Stop", since without a `here:` line there would be only one option to choose.
+- With `next: ask the user` the skill does not offer to go to the branch, and stops when there is no `here:` line.
+- When `elsewhere` comes back with the same `next:` after the command ran, the skill shows the lines and stops, so that it does not loop.
+- With `spec in base: yes`, what an interrupted close left uncommitted cannot just stay, since no commit follows; the user chooses for it too.
+- `spec in base: not checked` counts as no, so the close goes on from Step 6.
+- `--pr-open` in /wf-close is also given when the pull request is merged, since its text is not needed any more.
+- The manual part of AC9, to stop a close after its first commit and run it again, was not done here.
+
 ## Chunks
 - **Impact:** `_table_rows()`: used by `check-spec.py` and both parsers in `run-guardrails.py`, chunk 1. `progress_lines()`: also in
   `close-check.py`, same signature, chunk 1. `worktrees()`: used three times in `close-check.py`, which needs the main checkout first and only
@@ -306,7 +316,7 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 - [x] Chunk 1: Sections without code blocks
 - [x] Chunk 2: Copies on branches (attempts: 2)
 - [x] Chunk 3: Merged by squash, clean-up without a spec
-- [ ] Chunk 4: Skills and guide
+- [x] Chunk 4: Skills and guide (attempts: 2)
 
 ## As-built
 
@@ -322,3 +332,5 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 - Not seen failing: BranchTests.test_cw37_git_calls_do_not_grow_with_the_branches: the old code read no branches; it fails with one git call for each branch.
 - Deviation: the usage line that an unknown option prints does not name `--here`, because an existing test quotes the line and the doc does not let it change; the docstring names it.
 - Deviation: `--cleanup` sets GIT_NO_LAZY_FETCH, since the merge test would fetch missing content in a partial clone; such a worktree then counts as not merged.
+- Deviation: sentences in other steps of wf-close/SKILL.md are shorter, such as the reasons in the intro and in Steps 2, 5 and 7, to stay under its cap of 17,000 bytes.
+- Deviation: the rule that `spec in base: yes` skips the token record and items 1 to 4 of Step 7 stands at the top of Step 6 and not in Step 0, because an existing test forbids Step 7 in Step 0.
