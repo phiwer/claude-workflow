@@ -180,7 +180,7 @@ this up in the ledgers of every worktree and of all local and remote-tracking br
 **A merge conflict in a ledger** is possible when two branches add rows to the same file. Keep the rows of both sides, and a row that
 stands in both only once.
 
-**To add up ledgers yourself,** sum `phase_total`. Ledgers from before 7.13.0 can also have rows with the phase
+**To add up ledgers yourself,** sum `phase_total`. Ledgers from before 7.14.0 can also have rows with the phase
 `ALL_PHASES_TOTAL`, which repeat the sum of the others: leave those out.
 
 A small ticket is recorded just before its commit, unless you say not to. Its phase is `small`.

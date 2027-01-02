@@ -92,7 +92,7 @@ form, and tries again. You don't have to do anything. All variants are in the
 - You commit changes to `.claude/guardrails.json` yourself, outside Claude.
 
 It guards against carelessness, not against an attack: commits that a script or `git merge` makes are not seen. See the
-[limits](guardrails-reference.md#limits).
+[limits](../../phiwer/references/guardrails.md#limits).
 
 ## Start small
 
