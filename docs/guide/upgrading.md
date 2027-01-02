@@ -2,9 +2,9 @@
 
 Newest first. A new project can skip this page.
 
-## Coming from 7.8 or earlier
+## Coming from 7.9 or earlier
 
-From 7.9.0 the commit gate reads which files need no pass from `freePaths` in `.claude/guardrails.json`, no longer from `specDir` and
+From 7.10.0 the commit gate reads which files need no pass from `freePaths` in `.claude/guardrails.json`, no longer from `specDir` and
 `roadmapFile` in `project-config.json`. Without the key, only `docs/specs/**` is free. This matters only with guardrails, and only if you have
 another spec folder or a roadmap:
 

@@ -37,7 +37,7 @@ makes outside Claude never reach it.
   `Workflow:` line is compared with `all`, any other with `state`. The next run in one of those modes removes the record first,
   and there is none when nothing changed. A changed file, a new file or a new commit after the pass makes it invalid, but for
   `state` a free file does not count; `git add` never does. A pass in chunk mode also records what it was for: the ticket in the
-  doc's frontmatter, and the chunk or `all`. A record from before 7.9.0 has no `all` and fits no `Workflow:` line.
+  doc's frontmatter, and the chunk or `all`. A record from before 7.10.0 has no `all` and fits no `Workflow:` line.
 - **The message.** A line `Workflow: <ID> chunk <n>` in the message needs the pass of that ticket and that
   chunk, and a line `Workflow: <ID> fix` one of that ticket with `--chunk all`. Each such line must fit. No file is free in such
   a commit, so one of only a spec or the roadmap needs the pass too. A commit

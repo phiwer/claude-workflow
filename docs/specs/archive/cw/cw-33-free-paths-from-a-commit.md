@@ -309,6 +309,8 @@ until the order in `judge()` changes.
 - Chunk 2: for a `Workflow:` line with nothing changed, the refusal keeps "no changed file needs a pass" and the advice about the missing line,
   as "Refusals" says. The doc gave no full new text for it.
 - Close: the code is as the C4 diagrams show, and every changed file is in the Chunks table.
+- Close: the version is 7.10.0, not 7.9.0: CW-28 took 7.9.0 while this ticket was built. `main` was merged after the review, without
+  conflicts; no reviewer read that merge.
 
 ### Retrospective
 - **Gaps:** no chunk stopped, and the build review was CLEAN. The implementers found what the design had not said: what `/wf-init` writes
