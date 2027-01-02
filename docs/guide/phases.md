@@ -46,11 +46,13 @@ Runs by itself after a short clean build; the command is there for after a long 
 
 | Tier | Typical | Ceremony |
 |---|---|---|
-| Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed. Guardrails and the pull request still apply. One code review is offered when more than two files change (tests not counted) or a risky path is touched |
+| Small | Clear bug fix, config change, local refactor | No doc; state the files and proceed. Before the commit, each thing that the ticket asks for is listed as done, or as left out with the reason; the list goes into the commit message, and the roadmap is ticked only when you agree to what is left out. Guardrails and the pull request still apply. One code review is offered when more than two files change (tests not counted) or a risky path is touched |
 | Medium | A feature within one module, an internal interface change | Doc, goldfish, critic optional |
 | Large | Public/cross-team APIs, migrations, security or money paths | Doc, goldfish, critic plus optional lens critics, higher implementer effort optional |
 
-Size by risk and blast radius, not lines of code. The readers of a design work in parallel, in
+Size by risk and blast radius, not lines of code. A tier in the roadmap is a proposal: a ticket that names more than three
+things to do, or changes more than four files, is proposed as medium or as two tickets. Tests, documentation of the
+change, the version and the roadmap do not count. The readers of a design work in parallel, in
 one round. A second one runs only if the fixes change what gets built, and there is no third: what is still open
 then goes to you.
 

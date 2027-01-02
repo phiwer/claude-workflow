@@ -55,7 +55,9 @@ In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
 1. Read the doc's Acceptance criteria and the last `- Build review:` line under Chunk progress,
    which `/wf-build` writes. `drift:` names what changed after the recorded range `{base-sha}..{head-sha}`, without the
    spec, its assets and the ledger. With `review: clean` and `drift: none`, don't re-run the review or the tests. If it
-   names files, do item 4 for `{head-sha}..HEAD` only. `drift: not reviewed` or `drift: not checked` counts as drift over
+   names files, do item 4 for `{head-sha}..HEAD` only, also when `merge after the review:` names them.
+   It is no drift: rerun the tests, unless the review line says they passed on it.
+   `drift: not reviewed` or `drift: not checked` counts as drift over
    the whole branch: do item 4.
 2. For each criterion, confirm it is covered: the test exists and asserts the stated behaviour. For a
    `(manual)` one, tell the user what to look at and ask for the result (AskUserQuestion). If they can't

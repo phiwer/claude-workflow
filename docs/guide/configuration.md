@@ -183,8 +183,7 @@ stands in both only once.
 **To add up ledgers yourself,** sum `phase_total`. Ledgers from before 7.13.0 can also have rows with the phase
 `ALL_PHASES_TOTAL`, which repeat the sum of the others: leave those out.
 
-A small ticket is recorded only if you want it: with the review that `/wf-design` offers for it, or when you ask. Its phase
-is `small`.
+A small ticket is recorded just before its commit, unless you say not to. Its phase is `small`.
 
 Before 5.1.0 every phase counted the whole session again, so older ledgers are too high for tickets
 whose phases shared a session.

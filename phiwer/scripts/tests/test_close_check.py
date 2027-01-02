@@ -190,6 +190,106 @@ class CloseCheckTests(unittest.TestCase):
         self.commit("Built", tree)
         self.assertEqual("not reviewed", self.one("drift"))
 
+    def test_a_merge_of_the_base_after_the_review_is_no_drift(self):
+        tree = self.built()
+        self.write("theirs.py")
+        self.commit("Other work")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge main", "main", cwd=tree)
+        merge = self.git("rev-parse", "HEAD", cwd=tree)
+        facts = self.facts()
+        self.assertEqual(["none"], facts["drift"])
+        self.assertEqual([f"{merge[:8]}, changed on both sides: none"], facts["merge after the review"])
+        self.write("src/b.py", root=tree)
+        self.commit("Later", tree)
+        self.assertEqual("src/b.py", self.one("drift"))
+
+    def test_a_merge_names_the_files_that_both_sides_changed(self):
+        tree = self.built()
+        self.write("src/a.py", "theirs\n")
+        self.commit("Other work")
+        subprocess.run(["git", "merge", "-q", "main"], cwd=tree, env=self.env, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE)
+        self.write("src/a.py", "one\ntwo\ntheirs\n", tree)
+        merge = self.commit("Merge main", tree)
+        facts = self.facts()
+        self.assertEqual(["none"], facts["drift"])
+        self.assertEqual([f"{merge[:8]}, changed on both sides: src/a.py"], facts["merge after the review"])
+
+    def test_a_merge_names_a_file_that_was_resolved_to_one_side(self):
+        for side in ("--ours", "--theirs"):
+            with self.subTest(side):
+                self.setUp()
+                tree = self.built()
+                self.write("src/a.py", "theirs\n")
+                self.commit("Other work")
+                subprocess.run(["git", "merge", "-q", "main"], cwd=tree, env=self.env, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE)
+                self.git("checkout", "-q", side, "--", "src/a.py", cwd=tree)
+                merge = self.commit("Merge main", tree)
+                self.assertEqual(f"{merge[:8]}, changed on both sides: src/a.py", self.one("merge after the review"))
+
+    def test_a_merge_names_a_file_that_was_edited_in_it(self):
+        tree = self.built()
+        self.write("theirs.py")
+        self.commit("Other work")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "main", cwd=tree)
+        self.write("theirs.py", "edited\n", tree)
+        merge = self.commit("Merge main", tree)
+        self.assertEqual(f"{merge[:8]}, changed on both sides: theirs.py", self.one("merge after the review"))
+
+    def test_a_merge_of_another_branch_is_drift(self):
+        tree = self.built()
+        other = self.worktree("other")
+        self.write("other.py", root=other)
+        self.commit("Other work", other)
+        self.git("merge", "-q", "--no-ff", "-m", "Merge other", "other", cwd=tree)
+        facts = self.facts()
+        self.assertEqual(["other.py"], facts["drift"])
+        self.assertNotIn("merge after the review", facts)
+
+    def test_drift_when_the_reviewed_commit_was_rewritten(self):
+        tree = self.built()
+        self.write("theirs.py")
+        self.commit("Other work")
+        self.git("rebase", "-q", "main", cwd=tree)
+        self.assertEqual("theirs.py", self.one("drift"))
+
+    def built_on_main(self):
+        """Built on the default branch, with other work between the design and the build."""
+        self.write(SPEC, spec(files=("src/a.py", "gone.py")))
+        self.commit("CW-5 Doc")
+        self.write("between.py")
+        self.commit("Other work")
+        self.write("src/a.py", "one\ntwo\n")
+        self.write("new.py")
+        self.commit("Do it\n\nWorkflow: CW-5 chunk 1")
+
+    def test_the_facts_of_a_ticket_that_was_built_on_the_default_branch(self):
+        self.built_on_main()
+        other = self.worktree("other")
+        self.write("other.py", root=other)
+        self.commit("Other work", other)
+        self.git("merge", "-q", "--no-ff", "-m", "Merge other", "other")
+        for pushed in (False, True):
+            with self.subTest(pushed=pushed):
+                if pushed:
+                    self.git("update-ref", "refs/remotes/origin/main", "main")
+                facts = self.facts()
+                self.assertEqual(["2 files, 3 insertions(+), 0 deletions(-)"], facts["diff"])
+                self.assertEqual(["new.py"], facts["not in the Chunks table"])
+                self.assertEqual(["gone.py"], facts["in the Chunks table, not changed"])
+
+    def test_an_option_that_is_not_known_is_refused(self):
+        self.closed()
+        kept = self.write(".claude/workflow/CW-5-commit.txt")
+        for args in (("CW-5", "--clean-up"), ("CW-5", "--cleanup", "--pr-opened"), ("-x", "CW-5")):
+            with self.subTest(args):
+                code, lines = self.run_script(*args)
+                self.assertEqual(2, code)
+                self.assertEqual([f"unknown option: {next(a for a in args if a in ('--clean-up', '--pr-opened', '-x'))}",
+                                  "usage: close-check.py <TICKET-ID> [--cleanup [--pr-open]]"], lines)
+        self.assertTrue(os.path.exists(kept))
+
     def test_ac3_the_chunks_table(self):
         self.built(files=("src/a.py", "src/*.md", "gone.py", "lib/**"), changes=("src/a.py", "src/b.py", "new.py"))
         facts = self.facts()
@@ -226,6 +326,7 @@ class CloseCheckTests(unittest.TestCase):
         self.write("AGENTS.md", f"# Rules\n\n{long}(WF-23)\n- [GIT-2] Cited. (CW-1)\n", tree)
         os.symlink("AGENTS.md", os.path.join(tree, "CLAUDE.md"))
         self.write("docs/specs/cw/cw-2-x.md", "---\nticket: CW-2\n---\nCW-1\n", tree)
+        self.write("docs/specs/archive/wf/wf-1-x.md", "---\nticket: WF-1\n---\nText.\n", tree)
         facts = self.facts()
         self.assertEqual(["WF-23 in CLAUDE.md: [GIT-1] Read the full ref of a branch, never the short name"],
                          facts["rule never cited"])
@@ -242,6 +343,7 @@ class CloseCheckTests(unittest.TestCase):
         tree = self.built()
         self.write("AGENTS.md", "- [GIT-1] Use the full ref. (see ARCH-3)\n- [GIT-2] Tag it. (see ARCH-3, WF-23)\n", tree)
         self.write(".claude/rules/arch.md", "- [ARCH-3] Refer by id. (see GIT-1)\n", tree)
+        self.write("docs/specs/archive/wf/wf-1-x.md", "---\nticket: WF-1\n---\nText.\n", tree)
         self.assertEqual(["WF-23 in AGENTS.md: [GIT-2] Tag it."], self.facts()["rule never cited"])
 
     def test_the_rule_facts_restore_the_current_folder(self):
