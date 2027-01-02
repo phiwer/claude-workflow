@@ -182,7 +182,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `README.md` and `docs/guide/quick-start.md`. Manual criterion: the same run with the new `hooks.json`. Needs CW-33.
   Outcome: the trial showed that the filter misses only a path to git, and `sh -c`, `bash -c` and `eval`. A second entry,
   `Bash(*/git *)`, starts the gate for the first; the others stay a limit. 2.1.294 lets the command go on, 2.1.295 refuses.
-- [ ] **CW-36** (small): `close-check.py` reports the ticket's own drift, and its facts on the default branch too.
+- [x] **CW-36** (small): `close-check.py` reports the ticket's own drift, and its facts on the default branch too.
   (1) `drift()` runs `git diff {head-sha} HEAD`, so a merge of `main` after the review counts: a replay of the close of
   CW-24 lists 17 files, none of them its own, and `/wf-close` Step 1 then asks for a review of them (As-built of CW-24: "No
   reviewer read that merge"). List the files of the first-parent commits that are no merges, and name a merge of the base

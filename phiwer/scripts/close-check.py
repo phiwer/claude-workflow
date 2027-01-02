@@ -2,11 +2,11 @@
 """Report the facts of a close: python3 close-check.py <TICKET-ID> [--cleanup [--pr-open]]
 
 Prints the lines of ticket.py and, when the ticket is `built`, the facts that /wf-close judges. A fact that
-fails says `not checked: <reason>`. The report writes nothing, does not use the network and always exits 0.
+fails says `not checked: <reason>`. The report writes nothing, does not use the network and exits 0.
 
 --cleanup is for a `closed` ticket: it deletes the ticket's temp files in every worktree and says which
 worktrees can go. It exits 1 in any other state, and when a file could not be deleted. It does not follow
-links, and removes no worktree. Stdlib only.
+links, and removes no worktree. An option that is not known is refused with exit code 2. Stdlib only.
 """
 import contextlib
 import csv
@@ -21,6 +21,8 @@ import sys
 MAX_TEXT = 60
 RULE_FILES = ["CLAUDE.md", "AGENTS.md", ".claude/rules/*.md"]
 TOKEN_TIMEOUT = 120
+OPTIONS = ("--cleanup", "--pr-open")
+USAGE = "usage: close-check.py <TICKET-ID> [--cleanup [--pr-open]]"
 
 
 def load(filename):
@@ -98,6 +100,34 @@ def nul_fields(root, args):
     return [field for field in out.split("\0") if field]
 
 
+def changed_between(root, start, end):
+    return nul_fields(root, ["diff", "--name-only", "--no-renames", "--no-relative", "-z", start, end, "--"])
+
+
+def first_parent_line(root, *revisions):
+    return rg.git_text(["rev-list", "--first-parent", *revisions, "--"], root).split()
+
+
+def own_work(root, start):
+    """(files, merges) of the first-parent commits after `start`: the files that they changed, and for each
+    merge of the base, whose files are not the ticket's, (commit, the files that both sides changed)."""
+    files, merges, base = set(), [], None
+    for commit in first_parent_line(root, f"{start}..HEAD"):
+        parents = rg.git_text(["rev-parse", f"{commit}^@"], root).split()
+        names = set(changed_between(root, parents[0], commit))
+        if len(parents) > 1:
+            base = base or base_ref(root)
+        if len(parents) > 1 and all(is_ancestor(root, parent, base) for parent in parents[1:]):
+            both = names.intersection(*(changed_between(root, parent, commit) for parent in parents[1:]))
+            for parent in parents[1:]:  # a conflict that was resolved to one side is equal to that parent
+                fork = rg.git_text(["merge-base", parents[0], parent], root)
+                both |= set(changed_between(root, fork, parents[0])) & set(changed_between(root, fork, parent))
+            merges.append((commit, both))
+        else:
+            files |= names
+    return files, merges
+
+
 # --- the facts -----------------------------------------------------------------------------
 
 class Ticket:
@@ -142,18 +172,45 @@ def drift(ticket):
     end = review_end(ticket.read_doc())
     if not end:
         return ["drift: not reviewed"]
-    names = nul_fields(ticket.root, ["diff", "--name-only", "--no-renames", "--no-relative", "-z", end, "HEAD", "--"])
-    return [f"drift: {shown(sorted(name for name in names if not ticket.is_own(name)))}"]
+    end = rg.git_text(["rev-parse", "--verify", f"{end}^{{commit}}"], ticket.root)
+    if end in first_parent_line(ticket.root, "HEAD"):
+        names, merges = own_work(ticket.root, end)
+    else:  # after a rebase or a merge of the ticket, its own commits cannot be told apart
+        names, merges = changed_between(ticket.root, end, "HEAD"), []
+
+    def others(files):
+        return shown(sorted(name for name in files if not ticket.is_own(name)))
+
+    return [f"drift: {others(names)}",
+            *(f"merge after the review: {commit[:8]}, changed on both sides: {others(both)}"
+              for commit, both in merges)]
+
+
+def build_start(ticket):
+    """The parent of the ticket's first chunk commit, or of its first commit when no chunk has one. Only for
+    a ticket whose commits are on the first-parent line of HEAD: else it came in with a merge."""
+    head = rg.git_text(["rev-parse", "HEAD"], ticket.root)
+    doc = tk.Doc((ticket.root, head, ""), ticket.spec_dir(), *os.path.split(ticket.doc), "")
+    commits = tk.ticket_commits(doc, ticket.id)
+    wanted = {commit for commit, chunks in commits.items() if chunks} or set(commits)
+    found = [commit for commit in first_parent_line(ticket.root, "HEAD") if commit in wanted]
+    if not found or len(found) < len(wanted):
+        raise NotChecked("already merged")
+    return rg.git_text(["rev-parse", "--verify", f"{found[-1]}^"], ticket.root)
 
 
 def changes(ticket):
-    """[(added, deleted, path)] from the merge base to HEAD."""
-    base = base_ref(ticket.root)
+    """[(added, deleted, path)] from the merge base to HEAD. When the base has HEAD already, as on the default
+    branch, those of the commits since the build began."""
+    base, own = base_ref(ticket.root), None
     if is_ancestor(ticket.root, "HEAD", base):
-        raise NotChecked("already merged")
-    start = rg.git_text(["merge-base", "HEAD", base], ticket.root)
+        start = build_start(ticket)
+        own, _ = own_work(ticket.root, start)
+    else:
+        start = rg.git_text(["merge-base", "HEAD", base], ticket.root)
     fields = nul_fields(ticket.root, ["diff", "--numstat", "--no-renames", "--no-relative", "-z", start, "HEAD", "--"])
-    return [tuple(field.split("\t", 2)) for field in fields]
+    rows = [tuple(field.split("\t", 2)) for field in fields]
+    return [row for row in rows if own is None or row[2] in own]
 
 
 def counted(number, word):
@@ -398,7 +455,10 @@ def cleanup(ticket, pr_open):
 
 def run(argv):
     """(lines, exit code)."""
-    names = [arg for arg in argv if arg not in ("--cleanup", "--pr-open")]
+    names = [arg for arg in argv if arg not in OPTIONS]
+    unknown = [arg for arg in names if arg.startswith("-")]
+    if unknown:
+        return [f"unknown option: {', '.join(unknown)}", USAGE], 2
     cleaning = "--cleanup" in argv
     lines = tk.report(names[:1])
     values = dict(line.partition(": ")[::2] for line in lines)
