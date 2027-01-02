@@ -76,10 +76,12 @@ override) the user's description.
 
 ## Step 1: Resume or start
 
-Act on the `state` that `ticket.py` printed. If `worktree:` is not the current one, first enter it (`EnterWorktree` with
-its path); if that is refused, ask the user to start the session there, and stop.
+Act on the `state` that `ticket.py` printed, and show the user each `hint:` line. With `state: elsewhere`, first read
+`${CLAUDE_PLUGIN_ROOT}/references/elsewhere.md` and follow it. If `worktree:` is not the current one, enter it
+(`EnterWorktree` with its path); if that is refused, ask the user to start the session there, and stop.
 
-- **`none`:** start at Step 2.
+- **`none`:** start at Step 2. With a `commits:` line, first (before the tier) tell the user how many commits name the
+  ticket: it may be done or begun already, without a spec.
 - **`draft`:** read the doc, not the code that it names (Step 4), then tell the user in a few sentences where things
   stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
 - **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, read

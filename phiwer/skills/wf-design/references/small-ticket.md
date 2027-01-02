@@ -55,4 +55,11 @@ looked. Then finish it here, and use none of this skill's other steps:
    conversation.
 6. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview`, unless the user chose "Not now" for the pull request. No `/wf-close` runs for small tickets.
-7. **Finish:** say what was done and what was left out, and name each Jira update that was left out, if any.
+7. **Clean up:** after the commit and the pull request, delete the ticket's temp files:
+   ```bash
+   python3 "{PLUGIN_ROOT}/scripts/close-check.py" {TICKET} --cleanup
+   ```
+   Add `--pr-open` when the pull request is open; without it the script keeps `{TICKET}-pr.md`. Show the user the `kept:`,
+   `unknown:` and `could not delete:` lines. When it prints only the state of the ticket, it deleted nothing, such as when no
+   commit has the ticket's ID in its subject: say so, and go on.
+8. **Finish:** say what was done and what was left out, and name each Jira update that was left out, if any.

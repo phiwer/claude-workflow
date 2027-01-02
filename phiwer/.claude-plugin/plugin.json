@@ -1,7 +1,7 @@
 {
   "name": "phiwer",
   "description": "A design-first feature workflow (Elephant-Goldfish): /wf-discover -> /wf-design -> /wf-build -> /wf-close, with fresh-context researcher, goldfish, critic, implementer, diagrammer and outsider agents.",
-  "version": "7.15.0",
+  "version": "7.17.0",
   "types": "./types/index.d.ts",
   "userConfig": {
     "phaseModels": {

@@ -7,8 +7,7 @@ allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, Ente
 
 # Close a design-first ticket
 
-A doc that describes a system that doesn't exist is worse than no doc, because future sessions
-will trust it. This phase makes the doc true, then harvests what the ticket taught.
+Future sessions trust the doc. This phase makes it true, then harvests what the ticket taught.
 
 ## Input
 
@@ -21,8 +20,8 @@ Where the ticket stands, and the facts of its close:
 ## Step 0: Start from the state
 
 **The report** is what `close-check.py` prints: the state of the ticket and, with `state: built`, the facts of the close.
-Take these facts from it, and don't collect them with commands of your own. To run it again:
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET}`.
+Take these facts from it, and don't collect them with commands of your own. To rerun it, use the
+command below.
 
 **Started by `/wf-build`:** you only read this file, so the line above did not run, and `CLAUDE_PLUGIN_ROOT` is not
 expanded: in every path here, put the plugin's path, which `/wf-build` names, for it. Run
@@ -34,16 +33,21 @@ user, and the close goes on (for `drift:`, see Step 1).
 
 In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
 
-1. **Worktree.** If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
-   refused, ask the user to start the session there, and stop.
+1. **Worktree.** With `state: elsewhere`, first read `${CLAUDE_PLUGIN_ROOT}/references/elsewhere.md` and follow it.
+   If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is refused, ask the user to
+   start the session there, and stop.
 2. **Config.** `GIT_MAIN_ROOT` = `git worktree list | head -1 | awk '{print $1}'`. Read `specDir` (default `docs/specs`)
    and `roadmapFile` (only if set) in `.claude/workflow/project-config.json`, or in that of `{GIT_MAIN_ROOT}` when
    the worktree has none. `{prefix}` is the ticket ID's part before the first `-`, in lower case.
-3. **Act on `state`.** Go on only with `built`; `{doc path}` is what `doc:` says. With every other state, show the lines and
-   `next`, and stop. If the doc's own `status` is `built` already, an earlier close was interrupted: fill in what
-   is missing, then always go on from Step 6, also when the ledger has a `wf-close` row already.
-4. **Uncommitted files.** Show the user what `uncommitted` lists. What an interrupted close left can stay. Anything
-   else is committed, stashed or removed first, as they choose. Never delete files yourself.
+3. **Act on `state`.** `{doc path}` is what `doc:` says. Show each `hint:` line.
+   - `built`: go on. If the doc's own `status` is `built` already, an earlier close was interrupted: fill in what
+     is missing, then always go on from Step 6, also when the ledger has a `wf-close` row already.
+   - `closed`: the close may have stopped halfway. Do item 4, then go on from Step 6. If the doc's own
+     `status` is `superseded`, stop.
+   - Any other: show the lines and `next`, and stop.
+4. **Uncommitted files.** Show the user what `uncommitted` lists. What an interrupted close left can stay, but not with
+   `spec in base: yes`, when no commit follows. Anything else is committed, stashed or removed first, as they choose.
+   Never delete files yourself.
 
 **Jira check.** Read the `jira` block of `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json`. Unless
 `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
@@ -102,7 +106,7 @@ goes above its first `###` heading.
   this ticket, set its `status: superseded` and `superseded-by: {TICKET}` in its
   frontmatter. For each one this ticket changes in part, add a line to its As-built, above its first `###` heading if it has one:
   `Changed by {TICKET} ({doc path}): <what changed>`. Edit nothing else in them: they are
-  history. Archived ones are edited where they are; their status says whether they still hold.
+  history. Archived ones are edited where they are.
 
 ## Step 3: Retrospective (short, in the doc)
 
@@ -117,7 +121,7 @@ from an earlier close, extend it and never add a second. It says:
   retrospectives (`grep -rn -i "<key words>" {specDir} --include=*.md`). Not found: write it here as
   `Seen once: <mistake>`, and propose no rule, unless the user asks for one. Found: a candidate. First ask
   whether a linter, an ArchUnit test or another guardrail check can catch it; if so, propose that instead
-  of text. Otherwise draft a rule that tells what an agent can't see from the code, each drafted as the exact text and target file. Tag each with the ticket, e.g.
+  of text. Otherwise draft a rule that tells what an agent can't see from the code, as the exact text and target file. Tag each with the ticket, e.g.
   `(TRA-1234)`, so the citation check can track it.
 
 ## Step 4: Update project rules
@@ -128,7 +132,7 @@ links to it, else `CLAUDE.md`. Never write the same rule in both. What only conc
 
 Show the candidates to the user and apply the approved ones. A test rule goes in
 `.claude/rules/test-rules.md`, a production-code rule in `.claude/rules/architecture-rules.md`
-(if those files exist); `{rules}` only for genuinely universal rules. Then do a surgical
+(if those files exist); `{rules}` only for universal rules. Then do a
 consolidation pass across `{rules}` and `.claude/rules/*.md`: merge duplicates, resolve
 contradictions (keep the newer/more specific), condense bloat. `{rules}` stays under 200 lines: when a rule goes in and it is full, another goes out or moves to
 a file that it links to in one line. Report every change.
@@ -147,10 +151,11 @@ After a rule change, run the report again.
 
 ## Step 5: Roadmap
 
-Only if `roadmapFile` is set and the file exists: mark the ticket complete in it. Otherwise
-skip this step; the ticket's status lives in the issue tracker.
+Only if `roadmapFile` is set and the file exists: mark the ticket complete in it.
 
 ## Step 6: Token totals
+
+When the close started with `spec in base: yes`, only the clean-up is left: skip this step and items 1 to 4 of Step 7.
 
 `{phase-key}` is what `phase-key:` says in the latest report. For a second recording in one session, run the report
 again first. If it is `not checked`, ask the user for the key. After the close-out is committed the state is `closed`
@@ -167,13 +172,13 @@ else
 fi
 ```
 The first command can also add the last steps of earlier phases and tickets, as `-tail` rows, and prints the path of each
-ledger that it added them to. The second one prints a table of all phases in the ledger with their sum, and writes nothing.
+ledger that it added them to. The second one prints a table of all phases with their sum.
 Show the user the table, and say that the next record, of any ticket, adds the last steps of this close. Nothing goes
 into the doc.
 
 ## Step 7: Commit, pull request and finish
 
-1. **Archive the spec.** A ticket is not closed before this has worked:
+1. **Archive the spec**, unless the close started with `closed`. A ticket is not closed before this has worked:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/archive-spec.py" "{doc path}" --spec-dir "{specDir}"
    ```
@@ -185,7 +190,7 @@ into the doc.
 2. Commit the doc, rule, roadmap and ledger changes following the project's commit rules (one
    commit for the doc close-out including `{specDir}/token-ledger/{TICKET}.csv`, every other ledger that
    the record printed, any earlier specs updated in Step 2 and, if the doc moved, the old path's deletion; a separate one for rule changes).
-   Name the ledgers, also without guardrails and even if they were untracked before: they are the only record per phase.
+   Name the ledgers, also without guardrails and even if they were untracked before.
    **With guardrails** (`git cat-file -e HEAD:.claude/guardrails.json` succeeds), a hook refuses a commit whose
    files have not passed. Give each commit a command of its own (only `git add` may come before it), with a plain
    `-m` or `-F <file>`, in this order:
@@ -200,24 +205,25 @@ into the doc.
      python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --change --base {git rev-parse HEAD} --allow <path> --report ".claude/workflow/{TICKET}-guardrails.json"
      ```
      Set the Bash timeout above the sum of the checks' `timeoutSec` (default 600 each), or run it in the background.
-     If it fails, fix it or ask the user. The hook asks the user once more about the protected files. If
-     `.claude/guardrails.json` itself has changed, no run passes: the user commits it first, outside Claude.
+     If it fails, fix it or ask the user. If `.claude/guardrails.json` itself has changed,
+     no run passes: the user commits it first, outside Claude.
 3. **Pull request.** Follow `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`. If one was opened during the design, its
-   description is replaced and the draft marked ready, on the user's yes.
+   description is replaced and the draft marked ready, on the user's yes. If an
+   interrupted close has updated it already, only ask to push.
 4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview` (`Transition by name`). If the user chose "Not now" for the pull request, leave the status and
-   say so: nobody can review it yet.
+   say so. When the close started with `closed`, a ticket that has `statuses.inReview` already gets no second comment.
 5. **Clean up,** after the commits and the pull request, and before the worktree goes:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET} --cleanup
    ```
-   Add `--pr-open` when the pull request is open; without it the script keeps `{TICKET}-pr.md`. It deletes the ticket's
+   Add `--pr-open` when the pull request is open or merged; without it the script keeps `{TICKET}-pr.md`. It deletes the ticket's
    temp files in every checkout and names them. Show the user the `kept:` and `unknown:` lines. For each
    `could not delete:` line, give the user the command: `! rm "<path>"` (`rm -r` for a folder). When it prints only the
-   state of the ticket, the close is not committed yet: see item 2 of this step.
+   state of the ticket, the close is not committed yet: see item 2.
 6. If `worktree:` is not the main checkout, offer to remove it (`ExitWorktree` with `remove`, or `git worktree remove`).
    Say first what `worktree merged:` says: while it is `no`, keeping the worktree is the better choice, and the branch has
-   to stay. Worktrees left behind accumulate: tell the user the ones that `stale worktrees:` names.
+   to stay. Name those under `stale worktrees:` too.
 7. Display: verification result, the pull request (link, or what is left to do), As-built summary, where the spec is now, rule changes, never-cited rules flagged,
    token total, and each Jira update that was left out, if any. Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.
