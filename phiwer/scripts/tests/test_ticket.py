@@ -329,6 +329,23 @@ class TicketTests(unittest.TestCase):
         self.assert_state("closed", "nothing", found)
         self.assertNotIn("chunk 1", found)
 
+    def test_ac11_a_sample_in_a_code_block_does_not_count(self):
+        sample = (f"```markdown\n## Chunks\n\n{TABLE}| 1 | `a.py` | change | AC1 |\n\n### Chunk progress\n"
+                  "- [x] Chunk 1: Sample\n- [x] Chunk 2: Sample\n- Build review: CLEAN\n```\n\n")
+        text = doc()
+        cases = {
+            "before the section": text.replace("## Chunks\n", f"{sample}## Chunks\n", 1),
+            "inside the section": text.replace("## Chunks\n", f"## Chunks\n\n{sample}", 1),
+            "in the progress list": text.replace("### Chunk progress\n", f"### Chunk progress\n{sample}", 1),
+        }
+        for name, sampled in cases.items():
+            with self.subTest(name):
+                self.write(LIVE, sampled)
+                found = self.state()
+                self.assert_state("approved", "/wf-build CW-5", found)
+                self.assertEqual(("open Title 1", "open Title 2", "none"),
+                                 (found["chunk 1"], found["chunk 2"], found["review"]))
+
     def test_ac12_a_review_line_in_as_built(self):
         self.write(LIVE, doc(ticks="xx", as_built="- Build review: CLEAN\n"))
         found = self.state()

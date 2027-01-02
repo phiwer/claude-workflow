@@ -136,11 +136,9 @@ def newest(docs, ticket):
 # --- read the state ------------------------------------------------------------------------
 
 def progress_lines(text):
-    """The lines under `### Chunk progress` in the Chunks section."""
-    section = re.search(r"^## Chunks[ \t]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-    found = re.search(r"^### Chunk progress[ \t]*\n(.*?)(?=^#{1,3} |\Z)", section.group(1),
-                      re.S | re.M) if section else None
-    return found.group(1).splitlines() if found else []
+    """The lines under `### Chunk progress` in the Chunks section, without code blocks."""
+    below = rg.docs.parts(rg.chunks_section(text) or "", "###")
+    return next((body.splitlines() for name, body in below if name == "Chunk progress"), [])
 
 
 def read_chunks(doc, commits):
