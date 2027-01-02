@@ -235,7 +235,8 @@ where that line is. A verdict in a later line of a response that an earlier reco
 
 **Tails.** After the current phase, for each other session in the files of `--ledger-dir`. The tail goes to the ticket and
 phase of the session's last row, and only if that ticket has a file in `--ledger-dir`; `-tail` is added once. Its `timestamp` is its
-`counted_until`, and `user` and `plugin_version` come from that row, so that two branches write the same text. A transcript not
+`counted_until`, and `user` and `plugin_version` come from that row, so that two branches write the same text. In a merge conflict of a ledger both sides stay, and a row
+that stands in both stays once. A transcript not
 changed after the boundary is not read. A tail has
 `main` and `subagent` rows like any record. For each tail the script prints, after the table:
 
@@ -279,7 +280,7 @@ Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 re
 ### Chunk progress
 - [x] Chunk 1: close-check without context files
 - [x] Chunk 2: the script counts from the ledger
-- [ ] Chunk 3: skills, guide and version
+- [x] Chunk 3: skills, guide and version
 
 ## As-built
 
@@ -287,3 +288,5 @@ Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 re
 - Deviation: _breakdown keeps its name and the outcome as second value, because OutcomeTests calls it and may not change
 - Not seen failing: BranchTests.test_a_repository_without_a_commit_or_a_ledger_folder: the old script did this too, the test keeps it
 - Not seen failing: SharedSessionTests.test_a_total_without_a_ledger_says_so: the old script did this too, the test keeps it
+- Deviation: wf-build says "also for a second recording" without "in one session", to stay under the byte limit of test_plugin.py
+- Deviation: test_the_tokens_are_recorded_before_the_commit_and_leave_no_context_file is now called test_the_tokens_are_recorded_before_the_commit, and test_no_skill_passes_the_context_file_for_a_ticket is now test_no_text_has_a_context_file_or_a_total_row, which also covers wf-discover
