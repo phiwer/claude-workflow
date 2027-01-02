@@ -96,10 +96,11 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
 | `--doc <path>` | chunk, preflight | The design doc. Required in both; not allowed with `--all`. |
 | `--base <sha>` | chunk, change | `HEAD` as recorded before the change was made. The config and doc are read from this commit, and a `HEAD` that has moved since fails as an unexpected commit. |
 | `--attempt <k>` | chunk | Integer ≥ 1, copied into the report. |
-| `--report <path>` | all modes | Where the JSON report is written. Always required; an existing file there is deleted at start. |
+| `--report <path>` | all modes | Where the JSON report is written. Always required; an existing file there is deleted at start. A path that `git status` would show is refused, except under `.claude/workflow/` or `.claude/worktrees/`. |
 
 Exit codes: `0` pass, `1` at least one guardrail failed (a check timeout included), `2` no
-verdict (missing or invalid config, bad Chunks table, git error, a check that could not
+verdict (missing or invalid config, bad Chunks table, git error, a changed file whose name is not UTF-8 or
+that cannot be read, a `--report` path that git shows, a check that could not
 start or that changed the tree, interrupted). Stdout is a summary of at most 30 lines; the
 details are in the report. The full rules are in `phiwer/references/guardrails.md`.
 

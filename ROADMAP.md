@@ -160,7 +160,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   or the default folder only. Let a `Workflow:` line go on with free paths only when every File cell of that chunk is a
   free path, and refuse a taken file under a dropped prefix. A test for each; update `phiwer/references/guardrails.md` and
   the guide. No prereqs.
-- [ ] **CW-34** (small): `run-guardrails.py` gives a verdict where it crashes or fails wrongly today. (1) A changed file
+- [x] **CW-34** (small): `run-guardrails.py` gives a verdict where it crashes or fails wrongly today. (1) A changed file
   whose name is not UTF-8 makes `write_report()` raise `UnicodeEncodeError`, and one that cannot be read (`chmod 000`) a
   `PermissionError`: a traceback, exit 1 and a cut-off report, where the contract says exit 2 with an `error` report. Such
   a tree can never pass. (2) `grow_only_failures()` takes an append to a test file without a final newline for a removed

@@ -157,7 +157,9 @@ Anything else is an invalid config (script exit 2). Unknown keys are ignored.
 ## The script: `run-guardrails.py`
 
 Stdlib only; never edits, reverts, stages or commits. It records a pass for the commit gate. Always started from the repo (or worktree)
-root. It deletes any file at `--report` at start, so a stale report is never read as this run's.
+root. It deletes any file at `--report` at start, so a stale report is never read as this run's. A `--report` path in the
+repo that `git status` would show is refused, and nothing is deleted: the report would change the tree that it is about.
+`.claude/workflow/` and `.claude/worktrees/` are never judged, so a path there is always taken.
 
 ```
 python3 run-guardrails.py --doc <doc> --chunk <n|all> --base <sha> --attempt <k> --report <path>
@@ -176,7 +178,8 @@ python3 run-guardrails.py --preflight --doc <doc> --report <path>
   4. `protected`: a changed protected file that is not shrink-only and not authorized.
   5. `shrink-only`: an untracked file, a binary change, or any added line in a shrink-only file.
      Deleting one passes. `grow-only`: a removed or changed line, a binary change, or a deleted or
-     renamed file in a grow-only file, unless the doc allows it.
+     renamed file in a grow-only file, unless the doc allows it. A last line that only gets its missing
+     newline is not a changed line.
   6. `scope`: a changed file that matches no File-cell token of the chunk.
   7. Only if 3–6 found nothing: the checks.
   8. After the checks, the tree must be unchanged apart from shrink-only files (which are judged
@@ -201,10 +204,11 @@ full repo-relative path or glob (not empty, not starting with `/`, no backslash,
 exit 2. A bare name like `frontend.md` means a root file and produces scope failures.
 
 **Exit codes.** `0` pass. `1` at least one guardrail failed (a check timeout included). `2` no
-verdict: invalid or missing config, not a git repository, a git call failing, unmerged paths, a
+verdict: invalid or missing config, not a git repository, a git call failing, unmerged paths, a changed
+file whose name is not UTF-8 (not in `--all` mode) or that cannot be read, a
 table error, a check that could not start (bash only), a check that changed the tree, or
 `interrupted` (SIGTERM / SIGINT; the running check's process group is killed). An argument
-error is exit 2 with no report.
+error, a refused `--report` path included, is exit 2 with no report.
 
 **Report.** JSON at `--report`, written for every exit code (if it cannot be written the exit
 code stands). `result` is `pass`, `fail` or `error`. Chunk mode carries `doc`, `chunk`,
