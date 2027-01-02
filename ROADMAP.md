@@ -129,13 +129,15 @@ when the ticket starts; a small ticket has no spec in the repo.
   tag that names a rule and a ticket counts for the ticket. `never_cited()` and `coverage()` restore the current folder, and
   `ledger()` gives the next key when `wf-close-s2` exists without `wf-close` (CW-19 Accepted gaps). The `run-agy.py` timeout
   retry moved to CW-45 on 2027-01-02, since that ticket decides whether `agy` stays. No prereqs.
-- [ ] **CW-31** (small): lighter Round-2 rule for `medium` design reviews. Revisits CW-7 for `medium` only: CW-19 (`medium`)
+- [x] **CW-31** (small): lighter Round-2 rule for `medium` design reviews. Revisits CW-7 for `medium` only: CW-19 (`medium`)
   still ran two full critic + two full goldfish rounds (1.1M subagent tokens plus extra Opus Elephant turns). Keep full-pair
   Round 2 for `large` (and after `UNCLEAR`), but for `medium` allow Round 2 to run only the reader whose concern changed, or
   skip Round 2 when fixes are local clarifications that do not change placement, public interfaces or acceptance criteria.
   Needs CW-23 and CW-27. Added 2027-01-01: the second round found new Majors in two of four medium designs (CW-13, CW-19)
   and none in the other two (CW-9, CW-23), so decide by what the first round found and not by the tier alone; the numbers
-  are in CW-43.
+  are in CW-43. Decided 2027-01-02: in a second round for `medium` the goldfish always comes back, the critic only after a
+  Blocker or two Majors. Majors of the critic in round 1 and round 2 of the designs since: CW-33 0 and 0, CW-37 11 in both
+  together, CW-38 2 and 0. In the seven medium designs the rule skips four critics, and misses one Major (CW-13).
 - [x] **CW-32** (small): the ledger says which plugin ran, and what the critic found. The sessions of CW-19, CW-23 and CW-24
   loaded the plugin from the cache at 7.0.2 or 7.1.0 (`Base directory for this skill` in their transcripts) while `main`
   went from 7.2.0 to 7.6.0, so none of CW-15 to CW-24 has run in a ticket, and no row shows it. The `outcomes` column is
