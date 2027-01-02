@@ -28,7 +28,7 @@ looked. Then finish it here, and use none of this skill's other steps:
 3. **Offer a review** when the change touches more than two files, tests not counted, or a risky path: security, privacy,
    money, stored data or concurrency. Otherwise don't ask; the user can still ask for one. Ask (AskUserQuestion),
    with the reason: "No review" or "Review". On a yes, dispatch one fresh
-   `phiwer:code-reviewer` (never `agy`, which needs a doc), with only:
+   `phiwer:code-reviewer`, with only:
    ```
    Goal: <what the change must do, in one or two sentences>
    Change: uncommitted, against {base, else HEAD}

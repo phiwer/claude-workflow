@@ -291,7 +291,7 @@ Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 re
 - Not seen failing: SharedSessionTests.test_a_total_without_a_ledger_says_so: the old script did this too, the test keeps it
 - Deviation: wf-build says "also for a second recording" without "in one session", to stay under the byte limit of test_plugin.py
 - Deviation: test_the_tokens_are_recorded_before_the_commit_and_leave_no_context_file is now called test_the_tokens_are_recorded_before_the_commit, and test_no_skill_passes_the_context_file_for_a_ticket is now test_no_text_has_a_context_file_or_a_total_row, which also covers wf-discover
-- The release is 7.13.0: `main` was at 7.12.2 when chunk 3 was built.
+- The release is 7.15.0. Chunk 3's commit says 7.13.0, but `main` released 7.13.0 and 7.14.0 while the ticket was built.
 - What the implementers found unsaid is now under Interfaces and details: which of two rows with the same `counted_until`
   is the last, a verdict in a later line of a counted response, a missing argument (exit code 2), and how far a record
   without `--ledger-dir` counts. A conflict between two branches that added the same tail is covered by "a row that stands

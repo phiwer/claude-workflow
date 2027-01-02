@@ -10,8 +10,8 @@ Run once per project:
 /phiwer:wf-init
 ```
 
-It looks at the project and asks at most six questions, each with the detected value first: the spec folder, the design doc
-template, the roadmap file (when there is one), worktrees, [guardrails](guardrails.md), and `agy` (when it is installed).
+It looks at the project and asks at most five questions, each with the detected value first: the spec folder, the design doc
+template, the roadmap file (when there is one), worktrees, and [guardrails](guardrails.md).
 Then it asks about [Jira](#jira). It writes only the settings that differ from the defaults, see [Config](#project-configjson).
 
 Without asking, it adds `.claude/workflow/` to `.gitignore` if it is not ignored yet, and allows the plugin's skills in
@@ -42,7 +42,6 @@ you name.
 | `discoveryDir` | `docs/discovery` |
 | `worktreesEnabled` | `false` |
 | `jira` | not set, see [Jira](#jira) |
-| `agy` | not set, see [A second model with agy](#a-second-model-with-agy) |
 
 `roadmapFile` is optional and unset by default. Set it (e.g. `"roadmapFile": "ROADMAP.md"`)
 only if the project keeps its tickets in a file rather than an issue tracker: `/wf-design` then
@@ -127,27 +126,6 @@ Each session looks for the ticket itself. If the ID is no Jira key, or Jira has 
 and goes on without Jira. When a call fails, the skill shows the error and asks whether to retry or to go on without
 that update; its last message names what was left out. Only the session itself calls Jira; subagents never do. The
 shared rules live in `phiwer/references/jira.md`.
-
-## A second model with agy
-
-Optional, and off unless you turn it on. Read-only roles can run on Google's Antigravity CLI (`agy`), for
-example to have a second model review next to Claude. Add to `.claude/workflow/project-config.json`, which is
-yours alone and not committed:
-
-```json
-"agy": {
-  "roles": {"code-reviewer": "alongside", "critic": "alongside"}
-}
-```
-
-| Key | Meaning |
-|---|---|
-| `roles` | `code-reviewer`, `critic`, `goldfish` or `researcher`, each `alongside` (both models) or `instead` (only `agy`, with Claude as the fallback) |
-| `model`, `effort` | Optional, passed to `agy`. `agy models` lists the models. |
-
-Sign in once by starting `agy`. It runs in a temporary checkout with file writes and commands denied. If it
-fails, Claude's review goes on without it. It sends code and specs to Google, so check that your
-organization allows that. Remove the block to turn it off.
 
 ## Token ledger
 

@@ -47,8 +47,6 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
   `${CLAUDE_PLUGIN_ROOT}/references/jira.md` before the first Jira step and follow it.
-- `agy` = unset. Optional: roles that run on the Antigravity CLI, see
-  `${CLAUDE_PLUGIN_ROOT}/references/agy.md`. Unset means that nothing in this skill uses it.
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
   feature slug, with dated snapshots); read only, see Step 1.
 
@@ -250,12 +248,9 @@ Checklist:
 {the lens's checklist, verbatim}
 ```
 
-**agy.** If the config's `agy.roles` lists an agent you are about to dispatch, read `agy.md` (Step 0) and
-follow it for that role.
-
 **First round.** Before it, run the check in `references/writing-a-spec.md`, and settle who reads (`references/tiers.md`).
 For medium, recommend a critic or not, with the risk that is your reason, and let the user decide. The goldfish and the
-critic read the same draft in parallel, with the lens critics and those on `agy`: dispatch them all at once. Nobody edits
+critic read the same draft in parallel, with the lens critics: dispatch them all at once. Nobody edits
 the doc until all reports are in, since the others are still reading it.
 
 Then merge the reports: drop duplicates (keep the most concrete version), and critic findings without a concrete failure

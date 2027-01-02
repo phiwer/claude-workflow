@@ -104,7 +104,7 @@ Claude proposes the tier and you decide. Size it by what can go wrong, not by li
 **Look it up**
 
 - [The phases in detail](docs/guide/phases.md): each step of each command, tiers, and the models of the agents
-- [Configuration](docs/guide/configuration.md): settings, what to commit, worktrees, Jira, a second model, token ledger
+- [Configuration](docs/guide/configuration.md): settings, what to commit, worktrees, Jira, token ledger
 - [Guardrails reference](docs/guide/guardrails-reference.md): config format, script options, rules of the commit gate
 - [Specs, templates and ADRs](docs/guide/specs.md): sections, templates, archive, the docs check
 - [Discovery](docs/guide/discovery.md): from an idea to tickets

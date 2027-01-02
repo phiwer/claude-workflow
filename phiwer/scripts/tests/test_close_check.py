@@ -405,7 +405,7 @@ class CloseCheckTests(unittest.TestCase):
     def test_ac8_cleanup(self):
         tree = self.closed()
         gone = [self.write(f".claude/workflow/CW-5-{name}", root=tree) for name in
-                ("c4/a.mmd", "commit.txt", "findings.md", "guardrails.json", "guardrails-2.json", "agy-1.md")]
+                ("c4/a.mmd", "commit.txt", "findings.md", "guardrails.json", "guardrails-2.json")]
         gone[0] = os.path.dirname(gone[0])
         gone.append(self.write(".claude/workflow/CW-5-commit.txt"))
         old_context = self.write(".claude/workflow/CW-5-context.json", "{}")
@@ -421,7 +421,7 @@ class CloseCheckTests(unittest.TestCase):
         self.assertEqual(0, code, lines)
         self.assertEqual(sorted([f"deleted: {path}" for path in gone] + [f"kept: {kept}", f"unknown: {unknown}",
                                 f"unknown: {old_context}"]), sorted(lines[:-2]))
-        self.assertEqual([False] * 8, [os.path.lexists(path) for path in gone])
+        self.assertEqual([False] * 7, [os.path.lexists(path) for path in gone])
         self.assertEqual([True] * 5, [os.path.exists(path) for path in (kept, unknown, old_context, other, outside)])
 
         code, lines = self.run_script("CW-5", "--cleanup", "--pr-open", cwd=tree)

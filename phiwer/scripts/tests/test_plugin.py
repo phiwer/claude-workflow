@@ -830,7 +830,7 @@ class InitTest(unittest.TestCase):
         self.assertEqual(1, len(tables))
         keys = [row.split("|")[1].strip() for row in tables[0].splitlines()]
         self.assertEqual(sorted(["`specDir`", "`designTemplate`", "`roadmapFile`", "`discoveryDir`",
-                                 "`worktreesEnabled`", "`jira`", "`agy`"]), sorted(keys))
+                                 "`worktreesEnabled`", "`jira`"]), sorted(keys))
 
     def test_a_project_template_needs_gates_but_not_open_questions(self):
         self.assertRegex(one_line(read(self.SKILL)),
