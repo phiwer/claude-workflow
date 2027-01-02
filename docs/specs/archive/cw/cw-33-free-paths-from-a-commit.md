@@ -1,7 +1,7 @@
 ---
 title: The commit gate takes its free paths from a commit
 ticket: CW-33
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: opus
@@ -306,3 +306,14 @@ until the order in `judge()` changes.
   `RecordTests.test_no_record_when_nothing_changed`: behaviour that stays as it is.
 - Chunk 3: the tests also cover the close-out of `/wf-close` and the roadmap and ledger of a small ticket, because those instructions decide
   whether the gate refuses the commit.
+- Chunk 2: for a `Workflow:` line with nothing changed, the refusal keeps "no changed file needs a pass" and the advice about the missing line,
+  as "Refusals" says. The doc gave no full new text for it.
+- Close: the code is as the C4 diagrams show, and every changed file is in the Chunks table.
+
+### Retrospective
+- **Gaps:** no chunk stopped, and the build review was CLEAN. The implementers found what the design had not said: what `/wf-init` writes
+  when the spec folder is the default, what a build does when its spec folder is not free (both added to Decision), and the text of one
+  refusal. Chunk 1 also had to keep an advice that only chunk 2 could take out. Chunk 1 needed 2 attempts.
+- **Went well:** the three holes had been tried in a scratch repo before the design, and each criterion after a pass checks the reason of the
+  refusal, so the tests can't pass for another one.
+- Seen once: a design that changes a default, and does not say what the instructions do for a project that is not on the default.
