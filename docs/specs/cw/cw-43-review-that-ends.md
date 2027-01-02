@@ -202,6 +202,7 @@ Review: round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last rea
 | 2 | `phiwer/skills/wf-design/references/writing-a-spec.md`, `docs/guide/specs.md` | `unread:` also holds parts that only the goldfish of the last read has seen | AC6 |
 | 2 | `docs/guide/phases.md`, `docs/guide/working-effectively.md` | The last read, and what the user is told when a spec is not getting better | AC2, AC3, AC5 |
 | 2 | `phiwer/scripts/tests/test_plugin.py` | Tests for the new rules in `ReviewRoundTest`; may change existing tests: `test_gate_6_holds_what_a_fresh_session_needs` expects the examples without counts | AC2, AC3, AC4, AC5, AC6, AC7, AC8 |
+| 2 | `phiwer/.claude-plugin/plugin.json` | The version one step above `main`, set at the close: 7.18.0 | CI (`.github/check-version.py`) |
 
 Chunk notes: the chunks do not need each other.
 
@@ -212,5 +213,6 @@ Chunk notes: the chunks do not need each other.
 
 ## As-built
 
+- Deviation: the Chunks row for `phiwer/.claude-plugin/plugin.json` was added at the close, on the user's yes: the design had no version bump, and CI needs one.
 - Deviation: to stay under 24500 bytes, explanatory sentences were also cut or shortened outside Step 5 (intro, Input, Steps 0, 2, 2b, 3, 4, 6, 7), not only in Step 5; no rule was dropped.
 - Deviation: in "After the second round." the comparison of the counts stands before the sentence on open points, and "Nobody reads the fixes made here" is gone since the last read may read them.
