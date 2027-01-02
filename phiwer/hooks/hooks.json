@@ -12,6 +12,14 @@
             "if": "Bash(git *)",
             "timeout": 60,
             "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/commit_gate.py"],
+            "if": "Bash(*/git *)",
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       }

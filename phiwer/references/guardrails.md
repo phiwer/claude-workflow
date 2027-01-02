@@ -72,11 +72,11 @@ makes outside Claude never reach it.
   during a merge.
 
 **Limits.** A commit during a merge goes on unjudged, so it can also change the config, and with it `freePaths`. The gate does not see commits that another command makes (`git merge`, `git rebase`, a script,
-`bash -c "git commit"`, a git alias), nor pushes, and `claude --bare` runs no hooks. Nor does it see a commit whose words the shell
+`bash -c "git commit"`, `sh -c`, `eval`, a git alias), nor pushes, and `claude --bare` runs no hooks. Nor does it see a commit whose words the shell
 builds (`git $ARGS`, `$2git commit`, `{git,commit}`), or, from a session in a folder without guardrails, one in a folder that it
 can't read (`cd "$DIR" && git commit …`). A `pre-commit` hook of the project that changes files runs after the gate.
-The hook does not start for `/usr/bin/git commit`, so that commit is made without a pass: `hooks.json` starts the gate only for
-`Bash(git *)`. With `core.fileMode=false`, a file mode staged by hand (`git update-index --chmod`) is committed although it is
+`hooks.json` starts the gate for `Bash(git *)` and, for a path such as `/usr/bin/git`, `Bash(*/git *)`. Before Claude Code 2.1.295,
+a gate that cannot start lets the commit go on. With `core.fileMode=false`, a file mode staged by hand (`git update-index --chmod`) is committed although it is
 not on disk and the pass did not cover it; with `core.fileMode=true` the gate refuses it.
 The script sees only what `git status` shows: an implementer can hide a file from it (`git update-index --skip-worktree`, a new
 `.gitignore` entry, `.git/info/exclude`). So the project's CI, running the same check commands and protecting the same paths
