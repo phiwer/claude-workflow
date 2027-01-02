@@ -206,7 +206,7 @@ Review: round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last rea
 Chunk notes: the chunks do not need each other.
 
 ### Chunk progress
-- [ ] Chunk 1: Blocker and Major only in a second round
+- [x] Chunk 1: Blocker and Major only in a second round
 - [ ] Chunk 2: Compare the rounds, and one last read
 
 ## As-built
