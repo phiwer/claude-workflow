@@ -2,6 +2,11 @@
 
 Newest first. A new project can skip this page.
 
+## Coming from 7.13 or earlier
+
+From 7.14.0 the workflow no longer runs reviews on a second model with Google's Antigravity CLI. An `agy` block in
+`.claude/workflow/project-config.json` has no effect; remove it.
+
 ## Coming from 7.12 or earlier
 
 From 7.13.0 `/wf-build` always reviews with the plugin's own code-reviewer, no longer with a `compliance-reviewer.md` in

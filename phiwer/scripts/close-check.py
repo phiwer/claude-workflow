@@ -307,7 +307,7 @@ def is_known(path, ticket, pr_open):
     suffix = os.path.basename(path)[len(ticket) + 1:]
     if suffix == "c4":
         return os.path.isdir(path) or os.path.islink(path)
-    names = r"commit\.txt|findings\.md|guardrails.*\.json|agy-.*\.md" + (r"|pr\.md" if pr_open else "")
+    names = r"commit\.txt|findings\.md|guardrails.*\.json" + (r"|pr\.md" if pr_open else "")
     return re.fullmatch(names, suffix, re.DOTALL) is not None
 
 

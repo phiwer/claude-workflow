@@ -280,7 +280,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   questions of their own: the problem, the placement (gate 7), findings that need a decision, the approval, and the pull
   request, which stays after the approval because a push needs the user's key. Done when a medium design that takes every
   proposal asks five questions besides those about its findings. Needs CW-43, which changes the same steps.
-- [ ] **CW-45** (small): `run-agy.py` reads a verdict as the agents write it, or `agy` goes. Decide that first: this
+- [x] **CW-45** (small): `run-agy.py` reads a verdict as the agents write it, or `agy` goes. Decide that first: this
   checkout's config sets no role for `agy` today, its reviews of CW-8 and CW-13 confirmed five findings of its own, all
   Minor, and it gave no report in two of its three runs in CW-9. If it goes: `run-agy.py`, `references/agy.md`, its lines
   in the skills, its question in `/wf-init` and its part of the guide, and the retry below is dropped. If it stays:
@@ -292,7 +292,8 @@ when the ticket starts; a small ticket has no spec in the repo.
   570 of `agy.md` is the longest that a Bash call may take, and a `--doc` that does not exist gives a traceback and exit
   1, where `agy.md` knows 0 and 2. Also retry once on `TimeoutExpired` only
   (never on sign-in or quota errors), splitting `--timeout` across the attempts, so that a stalled request does not burn 9.5
-  minutes as in CW-9 (dropped from CW-18, moved here from CW-30). Needs CW-32.
+  minutes as in CW-9 (dropped from CW-18, moved here from CW-30). Decided on 2027-01-02: `agy`
+  goes, and the fixes and the retry with it. Needs CW-32.
 - [x] **CW-46** (small): three fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
   took `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reported them as never cited, which the prefixes of
   CW-30 do not cover: a tag counts only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skipped a doc with
@@ -319,7 +320,7 @@ when the ticket starts; a small ticket has no spec in the repo.
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-38, CW-40, CW-45, CW-47, CW-48
+- **Wave 1 (ready now):** CW-31, CW-38, CW-40, CW-47, CW-48
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39 (after CW-38),
   CW-42 (after CW-40), CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
