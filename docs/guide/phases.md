@@ -32,7 +32,7 @@ Optional, before design. Explores a fuzzy idea with you and turns it into dated,
 
 ## wf-design
 
-The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed (for medium, the critic joins it only when it first found a Blocker or at least two Majors), gets your approval, commits the design, and asks whether to push it and open a draft pull request that shows the C4 diagrams.
+The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed (for medium, the critic joins it only when it first found a Blocker or at least two Majors), says when the second round is no better than the first, and can have a new goldfish do one last read of what nobody read, gets your approval, commits the design, and asks whether to push it and open a draft pull request that shows the C4 diagrams.
 
 ## wf-build
 
@@ -54,7 +54,9 @@ Size by risk and blast radius, not lines of code. A tier in the roadmap is a pro
 things to do, or changes more than four files, is proposed as medium or as two tickets. Tests, documentation of the
 change, the version and the roadmap do not count. The readers of a design work in parallel, in
 one round. A second one runs only if the fixes change what gets built, and there is no third: what is still open
-then goes to you.
+then goes to you. You are told when the second round found no fewer problems than the first: a split is recommended when
+the critics did not improve, and a last read when only the goldfish did not. In that last read, one new goldfish reads the
+parts that nobody has read since they were fixed. It checks that they are clear, not that they are right.
 
 ## Models
 

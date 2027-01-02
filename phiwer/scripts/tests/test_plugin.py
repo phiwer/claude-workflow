@@ -369,8 +369,72 @@ class ReviewRoundTest(unittest.TestCase):
 
     def test_gate_6_holds_what_a_fresh_session_needs(self):
         gate = self.paragraph("The line of gate 6")
-        self.assertRegex(gate, r"- \[ \] 6\. [^\[]*round 1 \(goldfish, critic, security\); next: goldfish, critic on ")
-        self.assertRegex(gate, r"- \[x\] 6\. [^\[]*round 2 \(goldfish, critic\); unread: ")
+        for line in (
+                "round 1 (goldfish 4, critic 2, security 1); next: goldfish, critic on Interfaces and details, AC4",
+                "round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); next: last read, goldfish on Decision, AC4; "
+                "unread: Decision, AC4"):
+            with self.subTest(line):
+                self.assertIn(f"- [ ] 6. Goldfish clean (large: critic clean too): {line}", gate)
+        self.assertIn("- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish 4, critic 2); round 2 "
+                      "(goldfish 1, critic 1); last read (goldfish 1); unread: Decision (goldfish only), AC4", gate)
+        self.assertRegex(gate, r"listed guesses of a goldfish, or the Blockers and Majors of a critic")
+        self.assertRegex(gate, r"`UNCLEAR` stands in place of the number")
+        self.assertRegex(gate, r"`next:` names the readers of the second round or the last read")
+
+    def test_critics_that_find_no_fewer_are_a_reason_to_split(self):
+        after = self.paragraph("After the second round.")
+        self.assertRegex(after, r"\*\*Critics:\*\* those that read in both rounds, added up\. At least one Blocker or "
+                                r"Major in the second, and no fewer than in the first \(2 then 2\): say with the findings "
+                                r"that the doc is not getting better, name both counts, and recommend a split\.")
+
+    def test_a_goldfish_that_lists_no_fewer_calls_only_for_a_last_read(self):
+        after = self.paragraph("After the second round.")
+        self.assertRegex(after, r"\*\*Goldfish:\*\* at least one guess listed in the second round, and no fewer than in "
+                                r"the first \(1 then 4\): say so too, but recommend only a last read\.")
+
+    def test_each_comparison_stands_on_its_own(self):
+        after = self.paragraph("After the second round.")
+        self.assertIn("Each comparison stands on its own; when both apply, recommend the split.", after)
+        self.assertIn("Say nothing for a count that fell (7 then 5), ended at 0 or is missing, as after `UNCLEAR`.",
+                      after)
+
+    def test_the_last_read_reads_what_nobody_read(self):
+        last = self.paragraph("Last read.")
+        for text in ("one new goldfish can read all that is `unread:`, after the fixes",
+                     "no critic sees it, and you tell the user so", "`Changed:` line that names what is `unread:`",
+                     "Offer it when a comparison above applied and something is `unread:`.",
+                     "A large ticket with Decision, Scope or a criterion in there gets it without a question."):
+            with self.subTest(text):
+                self.assertIn(text, last)
+        self.assertRegex(self.paragraph("Later changes."), r"unless \"Last read\.\" asks for one and it was not used yet")
+        self.assertRegex(self.paragraph("The line of gate 6"),
+                         r"Only a fix that would need a second round makes a part `unread:`")
+        self.assertRegex(self.section("skills/wf-design/references/gates.md", "6."),
+                         r"\*\*Pass:\*\* no round and no last read is due")
+
+    def test_there_is_one_last_read_and_it_marks_what_it_read(self):
+        last = self.paragraph("Last read.")
+        for text in ("There is one at most, until a design is reopened.", "an `UNCLEAR` is an open point",
+                     "What it read stays in `unread:`, marked `(goldfish only)`; what is fixed after it is unmarked"):
+            with self.subTest(text):
+                self.assertIn(text, last)
+        self.assertRegex(one_line(read("skills/wf-design/references/reopen.md")),
+                         r"into `next:` on the line of gate 6, without `\(goldfish only\)`")
+        for path in (os.path.join(PLUGIN, "skills/wf-design/references/writing-a-spec.md"),
+                     os.path.join(REPO, "docs/guide/specs.md")):
+            with self.subTest(path):
+                self.assertRegex(one_line(read(path)), r"only the goldfish of the last read")
+
+    def test_the_approval_commit_keeps_the_counts(self):
+        self.assertRegex(self.section(self.SKILL, "Step 7"),
+                         r"approval commit has one `Review:` line with the rounds and counts of gate 6.*"
+                         r"`Review: round 1 \(goldfish 4, critic 2\); round 2 \(goldfish 1, critic 1\); "
+                         r"last read \(goldfish 1\)`")
+
+    def test_the_guide_knows_the_last_read(self):
+        for name in ("phases.md", "working-effectively.md"):
+            with self.subTest(name):
+                self.assertRegex(one_line(read(os.path.join(REPO, "docs/guide", name))), r"last read")
 
     def test_the_readers_know_what_changed(self):
         for path in self.READERS:
