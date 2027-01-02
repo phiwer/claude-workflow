@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "maxAttempts": 3,
+  "checks": [
+    {"id": "docs", "run": "python3 phiwer/scripts/check-docs.py --spec-dir docs/specs", "timeoutSec": 60},
+    {"id": "tests", "run": "python3 .github/run-tests.py", "timeoutSec": 600}
+  ],
+  "protectedPaths": ["CLAUDE.md", "AGENTS.md", ".claude/rules/**", ".claude/checks/**", ".github/**"],
+  "growOnlyPaths": ["phiwer/scripts/tests/**"],
+  "freePaths": ["docs/specs/**", "ROADMAP.md"]
+}
