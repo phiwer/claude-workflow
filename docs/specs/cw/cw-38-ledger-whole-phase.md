@@ -245,6 +245,9 @@ token-usage: added wf-close-tail of CW-33 to docs/specs/token-ledger/CW-33.csv
 The table of the total keeps its columns; the output tokens are summed from the `main` and `subagent` rows.
 Without `--ledger-dir`, a record prints the whole session and writes nothing.
 
+**Old context files.** `close-check.py --cleanup` leaves a `<TICKET>-context.json` of an earlier version where it is and
+names it as `unknown:`, like any other unlisted file.
+
 **Skills.** The commit of the ledger takes every path that the record printed. `/wf-close` shows the total with the remark that the
 next record adds its last steps, and no longer compares the table with the ledger. The byte limits in `test_plugin.py` stay.
 
@@ -270,7 +273,7 @@ next record adds its last steps, and no longer compares the table with the ledge
 Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 removes. Chunk 3 needs chunk 2.
 
 ### Chunk progress
-- [ ] Chunk 1: close-check without context files
+- [x] Chunk 1: close-check without context files
 - [ ] Chunk 2: the script counts from the ledger
 - [ ] Chunk 3: skills, guide and version
 
