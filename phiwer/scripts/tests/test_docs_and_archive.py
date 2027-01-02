@@ -64,8 +64,9 @@ class RepoCase(unittest.TestCase):
         return subprocess.run(("git",) + args, cwd=self.repo, env=self.env, check=True,
                               stdout=subprocess.PIPE).stdout.decode()
 
-    def script(self, name, *args):
-        result = subprocess.run([sys.executable, os.path.join(SCRIPTS, name)] + list(args), cwd=self.repo,
+    def script(self, name, *args, folder="."):
+        result = subprocess.run([sys.executable, os.path.join(SCRIPTS, name)] + list(args),
+                                cwd=os.path.join(self.repo, folder),
                                 env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return result.returncode, result.stdout.decode()
 
@@ -109,6 +110,30 @@ class ArchiveTests(RepoCase):
         self.assertEqual(self.script("archive-spec.py", self.NEW, "--restore")[0], 0)
         self.git("add", "-A")
         self.assertEqual(self.git("diff", "--cached", "--", self.OLD, "AGENTS.md"), "")
+
+    def test_works_from_the_root_when_started_in_a_subfolder(self):
+        args = {"src": [self.OLD], "docs": ["specs/tra/tra-1-one.md"], "docs/specs/tra": ["--all"]}
+        for folder, given in args.items():
+            code, out = self.script("archive-spec.py", *given, folder=folder)
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"moved: {self.OLD} -> {self.NEW}", out)
+            self.assertTrue(self.exists(self.NEW))
+            self.assertFalse(self.exists(f"{folder}/docs"))
+            self.assertIn("(docs/specs/archive/tra/tra-1-one.md)", self.read("AGENTS.md"))
+            code, out = self.script("archive-spec.py", self.NEW, "--restore", folder=folder)
+            self.assertEqual(code, 0, out)
+            self.git("add", "-A")
+            self.assertEqual(self.git("diff", "--cached", "--", self.OLD, "AGENTS.md"), "")
+
+    def test_refuses_a_doc_from_outside_the_spec_dir(self):
+        for doc in ("notes/tra-5-x.md", "docs/specs-old/tra/tra-5-x.md"):
+            self.write(doc, linked("built", *BUILT).replace("TRA-1", "TRA-5"))
+            for more in ([], ["--restore"]):
+                code, out = self.script("archive-spec.py", doc, *more)
+                self.assertEqual(code, 2, out)
+                self.assertIn(f"{doc} is not in docs/specs", out)
+            self.assertTrue(self.exists(doc))
+        self.assertFalse(self.exists("docs/specs/archive"))
 
     def refused(self, text, *reasons):
         """The spec with this text is refused for these reasons, and nothing has moved or changed."""
