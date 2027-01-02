@@ -19,6 +19,7 @@ HERE = os.path.dirname(__file__)
 SCRIPT = os.path.abspath(os.path.join(HERE, "..", "check-rule-coverage.py"))
 LIST_ADRS = os.path.abspath(os.path.join(HERE, "..", "list-adrs.py"))
 GUARDRAILS = os.path.abspath(os.path.join(HERE, "..", "run-guardrails.py"))
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 
 
 def _load(name, path):
@@ -42,7 +43,7 @@ class CoverageCase(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(self.repo)
         self.env = dict(os.environ)
-        self.env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        self.env.update({"GIT_CONFIG_GLOBAL": GITCONFIG, "GIT_CONFIG_NOSYSTEM": "1"})
         subprocess.run(["git", "init", "-q"], cwd=self.repo, env=self.env, check=True)
         self.write("CLAUDE.md", "# Rules\n\n- [ARCH-1] Domain has no framework imports.\n"
                                 "- Use tabs (TRA-1475).\n")

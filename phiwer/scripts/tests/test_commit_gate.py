@@ -17,6 +17,7 @@ from unittest import mock
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GATE = os.path.join(SCRIPTS, "commit_gate.py")
 GUARDRAILS = os.path.join(SCRIPTS, "run-guardrails.py")
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 sys.path.insert(0, SCRIPTS)
 import commit_gate  # noqa: E402
 
@@ -46,7 +47,7 @@ class GateCase(unittest.TestCase):
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(self.repo)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        self.env.update({"GIT_CONFIG_GLOBAL": GITCONFIG, "GIT_CONFIG_NOSYSTEM": "1",
                          "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                          "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})
         self.git("init", "-q", "-b", "main")

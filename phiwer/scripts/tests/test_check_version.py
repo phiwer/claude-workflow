@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".github", "check-version.py"))
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 
 
 @unittest.skipUnless(os.path.isfile(SCRIPT), "only in the repo of the plugin")
@@ -21,7 +22,8 @@ class CheckVersionTests(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
                         "-c", "core.hooksPath=/dev/null", *args],
-                       cwd=self.tmp.name, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                       cwd=self.tmp.name, env=dict(os.environ, GIT_CONFIG_GLOBAL=GITCONFIG), check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def commit(self, version, code=None, **files):
         """Commits plugin.json with the version, and the code and docs (path with __ for /) that are given."""

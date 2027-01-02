@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 TEXT = ("Intent", "Decision", "Acceptance criteria", "Scope", "Interfaces and details", "Chunks")
 
 
@@ -44,7 +45,7 @@ class RepoCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = tmp.name
-        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
+        self.env = dict(os.environ, GIT_CONFIG_GLOBAL=GITCONFIG, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e",
                         GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e")
 
     def write(self, name, text):
