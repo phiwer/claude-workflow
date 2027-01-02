@@ -70,12 +70,13 @@ images.
 
 What you are asked:
 
-1. **The tier:** small, medium or large. Claude proposes one. A small change is made right away in this session, without a design
-   doc or step 4.
+1. **The plan,** in one question: the tier (small, medium or large), the branch, and who reads the design. Claude proposes it, and you
+   can change a part. A small change is made right away in this session, without a design doc or steps 3 to 6.
 2. **Questions about the problem:** edges, failures, existing data, and what "done" means.
 3. **Where the new behaviour should live:** extend what exists, or add something new.
 4. **What the readers found.** Fresh subagents read the doc without knowing your conversation. You decide on what they report.
 5. **Your approval.** Read the first four sections: Intent, Decision, Acceptance criteria and Scope. The rest is for the builder.
+   Claude also names the model that will build it; choose "Change something first" for another one.
 6. **Whether to push** and open a draft pull request for the design. "Not now" is fine.
 
 The result is a committed spec in `docs/specs/demo/`. This is where your time goes, and where it is best spent: a mistake costs a

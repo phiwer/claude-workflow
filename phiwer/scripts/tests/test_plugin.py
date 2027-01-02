@@ -789,6 +789,44 @@ class RarePathsTest(unittest.TestCase):
                                         "**Put Gates back**", "Chunks that are done stay", "Earlier build review:"))
 
 
+class PlanQuestionTest(unittest.TestCase):
+    """Tier, branch and readers are one question, and the implementer is part of the approval."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+    TIERS = "skills/wf-design/references/tiers.md"
+    SMALL = "skills/wf-design/references/small-ticket.md"
+    section = BuildTest.section
+    paragraph = ReviewRoundTest.paragraph
+
+    def test_one_question_has_the_tier_the_branch_and_the_readers(self):
+        self.assertRegex(self.section(self.SKILL, "Step 2:"), r"tier, branch and readers, in one question")
+        plan = self.section(self.TIERS, "The plan")
+        for part in ("**Tier:**", "**Branch:**", "**Readers:**"):
+            with self.subTest(part):
+                self.assertIn(part, plan)
+        self.assertRegex(plan, r'"Go on with this plan"[^.]*first[^.]*"Change a part"')
+
+    def test_the_branch_is_asked_again_only_when_the_plan_did_not_settle_it(self):
+        self.assertRegex(self.section(self.SKILL, "Step 3"), r"default branch, unless the user chose it in the plan")
+        self.assertRegex(one_line(read(self.SMALL)), r"default branch, unless the user chose it in the plan")
+
+    def test_the_readers_are_kept_in_the_doc_and_asked_again_only_for_a_reason(self):
+        self.assertRegex(self.section(self.TIERS, "The plan"), r"line of gate 6[^.]*`next: first round, goldfish and critic`")
+        self.assertRegex(self.paragraph("First round."), r"ask about the critic only when [^.]*missing[^.]*new risk")
+
+    def test_the_implementer_is_named_in_the_approval_without_a_question(self):
+        approval = self.section(self.SKILL, "Step 7")
+        self.assertRegex(approval, r"In the text of the approval question, not as one of its own, propose the implementer model and effort")
+        self.assertRegex(approval, r'"Approve" or "Change something first"')
+        self.assertNotIn("In the same question, propose the implementer", approval)
+
+    def test_a_medium_design_asks_five_questions(self):
+        asked = self.section(self.TIERS, "What is asked")
+        self.assertRegex(asked, r"five questions")
+        self.assertEqual(["plan", "problem", "placement", "approval", "pull request"],
+                         re.findall(r"\d\. \*\*The ([^*]+)\*\*", asked))
+
+
 class ResearcherTest(unittest.TestCase):
     """In a design, researchers read the code; the session reads it only in a narrow case."""
 

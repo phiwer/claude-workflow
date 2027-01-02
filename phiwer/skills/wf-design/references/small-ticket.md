@@ -2,7 +2,7 @@
 
 Read when the user confirms the small tier. Steps and quoted headings are those of `/wf-design`.
 
-For **small**: no doc. Run Step 2b first if `jira.enabled`. State the files you intend to touch
+For **small**: no doc. Run Step 2b first if `jira.enabled`. Create the plan's branch, if it has one. State the files you intend to touch
 and why, then implement directly in this session, following CLAUDE.md and `.claude/rules/`, with tests: write the test of
 new or fixed behaviour first and see it fail. Escalate to medium if the change turns out bigger than it
 looked. Then finish it here, and use none of this skill's other steps:
@@ -43,7 +43,7 @@ looked. Then finish it here, and use none of this skill's other steps:
    existing test changed, the hook asks the user at the commit; if they say no, commit nothing and ask how to go on.
    If `roadmapFile` is set and the file has an entry for the ticket, mark it complete in the same commit, if item 1 allows it
    and item 2 did not do it. On the
-   default branch, ask first whether to create a branch, as in "Commit the design" in Step 3.
+   default branch, unless the user chose it in the plan, ask first whether to create a branch.
    **Tokens,** unless the user said not to: run this just before the commit, in one Bash call, and put
    `{specDir}/token-ledger/{TICKET}.csv` in it, and every other ledger that the record printed. With guardrails, when the
    ledger is not under `freePaths`, run the command of item 2 once more after recording; otherwise that file needs no new run. If it fails or

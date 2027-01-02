@@ -19,7 +19,7 @@ docs/specs/
 ```
 
 `/wf-design` commits the spec when you approve it, and as a draft when planning goes on in another
-session. It asks before it commits on the default branch. It pushes only if you say yes to a draft pull request for the
+session. On the default branch, its first question proposes a branch. It pushes only if you say yes to a draft pull request for the
 design. It always asks for that right after the approved design is committed, and `/wf-build` asks again at its start if none is
 open. To let others comment before you approve, ask for the pull request earlier. Specs are committed, so developers can review them and later sessions can read why the code is
 the way it is: a commit's ticket prefix leads straight to its spec. `/wf-design` reads earlier
