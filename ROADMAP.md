@@ -325,6 +325,29 @@ when the ticket starts; a small ticket has no spec in the repo.
   Turn the background work off in every scratch repo of the tests, such as with `maintenance.auto=false` and `gc.auto=0`
   (not tried yet). Since CW-42 these tests also decide whether a chunk may be committed. Done when a test of the setup
   shows that a commit in a scratch repo starts no maintenance (`GIT_TRACE`). No prereqs.
+- [ ] **CW-50** (small): check whether the fixes of CW-27 to CW-47 worked. The analysis of 2027-01-01
+  (`docs/discovery/workflow-analysis/`) found that tickets were merged faster than they could be observed in use, and on
+  2027-01-02 only CW-38 had all its phases recorded on a version from after it. This is a check of those findings, not a
+  second open analysis. Start it when three to five medium tickets have gone from design to close on a plugin that has
+  CW-37, CW-39, CW-43 and CW-44, at least one of them in utopia-game, since the analysis used only this repo. Hold other
+  changes to the workflow until then. The measures are set before the results are in; "before" is the analysis: (1)
+  Design: the median cost of a medium design is at least 20% below 7.16 dollars (CW-8, CW-9, CW-13 and CW-19, at the
+  prices of the analysis). (2) Close: each costs less than 1.59 dollars, its tail included (before: 1.59 to 2.31,
+  without what came after the record). (3) Research: every design that asks how the code works starts a
+  `phiwer:researcher` (before: 0 of 10). (4) Review: no critic reports a Minor in a second round, and the session says
+  so when that round has as many Majors as the first (before: 2 to 5 Minors, and a second round in 5 of 5); the builds
+  note no more gaps than the 5, 9 and 8 of CW-8, CW-9 and CW-13. (5) Questions: a medium design asks at most five,
+  besides those about its findings (before: 6 to 14 in all). (6) Models: every build and close runs on Sonnet, unless
+  the user chose otherwise (before: 1 of 10 builds). (7) Small tickets: each has a ledger and its list of done and left
+  out in the commit (before: 1 of 11 had a ledger), and none changes more than four files unless the user chose small.
+  (8) Gate: fewer than half of its refusals are about the form of a command (before: about 16 of 19), and no commit went
+  past it. (9) Ledger: the rows of every session equal a recount from its transcript (before: 25 of 33). (10) Each of
+  the 25 bugs of the analysis has a test that holds, or an open ticket. CW-38 changed what the ledger counts, so recount
+  the old tickets from their transcripts, where those still exist, before comparing (1) and (2). Compare a ticket of
+  utopia-game only with earlier ones there: SF-234, SF-239 and SF-240 took 13.0M to 14.7M tokens for a design, about
+  twice as much as here. Done when a new snapshot beside the first says for each measure: met, not met or not enough
+  data, with the numbers, and names what the fixes made worse. Only what is not met, or new, becomes a ticket. Needs
+  CW-37, CW-39, CW-43 and CW-44.
 
 ## Parallel waves
 
@@ -335,6 +358,7 @@ The open tickets by what they wait for. Tickets in the same wave can be built si
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39,
   CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
+- **Wave 4:** CW-50 (after CW-37, CW-39, CW-43 and CW-44, and three to five medium tickets built with them)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
 `docs/discovery/workflow-analysis/2027-01-01-discovery.md`.
