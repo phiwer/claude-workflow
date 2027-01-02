@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ticket.py"))
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 LIVE = "docs/specs/cw/cw-5-state.md"
 ARCHIVED = "docs/specs/archive/cw/cw-5-state.md"
 TABLE = "| Chunk | File | Change | For |\n|---|---|---|---|\n"
@@ -31,7 +32,7 @@ class TicketCase(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="ticket-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        self.env.update({"GIT_CONFIG_GLOBAL": GITCONFIG, "GIT_CONFIG_NOSYSTEM": "1",
                          "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                          "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})
         self.repo = self.new_repo("repo")

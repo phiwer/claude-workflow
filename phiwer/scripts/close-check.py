@@ -286,6 +286,10 @@ def ledger(ticket):
     return [f"ledger: {', '.join(phases) or 'none'}; missing: {', '.join(missing) or 'none'}", f"phase-key: {key}"]
 
 
+def what_ran(ticket):
+    return load("ledger-report.py").report(os.path.join(ticket.root, ticket.ledger()))
+
+
 def never_cited(ticket):
     cover = load("check-rule-coverage.py")
     with working_in(ticket.root):
@@ -333,6 +337,7 @@ def facts(ticket):
             *fact(["diff"], lambda: diff(ticket)),
             *fact(["not in the Chunks table", "in the Chunks table, not changed"], lambda: table(ticket)),
             *fact(["ledger", "phase-key"], lambda: ledger(ticket)),
+            *fact(["ran", "differs"], lambda: what_ran(ticket)),
             *fact(["rule never cited"], lambda: never_cited(ticket)),
             *fact(["rule without a check", "stale rule mapping"], lambda: coverage(ticket)),
             *fact(["temp files"], lambda: temp_files(ticket))]

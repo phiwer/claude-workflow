@@ -32,7 +32,7 @@ Optional, before design. Explores a fuzzy idea with you and turns it into dated,
 
 ## wf-design
 
-The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed, gets your approval, commits the design, and asks whether to push it and open a draft pull request that shows the C4 diagrams.
+The **Elephant**: proposes a tier (small / medium / large), creates the spec (design doc) early and keeps it current, asks you where the new behaviour should live, has the change drawn in C4 diagrams, argues the design with you toward seven gates, dispatches **researchers**, has the doc read by a **goldfish** (a fresh subagent that knows only the doc) and, in parallel, a **critic** (always for large tier, optional for medium; for large also up to two opt-in lens critics, e.g. security or data, when the design has those risks), with a second round only over what the first one changed (for medium, the critic joins it only when it first found a Blocker or at least two Majors), gets your approval, commits the design, and asks whether to push it and open a draft pull request that shows the C4 diagrams.
 
 ## wf-build
 

@@ -11,11 +11,12 @@ import unittest
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(SCRIPTS, "close-check.py")
 TICKET_SCRIPT = os.path.join(SCRIPTS, "ticket.py")
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 SPEC = "docs/specs/cw/cw-5-state.md"
 ARCHIVED = "docs/specs/archive/cw/cw-5-state.md"
 LEDGER = "docs/specs/token-ledger/CW-5.csv"
 FACTS = ["base", "drift", "diff", "not in the Chunks table", "in the Chunks table, not changed", "ledger",
-         "phase-key", "rule never cited", "temp files"]
+         "phase-key", "ran", "differs", "rule never cited", "temp files"]
 
 
 def spec(status="approved", files=("src/a.py",), review=""):
@@ -31,7 +32,7 @@ class CloseCheckTests(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="close-check-test-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        self.env.update({"GIT_CONFIG_GLOBAL": GITCONFIG, "GIT_CONFIG_NOSYSTEM": "1",
                          "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                          "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})
         self.repo = os.path.join(self.tmp, "repo")
@@ -319,6 +320,21 @@ class CloseCheckTests(unittest.TestCase):
                 self.write(LEDGER, header + "".join(f"t,CW-5,{phase}\n" for phase in phases), tree)
                 facts = self.facts()
                 self.assertEqual(([ledger], [key]), (facts["ledger"], facts["phase-key"]))
+
+    def test_cw39_what_ran_and_what_differs(self):
+        tree = self.built()
+        facts = self.facts()
+        self.assertEqual((["no ledger"], ["not checked: no ledger"]), (facts["ran"], facts["differs"]))
+        self.write(LEDGER, "phase,model,scope\nwf-design,claude-opus-5-6,main\n", tree)
+        facts = self.facts()
+        self.assertIn("wf-design on claude-opus-5-6", facts["ran"])
+        self.assertEqual(["wf-design without a phiwer:researcher"], facts["differs"])
+
+    def test_cw39_a_ledger_that_cannot_be_read(self):
+        os.makedirs(os.path.join(self.built(), LEDGER))
+        facts = self.facts()
+        for key in ("ran", "differs"):
+            self.assertTrue(facts[key][0].startswith("not checked: "), facts[key])
 
     def test_ac5_rules(self):
         tree = self.built()

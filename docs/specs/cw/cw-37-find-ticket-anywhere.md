@@ -277,7 +277,7 @@ Settled in chunk 3:
 - When the squash itself resolved a conflict with the base, the merge test conflicts too, and the worktree counts as not merged.
 
 Settled in chunk 4:
-- The version is 7.17.0 and not 7.16.0, since main already has 7.16.0; merge main before the version check runs.
+- The version is 7.17.0 and not 7.16.0, since main already has 7.16.0; merge main before the version check runs. After that merge it is 7.18.0.
 - `elsewhere.md` also offers "Stop", since without a `here:` line there would be only one option to choose.
 - With `next: ask the user` the skill does not offer to go to the branch, and stops when there is no `here:` line.
 - When `elsewhere` comes back with the same `next:` after the command ran, the skill shows the lines and stops, so that it does not loop.

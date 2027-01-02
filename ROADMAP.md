@@ -129,13 +129,15 @@ when the ticket starts; a small ticket has no spec in the repo.
   tag that names a rule and a ticket counts for the ticket. `never_cited()` and `coverage()` restore the current folder, and
   `ledger()` gives the next key when `wf-close-s2` exists without `wf-close` (CW-19 Accepted gaps). The `run-agy.py` timeout
   retry moved to CW-45 on 2027-01-02, since that ticket decides whether `agy` stays. No prereqs.
-- [ ] **CW-31** (small): lighter Round-2 rule for `medium` design reviews. Revisits CW-7 for `medium` only: CW-19 (`medium`)
+- [x] **CW-31** (small): lighter Round-2 rule for `medium` design reviews. Revisits CW-7 for `medium` only: CW-19 (`medium`)
   still ran two full critic + two full goldfish rounds (1.1M subagent tokens plus extra Opus Elephant turns). Keep full-pair
   Round 2 for `large` (and after `UNCLEAR`), but for `medium` allow Round 2 to run only the reader whose concern changed, or
   skip Round 2 when fixes are local clarifications that do not change placement, public interfaces or acceptance criteria.
   Needs CW-23 and CW-27. Added 2027-01-01: the second round found new Majors in two of four medium designs (CW-13, CW-19)
   and none in the other two (CW-9, CW-23), so decide by what the first round found and not by the tier alone; the numbers
-  are in CW-43.
+  are in CW-43. Decided 2027-01-02: in a second round for `medium` the goldfish always comes back, the critic only after a
+  Blocker or two Majors. Majors of the critic in round 1 and round 2 of the designs since: CW-33 0 and 0, CW-37 11 in both
+  together, CW-38 2 and 0. In the seven medium designs the rule skips four critics, and misses one Major (CW-13).
 - [x] **CW-32** (small): the ledger says which plugin ran, and what the critic found. The sessions of CW-19, CW-23 and CW-24
   loaded the plugin from the cache at 7.0.2 or 7.1.0 (`Base directory for this skill` in their transcripts) while `main`
   went from 7.2.0 to 7.6.0, so none of CW-15 to CW-24 has run in a ticket, and no row shows it. The `outcomes` column is
@@ -220,7 +222,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `_merge_stray_contexts`; say what then keeps a response from being counted twice, and who deletes it (26
   `token-session-*.json` and one `discovery-*.context.json` are left in `.claude/workflow/`). Done when the rows of a
   session equal a recount from its transcript. Needs CW-32.
-- [ ] **CW-39** (small): a report of what ran, against what the plugin says. `test_plugin.py` checks with about 150
+- [x] **CW-39** (small): a report of what ran, against what the plugin says. `test_plugin.py` checks with about 150
   assertions that the prompts say something, not that a session does it (retrospectives of CW-6 and CW-7). The ledger has
   the facts, and read by hand it showed: no `phiwer:researcher` in ten designs, 9 of 10 builds on Opus, the test runner on
   the session's model where the skill says `haiku`, and a second review round in 5 of 5 designs. Add a script, or
@@ -317,23 +319,47 @@ when the ticket starts; a small ticket has no spec in the repo.
   for a placeholder that was left, and `status: "approved"` or a byte order mark is read by `ticket.py` and refused by
   `check-docs.py`. `archive-spec.py` (`front()`) and `check-rule-citations.py` (`FRONTMATTER_TICKET`) have readers of their
   own too: decide whether they join. CW-37 changes `ticket.py` too, so don't build the two side by side.
-- [ ] **CW-49** (small): git's background maintenance no longer fails a test. In the CI of CW-45 (run 53291429415),
+- [x] **CW-49** (small): git's background maintenance no longer fails a test. In the CI of CW-45 (run 53291429415),
   `test_ac1_facts_follow_the_lines_of_ticket` of `test_close_check.py` failed once: it compares every file of its scratch
   repo before and after, `.git` included, and `.git/objects/maintenance.lock` was gone in the second snapshot. The same
   commit passed in the push run and in a rerun. `test_commit_gate.py` and `test_ticket.py` compare such snapshots too.
   Turn the background work off in every scratch repo of the tests, such as with `maintenance.auto=false` and `gc.auto=0`
   (not tried yet). Since CW-42 these tests also decide whether a chunk may be committed. Done when a test of the setup
   shows that a commit in a scratch repo starts no maintenance (`GIT_TRACE`). No prereqs.
+- [ ] **CW-50** (small): check whether the fixes of CW-27 to CW-47 worked. The analysis of 2027-01-01
+  (`docs/discovery/workflow-analysis/`) found that tickets were merged faster than they could be observed in use, and on
+  2027-01-02 only CW-38 had all its phases recorded on a version from after it. This is a check of those findings, not a
+  second open analysis. Start it when three to five medium tickets have gone from design to close on a plugin that has
+  CW-37, CW-39, CW-43 and CW-44, at least one of them in utopia-game, since the analysis used only this repo. Hold other
+  changes to the workflow until then. The measures are set before the results are in; "before" is the analysis: (1)
+  Design: the median cost of a medium design is at least 20% below 7.16 dollars (CW-8, CW-9, CW-13 and CW-19, at the
+  prices of the analysis). (2) Close: each costs less than 1.59 dollars, its tail included (before: 1.59 to 2.31,
+  without what came after the record). (3) Research: every design that asks how the code works starts a
+  `phiwer:researcher` (before: 0 of 10). (4) Review: no critic reports a Minor in a second round, and the session says
+  so when that round has as many Majors as the first (before: 2 to 5 Minors, and a second round in 5 of 5); the builds
+  note no more gaps than the 5, 9 and 8 of CW-8, CW-9 and CW-13. (5) Questions: a medium design asks at most five,
+  besides those about its findings (before: 6 to 14 in all). (6) Models: every build and close runs on Sonnet, unless
+  the user chose otherwise (before: 1 of 10 builds). (7) Small tickets: each has a ledger and its list of done and left
+  out in the commit (before: 1 of 11 had a ledger), and none changes more than four files unless the user chose small.
+  (8) Gate: fewer than half of its refusals are about the form of a command (before: about 16 of 19), and no commit went
+  past it. (9) Ledger: the rows of every session equal a recount from its transcript (before: 25 of 33). (10) Each of
+  the 25 bugs of the analysis has a test that holds, or an open ticket. CW-38 changed what the ledger counts, so recount
+  the old tickets from their transcripts, where those still exist, before comparing (1) and (2). Compare a ticket of
+  utopia-game only with earlier ones there: SF-234, SF-239 and SF-240 took 13.0M to 14.7M tokens for a design, about
+  twice as much as here. Done when a new snapshot beside the first says for each measure: met, not met or not enough
+  data, with the numbers, and names what the fixes made worse. Only what is not met, or new, becomes a ticket. Needs
+  CW-37, CW-39, CW-43 and CW-44.
 
 ## Parallel waves
 
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-47, CW-48, CW-49
+- **Wave 1 (ready now):** CW-31, CW-47, CW-48
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-39,
   CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
+- **Wave 4:** CW-50 (after CW-37, CW-39, CW-43 and CW-44, and three to five medium tickets built with them)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
 `docs/discovery/workflow-analysis/2027-01-01-discovery.md`.

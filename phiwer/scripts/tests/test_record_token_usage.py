@@ -14,6 +14,7 @@ import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "record-token-usage.py"))
 MANIFEST = os.path.join(os.path.dirname(SCRIPT), "..", ".claude-plugin", "plugin.json")
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 
 
 class TranscriptCase(unittest.TestCase):
@@ -500,8 +501,8 @@ class BranchTests(TranscriptCase):
 
     @staticmethod
     def git(cwd, *args):
-        return subprocess.run(["git", *args], cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              encoding="utf-8").stdout
+        return subprocess.run(["git", *args], cwd=cwd, env=dict(os.environ, GIT_CONFIG_GLOBAL=GITCONFIG), check=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8").stdout
 
     def commit(self, root):
         self.git(root, "add", "-A")

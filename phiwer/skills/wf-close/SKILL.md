@@ -7,7 +7,7 @@ allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, Ente
 
 # Close a design-first ticket
 
-Future sessions trust the doc. This phase makes it true, then harvests what the ticket taught.
+Future sessions trust the doc: make it true, then harvest the lessons.
 
 ## Input
 
@@ -20,7 +20,7 @@ Where the ticket stands, and the facts of its close:
 ## Step 0: Start from the state
 
 **The report** is what `close-check.py` prints: the state of the ticket and, with `state: built`, the facts of the close.
-Take these facts from it, and don't collect them with commands of your own. To rerun it, use the
+Don't collect these with commands of your own. To rerun it, use the
 command below.
 
 **Started by `/wf-build`:** you only read this file, so the line above did not run, and `CLAUDE_PLUGIN_ROOT` is not
@@ -28,7 +28,7 @@ expanded: in every path here, put the plugin's path, which `/wf-build` names, fo
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET}` yourself.
 You are in the same session, so items 1 and 2 are done. The Jira check is not skipped: `/wf-build` did not do it.
 
-Show the user the `ledger:` and `temp files:` lines. A fact that failed says `not checked: <reason>`: show it to the
+Show the user the `ledger:`, `ran:`, `differs:` and `temp files:` lines. A failed fact says `not checked: <reason>`: show it to the
 user, and the close goes on (for `drift:`, see Step 1).
 
 In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
@@ -45,7 +45,7 @@ In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
    - `closed`: the close may have stopped halfway. Do item 4, then go on from Step 6. If the doc's own
      `status` is `superseded`, stop.
    - Any other: show the lines and `next`, and stop.
-4. **Uncommitted files.** Show the user what `uncommitted` lists. What an interrupted close left can stay, but not with
+4. **Uncommitted files.** Show what `uncommitted` lists. What an interrupted close left can stay, but not with
    `spec in base: yes`, when no commit follows. Anything else is committed, stashed or removed first, as they choose.
    Never delete files yourself.
 
@@ -111,9 +111,10 @@ goes above its first `###` heading.
 ## Step 3: Retrospective (short, in the doc)
 
 First read `.claude/workflow/{TICKET}-findings.md` if it is there: it holds what the review found.
+For each `differs:` line (what ran, but not as the plugin says) give the cause, or say that it is unknown.
 
-As-built has one `### Retrospective`, its last heading, below `### Accepted gaps` if that is there, at most ~15 lines. If there is one
-from an earlier close, extend it and never add a second. It says:
+As-built has one `### Retrospective`, its last heading, below `### Accepted gaps` if that is there, at most ~15 lines. From an earlier
+close, extend it and never add a second. It says:
 - **Goldfish/implementer gaps:** what the doc missed that a STOPPED, a doc gap or a review
   finding exposed, and at which stage it was caught.
 - **What went well / what to change** in the process, each traced to a cause.
@@ -130,10 +131,9 @@ from an earlier close, extend it and never add a second. It says:
 links to it, else `CLAUDE.md`. Never write the same rule in both. What only concerns Claude Code goes in
 `CLAUDE.md`, below the import.
 
-Show the candidates to the user and apply the approved ones. A test rule goes in
+Show the user the candidates and apply the approved ones. A test rule goes in
 `.claude/rules/test-rules.md`, a production-code rule in `.claude/rules/architecture-rules.md`
-(if those files exist); `{rules}` only for universal rules. Then do a
-consolidation pass across `{rules}` and `.claude/rules/*.md`: merge duplicates, resolve
+(if those files exist); `{rules}` only for universal rules. Then consolidate `{rules}` and `.claude/rules/*.md`: merge duplicates, resolve
 contradictions (keep the newer/more specific), condense bloat. `{rules}` stays under 200 lines: when a rule goes in and it is full, another goes out or moves to
 a file that it links to in one line. Report every change.
 
@@ -145,7 +145,7 @@ The report holds what to check, one line for each rule, over `CLAUDE.md`, `AGENT
   candidate to convert into a check (see `${CLAUDE_PLUGIN_ROOT}/references/guardrails.md`); not a defect.
 - `stale rule mapping:` a check's `rules` names an unknown id, a missing or unmatched path or an inactive ADR, or an id
   is defined twice. Fix it with the user before committing rule changes; renaming or removing an `[ID]` in this step
-  is the usual cause, and the config is a protected file the user edits.
+  is the usual cause; the user edits the config, a protected file.
 
 After a rule change, run the report again.
 
@@ -182,7 +182,7 @@ into the doc.
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/archive-spec.py" "{doc path}" --spec-dir "{specDir}"
    ```
-   It moves the spec and its assets to `{specDir}/archive/{prefix}/` and corrects the links to them. It refuses a
+   It moves the spec and assets to `{specDir}/archive/{prefix}/` and corrects their links. It refuses a
    spec without `status: built`, with a problem in its frontmatter or sections, or, when it is `built`, with `structure: legacy`, and names
    what is wrong: correct that and run it again. Earlier specs that
    this ticket superseded are archived the same way if they are not yet. Use the new path as `{doc path}` from
@@ -212,7 +212,7 @@ into the doc.
    interrupted close has updated it already, only ask to push.
 4. **Jira**, if active: post the closing comment (`Closing comment` in `jira.md`). Then move the ticket to
    `statuses.inReview` (`Transition by name`). If the user chose "Not now" for the pull request, leave the status and
-   say so. When the close started with `closed`, a ticket that has `statuses.inReview` already gets no second comment.
+   say so. With a close that started `closed`, a ticket that has `statuses.inReview` already gets no second comment.
 5. **Clean up,** after the commits and the pull request, and before the worktree goes:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET} --cleanup
@@ -225,5 +225,5 @@ into the doc.
    Say first what `worktree merged:` says: while it is `no`, keeping the worktree is the better choice, and the branch has
    to stay. Name those under `stale worktrees:` too.
 7. Display: verification result, the pull request (link, or what is left to do), As-built summary, where the spec is now, rule changes, never-cited rules flagged,
-   token total, and each Jira update that was left out, if any. Then:
+   token total, each Jira update that was left out, if any. Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.
