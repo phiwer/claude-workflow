@@ -2,6 +2,7 @@ name: test
 
 on:
   push:
+  pull_request:  # runs on the merge with main, as it is at that moment
   workflow_dispatch:
 
 permissions:
@@ -23,4 +24,5 @@ jobs:
         if: always()
         env:
           BASE: ${{ github.ref == 'refs/heads/main' && (github.event.before || 'HEAD^1') || 'origin/main' }}
-        run: python .github/check-version.py "$BASE"
+          ANY_STEP: ${{ github.ref == 'refs/heads/main' && '--any-step' || '' }}
+        run: python .github/check-version.py $ANY_STEP "$BASE"
