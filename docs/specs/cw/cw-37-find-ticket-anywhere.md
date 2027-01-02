@@ -256,6 +256,19 @@ next: git switch cw-5
 - As `check-docs.py` does: an indented `## Chunks` heading, or one after a code block that is never closed, does not count,
   and a code block inside the section that is never closed is still read as text.
 
+Settled in chunk 2:
+- `git worktree repair <path>` repairs a broken link but exits 1 in git 2.56, since it first reports the link as broken; whoever runs `next:` has to run the script again and not trust the exit code.
+- For a remote copy, `branch:`, `hint:` and `copy:` show the name with the remote (`origin/cw-5`); only `next:` uses the name without it.
+- `elsewhere` prints no `tier:` line, as in the sample under Interfaces.
+- `hint: uncommitted changes in` gives the absolute path, since several worktrees can have the same spec.
+- When no copy is checked out and the worktree with the local branch cannot be fast-forwarded to the remote copy, the state is `unclear` with the copy, since there is no checked-out state to show.
+- A branch that counts but whose doc cannot be judged, or that has two docs in one folder, gives `unclear` with its reason and copies; `--here` leads past it.
+- When a tag has the name of a remote branch, or the ref belongs to no configured remote, `next:` names the start point in full, since git would take the tag or find nothing.
+- `git worktree add` also gets `-C <main checkout>` in a subfolder of it, since its path is relative, and the folder gets `-2` when it is taken.
+- With `--here` and no spec, `commits:` counts only what the checked-out HEADs reach.
+- In a partial clone, a spec on a branch whose content was not fetched gives `unclear`, since reading it would fetch.
+- Measured with 2,000 branches and 22,000 commits: 0.6 to 0.7 s when no branch has anything new (the doc says 0.1 s), 0.8 s when one has; 2,000 branches that each have their own commits of the same ticket take 36 s.
+
 ## Chunks
 - **Impact:** `_table_rows()`: used by `check-spec.py` and both parsers in `run-guardrails.py`, chunk 1. `progress_lines()`: also in
   `close-check.py`, same signature, chunk 1. `worktrees()`: used three times in `close-check.py`, which needs the main checkout first and only
@@ -284,7 +297,7 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 
 ### Chunk progress
 - [x] Chunk 1: Sections without code blocks
-- [ ] Chunk 2: Copies on branches
+- [x] Chunk 2: Copies on branches (attempts: 2)
 - [ ] Chunk 3: Merged by squash, clean-up without a spec
 - [ ] Chunk 4: Skills and guide
 
@@ -292,3 +305,11 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 
 - Deviation: a shared helper `chunks_section()` in `run-guardrails.py`, which `ticket.py` uses too, so that both read the same section.
 - Deviation: a Chunks table that only stands in a later section is no longer found, since `parts()` ends the section at the next `##` heading; before, the search went on to the end of the doc (test added).
+- Deviation: ticket.py is 608 lines and not about 400: the commands of `next:`, reading git objects in one call and grouping equal branches took more than estimated.
+- Deviation: all_worktrees() returns the readable and the broken worktrees, and worktrees() keeps its signature, because close-check.py uses it and is in chunk 3.
+- Deviation: ticket.py picks the base branch itself by the rule of base_ref(), because that function is in close-check.py, which imports ticket.py.
+- Deviation: test_ticket.py has a new base class TicketCase with the helpers, so that the new test class does not run the old tests again.
+- Not seen failing: BranchTests.test_cw37_a_branch_that_is_behind_or_equal_does_not_matter: behaviour that stays; it fails when the inclusion check is taken out.
+- Not seen failing: BranchTests.test_cw37_an_old_branch_of_a_squashed_ticket_gives_no_hint: behaviour that stays; it fails when copies that others include are not left out.
+- Not seen failing: BranchTests.test_cw37_a_doc_of_another_ticket_on_a_branch: behaviour that stays; it fails without the check of the frontmatter.
+- Not seen failing: BranchTests.test_cw37_git_calls_do_not_grow_with_the_branches: the old code read no branches; it fails with one git call for each branch.
