@@ -1,7 +1,7 @@
 ---
 title: Find a ticket that is not checked out
 ticket: CW-37
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: opus
@@ -336,3 +336,17 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 - Deviation: sentences in other steps of wf-close/SKILL.md are shorter, such as the reasons in the intro and in Steps 2, 5 and 7, to stay under its cap of 17,000 bytes.
 - Deviation: the rule that `spec in base: yes` skips the token record and items 1 to 4 of Step 7 stands at the top of Step 6 and not in Step 0, because an existing test forbids Step 7 in Step 0.
 - Deviation: read_objects() also returns the ID of each object, since that gives the size without one more git call.
+- What the implementers settled where the doc was silent stands under Interfaces and details (Settled in chunk 2 to 4).
+  The C4 diagrams match what was built.
+
+### Accepted gaps
+- AC9, manual part: a close was never stopped after its first commit and run again end to end. The user accepted it at the
+  close. `spec in base:` and the text of `/wf-close` have tests.
+
+### Retrospective
+- **Gaps:** no chunk stopped. The implementers filled many points that the design had not settled, mostly in the commands of
+  `next:` and in broken or partial repos, and the size estimate of `ticket.py` was far off (400 lines, 611 built).
+  The build review found one Major: `spec in base:` depended on the length of the base's name.
+- **Went well:** each test that was not seen failing says what would make it fail.
+- **To change:** the manual part of AC9 did not say how to run it, and the installed plugin lacked the change, so it was
+  skipped, as AC8 of CW-23 was. New rule SPEC-1 in `AGENTS.md` (CW-37).

@@ -271,6 +271,7 @@ None
 - Chunk 1: the tests were first run against a stub that printed nothing. So each failed on missing output, which does not show that each
   special case fails on its own.
 - Not fixed, from the review: Python may cache `run-guardrails.py` in `phiwer/scripts/__pycache__`, as `check-spec.py` does. Git ignores it.
+- Changed by CW-37 (docs/specs/archive/cw/cw-37-find-ticket-anywhere.md): `ticket.py` also reads specs on local and fetched branches, and A2 about squash merges no longer holds.
 
 ## Retrospective
 - **Gaps:** the doc did not say what happens in a submodule or with more than one argument. Both were found by the implementer, the
