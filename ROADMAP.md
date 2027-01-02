@@ -100,7 +100,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `sonnet` for build and close. A skill cannot do this, since a model in its frontmatter holds for one turn only, so the
   plugin has a mod that names the model on each request. It replaced a planned launcher script, which would have started a
   new `claude` process per phase, while phases are in practice started with `/clear` in the same session.
-- [ ] **CW-27** (small): make `phiwer:researcher` the actual default in `/wf-design` Step 4 instead of reading code into the
+- [x] **CW-27** (small): make `phiwer:researcher` the actual default in `/wf-design` Step 4 instead of reading code into the
   Opus Elephant context. Zero `phiwer:researcher` subagents were dispatched across CW-8, CW-9, CW-13, CW-19 and CW-24, even
   though `docs/guide/working-effectively.md` says researchers keep code out of the design session—driving 78–84% main-session
   cache-read (5.2M–8.4M Opus tokens) in CW-19 and CW-24. Tighten Step 4 (and Step 5): read directly only for 1–2 small
@@ -316,14 +316,14 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 - **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
 - **Wave 2 (done):** CW-19, CW-22
 - **Wave 3 (done, but for CW-30):** CW-23, CW-26, CW-29; CW-30 is ready now
-- **Wave 4 (ready now):** CW-27, CW-28
-- **Wave 5:** CW-31 (after CW-27)
+- **Wave 4 (CW-27 done):** CW-28 is ready now
+- **Wave 5 (ready now):** CW-31
 - **Wave 6:** CW-25 (best run after CW-27, CW-28 and CW-31 to avoid `test_plugin.py` churn)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
 `docs/discovery/workflow-analysis/2027-01-01-discovery.md`. By what they wait for:
 
-- **Ready now:** CW-32, CW-33, CW-40, CW-41, next to CW-27, CW-28 and CW-30
+- **Ready now:** CW-32, CW-33, CW-40, CW-41, next to CW-28, CW-30 and CW-31
 - **After CW-30:** CW-36, CW-46
 - **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
   CW-30, CW-32)

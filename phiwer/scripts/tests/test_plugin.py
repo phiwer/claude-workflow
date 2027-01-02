@@ -655,6 +655,23 @@ class RarePathsTest(unittest.TestCase):
                                         "**Put Gates back**", "Chunks that are done stay", "Earlier build review:"))
 
 
+class ResearcherTest(unittest.TestCase):
+    """In a design, researchers read the code; the session reads it only in a narrow case."""
+
+    SKILL = "skills/wf-design/SKILL.md"
+    section = BuildTest.section
+
+    def test_the_design_sends_researchers_before_it_reads_code(self):
+        step = self.section(self.SKILL, "Step 4")
+        self.assertIn("`phiwer:researcher`", step)
+        self.assertLess(step.index("`phiwer:researcher`"), step.index("How to behave while planning"))
+
+    def test_no_text_offers_reading_the_code_as_an_equal_choice(self):
+        for path in (self.SKILL, "skills/wf-design/references/architecture-decision.md"):
+            with self.subTest(path):
+                self.assertNotRegex(one_line(read(path)), r"(?i)(?:read|look in) the code,? or dispatch")
+
+
 class SectionNamesTest(unittest.TestCase):
     """No text of the plugin names a section that a spec no longer has."""
 

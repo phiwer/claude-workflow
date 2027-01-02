@@ -81,7 +81,7 @@ Act on the `state` that `ticket.py` printed. If `worktree:` is not the current o
 its path); if that is refused, ask the user to start the session there, and stop.
 
 - **`none`:** start at Step 2.
-- **`draft`:** read the doc and the files it references, then tell the user in a few sentences where things
+- **`draft`:** read the doc, not the code that it names (Step 4), then tell the user in a few sentences where things
   stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
 - **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, read
   `references/reopen.md` and follow it. On no, name the command under `next` and stop.
@@ -159,6 +159,17 @@ Read `references/gates.md`. The gates are exit criteria, not a script: work on t
 whatever order the conversation goes, and keep the checklist in the doc current. Approval
 comes only when every gate for the tier is met.
 
+**Researchers read the code, not this session.** What you read here stays in the context and is paid for again on every
+later turn. Once the problem is clear, and before you open any code, dispatch `phiwer:researcher` (Step 5), one question each,
+all in one message:
+
+- how the area works today, and who owns the behaviour or data;
+- what the change touches: every mention of each name that is removed, renamed or redefined;
+- what the earlier specs of the area decided ("Read the history" below).
+
+Leave out a question that the change does not raise, and dispatch again when a new one comes up. Of the code, read
+yourself at most two small files whose paths you already know, and the lines that a report cites when the design rests on them.
+
 How to behave while planning:
 
 - **Interrogate before designing.** Ask a few pointed questions at a time rather than a
@@ -175,15 +186,15 @@ How to behave while planning:
   add a new aggregate, component, feature package or service? The user decides (gate 7).
 - **Draw the change in C4.** After that decision, read `references/c4.md` and have the diagrammer draw
   C1, C2 and C3 of the design change for the doc.
-- **Search for the impact.** Search the repo for every name that is removed, renamed or redefined:
+- **Search for the impact.** Have a researcher search the repo for every name that is removed, renamed or redefined:
   code, tests, configuration, docs. Each mention is in a chunk, or has a reason under Impact to stay.
-- **Don't guess about the system.** If you are unsure how something works, say so and either
-  read the code or dispatch the researcher. Wrong beliefs about the system at this stage turn
+- **Don't guess about the system.** If you are unsure how something works, say so and
+  dispatch a researcher. Wrong beliefs about the system at this stage turn
   into wrong code later. A claim that the design rests on and that is not proven goes under Assumptions, with what happens if it is wrong.
 - **Read the history.** Earlier specs say why the code is the way it is. Find the ones for the
   area you are changing: tickets in `git log --format=%s -- <files>` for the files you will change,
-  then their specs under `{specDir}/archive/*/` and `{specDir}/*/`, plus a grep of `{specDir}` for
-  those paths. Read them as history, not as the current truth: a `built` spec's As-built
+  then their specs under `{specDir}/archive/*/` and `{specDir}/*/`, plus the names of specs in `{specDir}` that mention
+  those paths (`grep -rl`). A researcher reads them; it has no git, so give it their paths. They are history, not the current truth: a `built` spec's As-built
   overrides the rest of it, the code wins when they disagree, and a `superseded` spec only matters
   for the `superseded-by` link it points to. List the ones you relied on after `Earlier specs:`, in the
   first line of Interfaces and details. If this design replaces an earlier spec's behaviour, mark it `superseded by this` there;
@@ -205,7 +216,7 @@ Subagent reports land back in this context, so keep briefs precise and demand co
 The plugin ships these agents as `phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic` and
 `phiwer:diagrammer` (briefed as in `references/c4.md`).
 
-**researcher**: for questions about the existing system or external facts. For a
+**researcher**: the default for every question about the existing system (Step 4), and for external facts. For a
 domain-specific question, a project agent from `.claude/agents/` (e.g. a DDD or security
 agent) can be used instead, with the same brief shape.
 
