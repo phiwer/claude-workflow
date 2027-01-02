@@ -343,6 +343,13 @@ class ReviewRoundTest(unittest.TestCase):
         self.assertRegex(second, r"Doc: \{doc path\} Changed: \S")
         self.assertIn("There is no third round", self.paragraph("After the second round."))
 
+    def test_the_critic_of_a_medium_design_comes_back_only_when_it_found_enough(self):
+        second = self.paragraph("Second round.")
+        self.assertIn("The same roles read as in the first round", second)
+        self.assertRegex(second, r"For medium, the goldfish always comes back, and the critic only when its first report "
+                                 r"had a Blocker or at least two Majors\.")
+        self.assertRegex(second, r"`UNCLEAR`.*Every reader of the first round then comes back")
+
     def test_an_unclear_doc_is_read_again_as_a_whole(self):
         self.assertRegex(self.paragraph("Second round."),
                          r"`UNCLEAR`, or explained the goal or the system wrongly, the second round always runs, "

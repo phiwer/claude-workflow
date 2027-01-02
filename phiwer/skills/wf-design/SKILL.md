@@ -259,7 +259,8 @@ scenario. Go through what is left with the user (Step 6), fix the doc once, and 
 **Second round.** It runs only when the fixes added or changed something that decides what gets built: a behaviour, an
 interface, an acceptance criterion, a chunk, an assumption or the architecture decision. A clearer wording of what the doc
 or the code already said does not count. The same roles read as in the first round, but a lens only if one of its own
-findings led to a change. Their brief says where to look, not what changed there or why:
+findings led to a change. For medium, the goldfish always comes back, and the critic only when its first report had a
+Blocker or at least two Majors. Their brief says where to look, not what changed there or why:
 
 ```
 Doc: {doc path}
