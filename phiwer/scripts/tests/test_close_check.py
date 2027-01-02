@@ -312,6 +312,7 @@ class CloseCheckTests(unittest.TestCase):
         self.write("AGENTS.md", f"# Rules\n\n{long}(WF-23)\n- [GIT-2] Cited. (CW-1)\n", tree)
         os.symlink("AGENTS.md", os.path.join(tree, "CLAUDE.md"))
         self.write("docs/specs/cw/cw-2-x.md", "---\nticket: CW-2\n---\nCW-1\n", tree)
+        self.write("docs/specs/archive/wf/wf-1-x.md", "---\nticket: WF-1\n---\nText.\n", tree)
         facts = self.facts()
         self.assertEqual(["WF-23 in CLAUDE.md: [GIT-1] Read the full ref of a branch, never the short name"],
                          facts["rule never cited"])
@@ -328,6 +329,7 @@ class CloseCheckTests(unittest.TestCase):
         tree = self.built()
         self.write("AGENTS.md", "- [GIT-1] Use the full ref. (see ARCH-3)\n- [GIT-2] Tag it. (see ARCH-3, WF-23)\n", tree)
         self.write(".claude/rules/arch.md", "- [ARCH-3] Refer by id. (see GIT-1)\n", tree)
+        self.write("docs/specs/archive/wf/wf-1-x.md", "---\nticket: WF-1\n---\nText.\n", tree)
         self.assertEqual(["WF-23 in AGENTS.md: [GIT-2] Tag it."], self.facts()["rule never cited"])
 
     def test_the_rule_facts_restore_the_current_folder(self):

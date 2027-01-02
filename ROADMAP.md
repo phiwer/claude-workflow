@@ -293,16 +293,14 @@ when the ticket starts; a small ticket has no spec in the repo.
   1, where `agy.md` knows 0 and 2. Also retry once on `TimeoutExpired` only
   (never on sign-in or quota errors), splitting `--timeout` across the attempts, so that a stalled request does not burn 9.5
   minutes as in CW-9 (dropped from CW-18, moved here from CW-30). Needs CW-32.
-- [ ] **CW-46** (small): four fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
-  takes `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reports them as never cited, which the prefixes of
-  CW-30 do not cover: count a tag only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skips a doc with
-  `ticket: CW-6  # note`. (2) `check-rule-coverage.py`: `adr_status()` reads fewer forms than `parse()` of `list-adrs.py`
-  (`**Status:** Superseded`, `- Status: deprecated`, `### Status`), so it lists a superseded ADR as active; CW-18 aligned
-  only the prefixes. One reader for both. (3) `archive-spec.py`, run from a subfolder, archives into that subfolder and
-  corrects no link, and it moves a doc from outside `--spec-dir` into the archive: work from the root of the repo, and
-  refuse the second. (4) `check-spec.py` takes `<https://…>` for a placeholder that was left, and `status: "approved"` or
-  a byte order mark is read by `ticket.py` and refused by `check-docs.py`: one reading of the frontmatter. At the end,
-  name each of the four as done or not: CW-18 lost one. Needs CW-30.
+- [x] **CW-46** (small): three fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
+  took `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reported them as never cited, which the prefixes of
+  CW-30 do not cover: a tag counts only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skipped a doc with
+  `ticket: CW-6  # note`. (2) `check-rule-coverage.py`: `adr_status()` read fewer forms than `parse()` of `list-adrs.py`
+  (`**Status:** Superseded`, `- Status: deprecated`, `### Status`), so it listed a superseded ADR as active; CW-18 aligned
+  only the prefixes. Both now use the reader of `list-adrs.py`. (3) `archive-spec.py`, run from a subfolder, archived into
+  that subfolder and corrected no link, and it moved a doc from outside `--spec-dir` into the archive: it works from the
+  root of the repo, and refuses the second. The fourth fix is CW-48, split off on 2027-01-02. Needs CW-30.
 - [ ] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
   project's `.claude/agents/compliance-reviewer.md`, and `code-reviewer.md` the "Constitution Alignment" sections of
   project agents: both are from the agents that `/wf-init` wrote until CW-8. Remove them, or describe them under "Project
@@ -311,14 +309,18 @@ when the ticket starts; a small ticket has no spec in the repo.
   `docs/guide/guardrails-reference.md`, and no test compares them; the review of CW-24 found a limit that was taken out
   although it still held. Add a test that each limit of the reference has its line in the guide, or let the guide link to
   it. Needs CW-28 and CW-35, which change the same files.
+- [ ] **CW-48** (small): one reading of the frontmatter, with a test. Split from CW-46. `check-spec.py` takes `<https://…>`
+  for a placeholder that was left, and `status: "approved"` or a byte order mark is read by `ticket.py` and refused by
+  `check-docs.py`. `archive-spec.py` (`front()`) and `check-rule-citations.py` (`FRONTMATTER_TICKET`) have readers of their
+  own too: decide whether they join. CW-37 changes `ticket.py` too, so don't build the two side by side.
 
 ## Parallel waves
 
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46, CW-47
-- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (after CW-36), CW-39 (after CW-38),
+- **Wave 1 (ready now):** CW-31, CW-38, CW-40, CW-45, CW-47, CW-48
+- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39 (after CW-38),
   CW-42 (after CW-40), CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 
