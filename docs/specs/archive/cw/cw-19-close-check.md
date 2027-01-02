@@ -277,6 +277,7 @@ Chunk notes: 2 needs 1. 3 needs 2, because both change `/wf-close`.
   folders, instead of running the command: the command has no option for that and deletes through the link.
 - Not seen failing: the `worktree merged: yes` assertion in `test_ac6_merged_and_stale_worktrees`, since the behaviour was already there.
 - The "Long builds" paragraph of `/wf-build` is now headed "Many chunks", so that "long" has one meaning in the file.
+- Changed by CW-38 (`docs/specs/archive/cw/cw-38-ledger-whole-phase.md`): there are no context files; `--cleanup` leaves one of an earlier version and names it as `unknown:`.
 
 ### Accepted gaps
 - `worktree merged:` prints no path and can speak of another worktree than `worktree:` does, when `--cleanup` runs from a worktree that is not the

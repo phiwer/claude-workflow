@@ -7,7 +7,7 @@ A rule comes from one of two sources:
   (pattern `[A-Z][A-Z0-9]*-\\d+`; ticket tags stay in parentheses and are not read);
 - a rule file (an ADR), one rule per file matched by the config's `ruleFiles` globs, with its
   repo-relative path as id. ADRs whose status is superseded, deprecated, rejected, obsolete or
-  withdrawn are left out.
+  withdrawn are left out, as in list-adrs.py, which reads the status.
 
 A check in `.claude/guardrails.json` names the rules it enforces in `rules`: an entry with a `/`
 is a rule-file path, anything else a bracketed id. The script prints a Markdown table
@@ -24,6 +24,7 @@ twice; 2 an unreadable config or, when ruleFiles is used, not a git repository. 
 """
 import argparse
 import glob
+import importlib.util
 import json
 import os
 import re
@@ -33,7 +34,11 @@ import sys
 GIT_TIMEOUT = 60
 PROSE_RULE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([A-Z][A-Z0-9]*-\d+)\]\s+(.*)$")
 FENCE = re.compile(r"^\s*(```|~~~)")
-INACTIVE_PREFIXES = ("superseded", "deprecated", "rejected", "obsolete", "withdrawn")  # as in list-adrs.py
+
+_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "list-adrs.py")
+_spec = importlib.util.spec_from_file_location("list_adrs", _path)
+adrs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(adrs)
 
 
 class CoverageError(Exception):
@@ -168,28 +173,12 @@ def adr_title(path):
     return os.path.basename(path)
 
 
-def adr_status(path):
-    """The ADR's status text, or None: frontmatter `status:`, else the first non-empty line
-    after `## Status`, else a line starting `Status:`."""
-    front, body = _split_frontmatter(_read(path))
-    for line in front or []:
-        match = re.match(r"^status:\s*(.*)$", line)
-        if match:
-            return match.group(1).strip().strip("\"'")
-    for index, line in enumerate(body):
-        if line.strip() == "## Status":
-            for later in body[index + 1:]:
-                if later.strip():
-                    return later.strip()
-            break
-    for line in body:
-        if line.startswith("Status:"):
-            return line[len("Status:"):].strip()
-    return None
-
-
-def is_inactive(status):
-    return status is not None and status.lower().startswith(INACTIVE_PREFIXES)
+def is_active(path):
+    """Is this ADR in force? By the reader of list-adrs.py, so that both scripts give the same answer."""
+    try:
+        return not adrs.is_inactive(adrs.parse(adrs.read(path))[1])
+    except OSError:
+        return True  # git still lists a file that was deleted
 
 
 def rule_files(patterns):
@@ -199,7 +188,7 @@ def rule_files(patterns):
     files = {}
     for path in listed_files():
         if any(glob_match(pattern, path) for pattern in patterns):
-            files[path] = not is_inactive(adr_status(path))
+            files[path] = is_active(path)
     return files
 
 

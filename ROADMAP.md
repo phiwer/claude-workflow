@@ -206,7 +206,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `commits: <n>`, and let `--cleanup` remove its temp files (five `*-pr.md` of small tickets are left in
   `.claude/workflow/`). Decide how far to look (`git log --all --grep`, `for-each-ref`), and whether a newer copy on a
   branch gives a `hint:` line or changes the state. Needs CW-34 and CW-36.
-- [ ] **CW-38** (medium): the ledger counts the whole phase, and each response once. (1) Each skill records before its last
+- [x] **CW-38** (medium): the ledger counts the whole phase, and each response once. (1) Each skill records before its last
   steps (`/wf-close` Step 6 before Step 7, `/wf-design` Step 8 item 1, `/wf-build` Step 3 item 1), and what follows is in
   no row: about a quarter of the tokens of the 23 recorded sessions, and most of a close (the `wf-close` row of CW-5 has
   104,599 tokens, and 1.68M follow it). `docs/guide/configuration.md` says "main session plus every subagent", and the
@@ -247,7 +247,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   put it in the commit message, and tick the roadmap only when nothing is left out without the user's yes. Record the
   tokens by default, in one call. In `tiers.md`: a tier in the roadmap is a proposal, and a ticket that names more than
   three things to do, or changes more than four files, tests not counted, is proposed as medium or as two. No prereqs.
-- [ ] **CW-42** (small): this repo builds with its own guardrails. `HEAD` has had no `.claude/guardrails.json` since 5.0.0
+- [x] **CW-42** (small): this repo builds with its own guardrails. `HEAD` has had no `.claude/guardrails.json` since 5.0.0
   (`88ff5f6`), so `ticket.py` says `guardrails: inactive` for every ticket: the gate and the runner, 1,441 lines with
   1,799 lines of tests and three tickets (CW-4, CW-6, CW-24), have never judged a build of this repo, and the allowlist of
   7.6.0 has run only in throwaway repos. CW-24 found `/usr/bin/git` only in a live run. (1) Run the test files side by
@@ -258,6 +258,8 @@ when the ticket starts; a small ticket has no spec in the repo.
   (3) For the next two tickets, the retrospective counts the refusals by kind, the form of a command or a missing pass:
   in the transcripts of another project, with the older gate, about 16 of 19 were about the form. Needs CW-33, CW-34 and
   CW-40.
+  Outcome: `.github/run-tests.py` splits by test, not by file, since one file takes half of the time; all tests take about
+  50 to 100 s. `growOnlyPaths` covers all tests. Still to do: the count of (3), in the retrospectives of the next two tickets.
 - [ ] **CW-43** (medium): a design review that ends when it stops finding things, and leaves nothing important unread. In
   the five designs since the rule of CW-7, the second round always ran, and brought new Majors in three (Majors of the
   critics in round 1 and round 2: CW-9 1 and 0, CW-13 1 and 1, CW-19 2 and 2, CW-23 1 and 0, CW-24 7 and 5 with two
@@ -280,7 +282,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   questions of their own: the problem, the placement (gate 7), findings that need a decision, the approval, and the pull
   request, which stays after the approval because a push needs the user's key. Done when a medium design that takes every
   proposal asks five questions besides those about its findings. Needs CW-43, which changes the same steps.
-- [ ] **CW-45** (small): `run-agy.py` reads a verdict as the agents write it, or `agy` goes. Decide that first: this
+- [x] **CW-45** (small): `run-agy.py` reads a verdict as the agents write it, or `agy` goes. Decide that first: this
   checkout's config sets no role for `agy` today, its reviews of CW-8 and CW-13 confirmed five findings of its own, all
   Minor, and it gave no report in two of its three runs in CW-9. If it goes: `run-agy.py`, `references/agy.md`, its lines
   in the skills, its question in `/wf-init` and its part of the guide, and the retry below is dropped. If it stays:
@@ -292,18 +294,17 @@ when the ticket starts; a small ticket has no spec in the repo.
   570 of `agy.md` is the longest that a Bash call may take, and a `--doc` that does not exist gives a traceback and exit
   1, where `agy.md` knows 0 and 2. Also retry once on `TimeoutExpired` only
   (never on sign-in or quota errors), splitting `--timeout` across the attempts, so that a stalled request does not burn 9.5
-  minutes as in CW-9 (dropped from CW-18, moved here from CW-30). Needs CW-32.
-- [ ] **CW-46** (small): four fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
-  takes `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reports them as never cited, which the prefixes of
-  CW-30 do not cover: count a tag only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skips a doc with
-  `ticket: CW-6  # note`. (2) `check-rule-coverage.py`: `adr_status()` reads fewer forms than `parse()` of `list-adrs.py`
-  (`**Status:** Superseded`, `- Status: deprecated`, `### Status`), so it lists a superseded ADR as active; CW-18 aligned
-  only the prefixes. One reader for both. (3) `archive-spec.py`, run from a subfolder, archives into that subfolder and
-  corrects no link, and it moves a doc from outside `--spec-dir` into the archive: work from the root of the repo, and
-  refuse the second. (4) `check-spec.py` takes `<https://…>` for a placeholder that was left, and `status: "approved"` or
-  a byte order mark is read by `ticket.py` and refused by `check-docs.py`: one reading of the frontmatter. At the end,
-  name each of the four as done or not: CW-18 lost one. Needs CW-30.
-- [ ] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
+  minutes as in CW-9 (dropped from CW-18, moved here from CW-30). Decided on 2027-01-02: `agy`
+  goes, and the fixes and the retry with it. Needs CW-32.
+- [x] **CW-46** (small): three fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
+  took `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reported them as never cited, which the prefixes of
+  CW-30 do not cover: a tag counts only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skipped a doc with
+  `ticket: CW-6  # note`. (2) `check-rule-coverage.py`: `adr_status()` read fewer forms than `parse()` of `list-adrs.py`
+  (`**Status:** Superseded`, `- Status: deprecated`, `### Status`), so it listed a superseded ADR as active; CW-18 aligned
+  only the prefixes. Both now use the reader of `list-adrs.py`. (3) `archive-spec.py`, run from a subfolder, archived into
+  that subfolder and corrected no link, and it moved a doc from outside `--spec-dir` into the archive: it works from the
+  root of the repo, and refuses the second. The fourth fix is CW-48, split off on 2027-01-02. Needs CW-30.
+- [x] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
   project's `.claude/agents/compliance-reviewer.md`, and `code-reviewer.md` the "Constitution Alignment" sections of
   project agents: both are from the agents that `/wf-init` wrote until CW-8. Remove them, or describe them under "Project
   agents" in `docs/guide/configuration.md`. In `docs/guide/upgrading.md`, the link called "Config" leads to the sections
@@ -311,15 +312,26 @@ when the ticket starts; a small ticket has no spec in the repo.
   `docs/guide/guardrails-reference.md`, and no test compares them; the review of CW-24 found a limit that was taken out
   although it still held. Add a test that each limit of the reference has its line in the guide, or let the guide link to
   it. Needs CW-28 and CW-35, which change the same files.
+- [ ] **CW-48** (small): one reading of the frontmatter, with a test. Split from CW-46. `check-spec.py` takes `<https://…>`
+  for a placeholder that was left, and `status: "approved"` or a byte order mark is read by `ticket.py` and refused by
+  `check-docs.py`. `archive-spec.py` (`front()`) and `check-rule-citations.py` (`FRONTMATTER_TICKET`) have readers of their
+  own too: decide whether they join. CW-37 changes `ticket.py` too, so don't build the two side by side.
+- [ ] **CW-49** (small): git's background maintenance no longer fails a test. In the CI of CW-45 (run 53291429415),
+  `test_ac1_facts_follow_the_lines_of_ticket` of `test_close_check.py` failed once: it compares every file of its scratch
+  repo before and after, `.git` included, and `.git/objects/maintenance.lock` was gone in the second snapshot. The same
+  commit passed in the push run and in a rerun. `test_commit_gate.py` and `test_ticket.py` compare such snapshots too.
+  Turn the background work off in every scratch repo of the tests, such as with `maintenance.auto=false` and `gc.auto=0`
+  (not tried yet). Since CW-42 these tests also decide whether a chunk may be committed. Done when a test of the setup
+  shows that a commit in a scratch repo starts no maintenance (`GIT_TRACE`). No prereqs.
 
 ## Parallel waves
 
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46, CW-47
-- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (after CW-36), CW-39 (after CW-38),
-  CW-42 (after CW-40), CW-43 (after CW-31)
+- **Wave 1 (ready now):** CW-31, CW-47, CW-48, CW-49
+- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39,
+  CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in

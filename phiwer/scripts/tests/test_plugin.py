@@ -393,28 +393,26 @@ class ReviewRoundTest(unittest.TestCase):
 
 
 class RemovedPartsTest(unittest.TestCase):
-    """The skills start from ticket.py, and the context file belongs to the token script."""
+    """The skills start from ticket.py, and the token script counts from the ledger alone."""
 
     MARKDOWN = sorted(glob.glob(os.path.join(PLUGIN, "**/*.md"), recursive=True))
 
     def test_the_removed_names_are_gone(self):
         self.assertFalse(os.path.exists(os.path.join(PLUGIN, "skills/wf-clear-context")))
         gone = ("wf-clear-context", "deleteSpecOnClose", "designDir", "legacyDocDir", "archiveDir", "worktreePath",
-                "docPath")
+                "docPath", "compliance-reviewer", "Constitution Alignment")
         self.assertTrue(self.MARKDOWN)
         for path in self.MARKDOWN:
             text = read(path)
             with self.subTest(path):
                 self.assertEqual([], [name for name in gone if name in text])
 
-    def test_no_skill_passes_the_context_file_for_a_ticket(self):
-        # A discovery is no ticket: it has no close, and keeps its own file.
+    def test_no_text_has_a_context_file_or_a_total_row(self):
         for path in self.MARKDOWN:
             text = read(path)
             with self.subTest(path):
-                self.assertNotIn("-context.json", text)
-                if not path.endswith("skills/wf-discover/SKILL.md"):
-                    self.assertNotRegex(text, r'(record-token-usage\.py"|"\$TU") .*--context ')
+                self.assertNotRegex(text, r"[-.]context\.json|ALL_PHASES_TOTAL|total row")
+                self.assertNotRegex(text, r'(record-token-usage\.py"|"\$TU") .*--(context|cleanup)\b')
 
     def test_no_file_uses_the_skill_folder(self):
         for path in self.MARKDOWN:
@@ -547,6 +545,44 @@ class CloseFactsTest(unittest.TestCase):
         self.assertRegex(step, r"`could not delete:`[^#]*! rm ")
 
 
+class LedgerTest(unittest.TestCase):
+    """A record can add the last steps of an earlier ticket to that ticket's ledger, which has to be committed too."""
+
+    DESIGN = "skills/wf-design/SKILL.md"
+    SMALL = "skills/wf-design/references/small-ticket.md"
+    BUILD = "skills/wf-build/SKILL.md"
+    CLOSE = "skills/wf-close/SKILL.md"
+    DISCOVER = "skills/wf-discover/SKILL.md"
+
+    def test_each_commit_of_the_ledger_takes_the_others_that_the_record_printed(self):
+        for path, commit in (
+                (self.DESIGN, r"Commit only the ticket's own files[^#]*?token-ledger/\{TICKET\}\.csv`, "
+                              r"and every other ledger that the record printed"),
+                (self.SMALL, r"just before the commit, in one Bash call, and put `\{specDir\}/token-ledger/\{TICKET\}\.csv` in it, "
+                             r"and every other ledger that the record printed"),
+                (self.BUILD, r"Commit only the ledger and every other it printed, by name"),
+                (self.CLOSE, r"doc close-out including `\{specDir\}/token-ledger/\{TICKET\}\.csv`, "
+                             r"every other ledger that the record printed")):
+            with self.subTest(path):
+                self.assertRegex(one_line(read(path)), commit)
+
+    def test_only_the_discovery_which_commits_nothing_adds_no_tails(self):
+        recording = [path for path in RemovedPartsTest.MARKDOWN if "record-token-usage.py" in read(path)]
+        self.assertEqual({os.path.join(PLUGIN, path) for path in
+                          (self.DESIGN, self.SMALL, self.BUILD, self.CLOSE, self.DISCOVER)}, set(recording))
+        for path in recording:
+            with self.subTest(path):
+                commands = re.findall(r'^ *python3 .*--phase .*', read(path), re.M)
+                self.assertEqual(1, len(commands))
+                self.assertEqual(path.endswith(self.DISCOVER), "--no-tails" in commands[0])
+        self.assertIn("**Do not commit.**", read(self.DISCOVER))
+
+    def test_the_close_says_that_its_last_steps_are_not_in_the_total_yet(self):
+        text = one_line(read(self.CLOSE))
+        self.assertRegex(text, r"Show the user the table, and say that the next record, of any ticket, adds the last steps of this close")
+        self.assertNotRegex(text, r"not in the total|phases that are not in it")
+
+
 class SpecStructureTest(unittest.TestCase):
     """What the skills write into a spec keeps to the sections that check-docs.py defines."""
 
@@ -587,13 +623,6 @@ class SpecStructureTest(unittest.TestCase):
         start = self.step(0)
         self.assertRegex(start, r"earlier close was interrupted: fill in what is missing, then always go on from Step 6")
         self.assertNotIn("Step 7", start)
-        self.assertIn("last `ALL_PHASES_TOTAL` row counts", self.step(6))
-
-    def test_the_close_names_a_phase_that_the_total_lacks(self):
-        self.assertRegex(self.step(6), r"every phase that the ledger has for the ticket.*"
-                                       r"tell the user which phases are not in the total")
-        self.assertRegex(self.step(6), r"recorded on another machine, or before a closed ticket was reopened")
-        self.assertRegex(self.step(7), r"token total, with the phases that are not in it")
 
     def test_build_and_close_name_the_sections_of_the_definition(self):
         self.assertIn("against the Chunks table", self.step(1))
@@ -801,7 +830,7 @@ class InitTest(unittest.TestCase):
         self.assertEqual(1, len(tables))
         keys = [row.split("|")[1].strip() for row in tables[0].splitlines()]
         self.assertEqual(sorted(["`specDir`", "`designTemplate`", "`roadmapFile`", "`discoveryDir`",
-                                 "`worktreesEnabled`", "`jira`", "`agy`"]), sorted(keys))
+                                 "`worktreesEnabled`", "`jira`"]), sorted(keys))
 
     def test_a_project_template_needs_gates_but_not_open_questions(self):
         self.assertRegex(one_line(read(self.SKILL)),
@@ -992,10 +1021,9 @@ class SmallTicketTest(unittest.TestCase):
                 self.assertIn(label, read(self.SKILL))
                 self.assertIn(f"`{label}`", agent)
 
-    def test_the_tokens_are_recorded_before_the_commit_and_leave_no_context_file(self):
+    def test_the_tokens_are_recorded_before_the_commit(self):
         commit = self.items()["Commit"]
         self.assertRegex(commit, r"record-token-usage\.py\" --phase small --ticket \"\{TICKET\}\" --ledger-dir")
-        self.assertRegex(commit, r"record-token-usage\.py\" --cleanup --ticket \"\{TICKET\}\"")
         self.assertRegex(commit, r"\*\*Tokens,\*\* unless the user said not to: [^.]*in one Bash call")
         self.assertRegex(commit, r"fails or writes no file, go on without it\. Record once")
 
@@ -1029,6 +1057,15 @@ class DocsTest(unittest.TestCase):
                     self.assertTrue(os.path.exists(file))
                     if anchor:
                         self.assertIn(anchor, self.anchors(file))
+
+    def test_the_limits_of_the_gate_stand_once(self):
+        # Two lists, kept the same by hand, lost a limit that still held.
+        reference = os.path.join(PLUGIN, "references/guardrails.md")
+        self.assertIn("limits", self.anchors(reference))
+        guide = self.prose(os.path.join(REPO, "docs/guide/guardrails-reference.md"))
+        section = re.search(r"^## Limits\n(.*?)(?=^## |\Z)", guide, re.M | re.S).group(1)
+        self.assertIn("](../../phiwer/references/guardrails.md#limits)", section)
+        self.assertNotRegex(section, r"(?m)^\s*[-*] ")
 
     def test_the_readme_links_to_each_page_of_the_guide(self):
         text = read(DOCS[0])

@@ -326,6 +326,7 @@ None
 - Review fixes: `/wf-close` names a reopened ticket as a second cause of a phase missing from the total; Plan names only another machine.
 - Also on this branch, outside the file plan: CW-13 in `ROADMAP.md`, the token ledger of this ticket, and a line in As-built of CW-7 and CW-9.
 - Known limit: an indented label is reported as "missing", without a hint that the indent is the cause.
+- Changed by CW-38 (`docs/specs/archive/cw/cw-38-ledger-whole-phase.md`): no `ALL_PHASES_TOTAL` row is added; `--mode total` sums the phase rows and writes nothing.
 
 ## Retrospective
 - **Gaps:** eight in the doc, reported by the implementers: where a text ends that is counted, what is not checked, and the details of reopening.

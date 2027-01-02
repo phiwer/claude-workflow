@@ -28,6 +28,15 @@ def parse(text):
     return clean(title), clean(status)
 
 
+def read(path):
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def is_inactive(status):
+    return status.lower().startswith(INACTIVE)
+
+
 def rule_of(text):
     found = re.search(r"^[-*\s]*\*\*Rule:?\*\*:?[ \t]*(\S.*)$", text, re.M | re.I)
     return found.group(1).strip()[:200] if found and not re.match(r"[\[<]", found.group(1)) else ""
@@ -51,10 +60,9 @@ def main(argv=None):
                     re.match(r"(readme|index|template|.*-template)\.", name, re.I):
                 continue
             path = os.path.join(folder, name)
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                text = handle.read()
+            text = read(path)
             title, status = parse(text)
-            if status.lower().startswith(INACTIVE):
+            if is_inactive(status):
                 inactive += 1
                 continue
             label = f"{name} {title}".lower()

@@ -2,6 +2,29 @@
 
 Newest first. A new project can skip this page.
 
+## Coming from 7.14 or earlier
+
+From 7.15.0 the [token ledger](configuration.md#token-ledger) alone says what was counted, and it also gets the last steps of each phase.
+
+1. **Before the update,** finish your open sessions or run `/clear` in them. A session that recorded before the update and goes on
+   after it counts twice.
+2. **Delete the old side files by hand,** if you have them. Nothing reads or deletes them any more.
+   They are `token-session-*.json` and `*context.json`, in `.claude/workflow/` and in `.git/phiwer-workflow/` of the main checkout.
+
+Existing ledger rows stay as they are, and older files get the new columns with the next record. If a script of your own calls
+`record-token-usage.py`, take out `--context` and `--cleanup`, which are gone.
+
+## Coming from 7.13 or earlier
+
+From 7.14.0 the workflow no longer runs reviews on a second model with Google's Antigravity CLI. An `agy` block in
+`.claude/workflow/project-config.json` has no effect; remove it.
+
+## Coming from 7.12 or earlier
+
+From 7.13.0 `/wf-build` always reviews with the plugin's own code-reviewer, no longer with a `compliance-reviewer.md` in
+`.claude/agents/`, and the reviewer no longer reads "Constitution Alignment" sections in that folder. Only projects set up before
+6.0.0 can have them. If one holds a rule that is nowhere else, move it to `CLAUDE.md` or `.claude/rules/`.
+
 ## Coming from 7.9 or earlier
 
 From 7.10.0 the commit gate reads which files need no pass from `freePaths` in `.claude/guardrails.json`, no longer from `specDir` and
@@ -28,7 +51,8 @@ pick it with `/model` after the command. To choose every model yourself, turn of
 
 ## Coming from 6.x
 
-In 7.0.0 a spec has seven sections, and you approve from the first four. See [Config](specs.md#sections-of-a-spec) for the list.
+In 7.0.0 a spec has seven sections, and you approve from the first four. They are listed under
+[Sections of a spec](specs.md#sections-of-a-spec).
 
 - **Close open tickets first,** with 6.1.0. The skills no longer read a spec with the old sections.
 - **Finished specs keep their old sections.** Add `structure: legacy` to their frontmatter, or the docs check refuses them.

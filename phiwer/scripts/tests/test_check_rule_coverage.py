@@ -17,6 +17,7 @@ import unittest
 
 HERE = os.path.dirname(__file__)
 SCRIPT = os.path.abspath(os.path.join(HERE, "..", "check-rule-coverage.py"))
+LIST_ADRS = os.path.abspath(os.path.join(HERE, "..", "list-adrs.py"))
 GUARDRAILS = os.path.abspath(os.path.join(HERE, "..", "run-guardrails.py"))
 
 
@@ -211,11 +212,30 @@ class RuleFileTests(CoverageCase):
         self.assertIn("docs/adr/0004-active.md", rows)
         self.assertIn("docs/adr/0005-none.md", rows)
 
-    def test_the_same_statuses_are_inactive_as_in_the_list_of_adrs(self):
-        adrs = _load("list_adrs", os.path.join(HERE, "..", "list-adrs.py"))
-        self.assertEqual(sorted(crc.INACTIVE_PREFIXES), sorted(adrs.INACTIVE))
-        for status in ("Obsolete", "withdrawn by the team"):
-            self.assertTrue(crc.is_inactive(status), status)
+    def test_the_same_adrs_are_active_as_in_the_list_of_adrs(self):
+        inactive = ["**Status:** Superseded", "- Status: deprecated", "* **Status**: Rejected", "### Status\n\nObsolete",
+                    "## status\nWithdrawn by the team", "Status: **Superseded** by 5"]
+        active = ["**Status:** Accepted", "### Status\n\nProposed", "No status."]
+        for number, text in enumerate(inactive + active):
+            self.adr(f"{number:04}-x.md", f"# Title\n\n{text}\n")
+        self.adr("0100-front.md", "---\nStatus: 'superseded'\n---\n# Title\n")
+        with open(os.path.join(self.repo, "docs/adr/0101-latin.md"), "wb") as handle:
+            handle.write("# Gr\u00f6\u00dfe\n\nStatus: Deprecated\n".encode("latin-1"))
+        self.set_config([], ruleFiles=["docs/adr/*.md"])
+        code, out, err = self.run_script()
+        self.assertEqual(code, 0, out + err)
+        listed = subprocess.run([sys.executable, LIST_ADRS, "docs/adr"], cwd=self.repo, stdout=subprocess.PIPE,
+                                check=True).stdout.decode().splitlines()[:-1]
+        in_force = [line.split(" | ")[0] for line in listed]
+        self.assertEqual(in_force, [f"docs/adr/{number:04}-x.md" for number in range(6, 9)])
+        self.assertEqual([rule for rule in self.rows(out) if rule.startswith("docs/adr/")], in_force)
+
+    def test_a_deleted_adr_that_git_still_lists(self):
+        self.adr("0001-gone.md", "# Gone\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, env=self.env, check=True)
+        os.remove(os.path.join(self.repo, "docs/adr/0001-gone.md"))
+        self.set_config([], ruleFiles=["docs/adr/*.md"])
+        self.assertEqual(self.run_script()[0], 0)
 
     def test_inactive_adr_named_by_check(self):
         self.adr("0001-old.md", "# Old\n\nStatus: Rejected\n")
