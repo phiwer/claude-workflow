@@ -247,7 +247,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   put it in the commit message, and tick the roadmap only when nothing is left out without the user's yes. Record the
   tokens by default, in one call. In `tiers.md`: a tier in the roadmap is a proposal, and a ticket that names more than
   three things to do, or changes more than four files, tests not counted, is proposed as medium or as two. No prereqs.
-- [ ] **CW-42** (small): this repo builds with its own guardrails. `HEAD` has had no `.claude/guardrails.json` since 5.0.0
+- [x] **CW-42** (small): this repo builds with its own guardrails. `HEAD` has had no `.claude/guardrails.json` since 5.0.0
   (`88ff5f6`), so `ticket.py` says `guardrails: inactive` for every ticket: the gate and the runner, 1,441 lines with
   1,799 lines of tests and three tickets (CW-4, CW-6, CW-24), have never judged a build of this repo, and the allowlist of
   7.6.0 has run only in throwaway repos. CW-24 found `/usr/bin/git` only in a live run. (1) Run the test files side by
@@ -258,6 +258,8 @@ when the ticket starts; a small ticket has no spec in the repo.
   (3) For the next two tickets, the retrospective counts the refusals by kind, the form of a command or a missing pass:
   in the transcripts of another project, with the older gate, about 16 of 19 were about the form. Needs CW-33, CW-34 and
   CW-40.
+  Outcome: `.github/run-tests.py` splits by test, not by file, since one file takes half of the time; all tests take about
+  50 to 100 s. `growOnlyPaths` covers all tests. Still to do: the count of (3), in the retrospectives of the next two tickets.
 - [ ] **CW-43** (medium): a design review that ends when it stops finding things, and leaves nothing important unread. In
   the five designs since the rule of CW-7, the second round always ran, and brought new Majors in three (Majors of the
   critics in round 1 and round 2: CW-9 1 and 0, CW-13 1 and 1, CW-19 2 and 2, CW-23 1 and 0, CW-24 7 and 5 with two
@@ -320,9 +322,9 @@ when the ticket starts; a small ticket has no spec in the repo.
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-38, CW-40, CW-47, CW-48
+- **Wave 1 (ready now):** CW-31, CW-38, CW-47, CW-48
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39 (after CW-38),
-  CW-42 (after CW-40), CW-43 (after CW-31)
+  CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
