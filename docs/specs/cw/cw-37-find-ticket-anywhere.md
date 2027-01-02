@@ -269,6 +269,13 @@ Settled in chunk 2:
 - In a partial clone, a spec on a branch whose content was not fetched gives `unclear`, since reading it would fetch.
 - Measured with 2,000 branches and 22,000 commits: 0.6 to 0.7 s when no branch has anything new (the doc says 0.1 s), 0.8 s when one has; 2,000 branches that each have their own commits of the same ticket take 36 s.
 
+Settled in chunk 3:
+- `spec in base: yes` needs this version of the archived spec, or a later one, in the base: the archived spec of an earlier close, before the ticket was reopened, gives `no`.
+- `spec in base:` says `not checked: <reason>` when there is no base, as the other facts do.
+- The newest commit of the branch for the merge test is the newest one that changes a file, so that an empty last commit does not hide the squash.
+- An own worktree whose folder is missing counts as broken too, so `worktree merged: no`; a broken one is found by its name or by the `Workflow:` lines of its branch.
+- When the squash itself resolved a conflict with the base, the merge test conflicts too, and the worktree counts as not merged.
+
 ## Chunks
 - **Impact:** `_table_rows()`: used by `check-spec.py` and both parsers in `run-guardrails.py`, chunk 1. `progress_lines()`: also in
   `close-check.py`, same signature, chunk 1. `worktrees()`: used three times in `close-check.py`, which needs the main checkout first and only
@@ -298,7 +305,7 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 ### Chunk progress
 - [x] Chunk 1: Sections without code blocks
 - [x] Chunk 2: Copies on branches (attempts: 2)
-- [ ] Chunk 3: Merged by squash, clean-up without a spec
+- [x] Chunk 3: Merged by squash, clean-up without a spec
 - [ ] Chunk 4: Skills and guide
 
 ## As-built
@@ -313,3 +320,5 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 - Not seen failing: BranchTests.test_cw37_an_old_branch_of_a_squashed_ticket_gives_no_hint: behaviour that stays; it fails when copies that others include are not left out.
 - Not seen failing: BranchTests.test_cw37_a_doc_of_another_ticket_on_a_branch: behaviour that stays; it fails without the check of the frontmatter.
 - Not seen failing: BranchTests.test_cw37_git_calls_do_not_grow_with_the_branches: the old code read no branches; it fails with one git call for each branch.
+- Deviation: the usage line that an unknown option prints does not name `--here`, because an existing test quotes the line and the doc does not let it change; the docstring names it.
+- Deviation: `--cleanup` sets GIT_NO_LAZY_FETCH, since the merge test would fetch missing content in a partial clone; such a worktree then counts as not merged.
