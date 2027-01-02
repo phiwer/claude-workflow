@@ -208,6 +208,7 @@ Chunk notes: the chunks do not need each other.
 ### Chunk progress
 - [x] Chunk 1: Blocker and Major only in a second round
 - [x] Chunk 2: Compare the rounds, and one last read
+- Build review: CLEAN after 1 pass(es) on 130df32..b3a6fb4; python3 phiwer/scripts/check-docs.py, python3 .github/run-tests.py green; main: merged 130df32; guardrails: PASS
 
 ## As-built
 
