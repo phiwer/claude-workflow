@@ -90,7 +90,6 @@ tickets that are ready to design.
 | Tier | Small, without a doc | Large, with a critic and up to two specialists (lenses) |
 | Critic on a medium ticket | Leave it out | Recommended when there is a risk that a reader of the text would miss |
 | Implementer, chosen at the approval | `sonnet`, for work that follows existing patterns | `opus` at `high` effort, for money, security, migrations and concurrency |
-| A second model | Off | [`agy`](configuration.md#a-second-model-with-agy) next to the reviewer |
 
 ## Measure it
 

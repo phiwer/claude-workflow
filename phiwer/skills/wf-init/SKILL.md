@@ -1,6 +1,6 @@
 ---
 name: wf-init
-description: Set up the feature workflow for a project - asks at most six questions, plus Jira, about spec folder, template, worktrees and guardrails, and writes only the settings that differ from the defaults. Run it again to see every setting and change one.
+description: Set up the feature workflow for a project - asks at most five questions, plus Jira, about spec folder, template, worktrees and guardrails, and writes only the settings that differ from the defaults. Run it again to see every setting and change one.
 allowed-tools: Read, Glob, Grep, Bash, Write, Edit, AskUserQuestion, ToolSearch
 ---
 
@@ -29,8 +29,7 @@ The keys of `project-config.json`:
 | `designTemplate` | `default` | question 2 |
 | `roadmapFile` | not set | question 3 |
 | `worktreesEnabled` | `false` | question 4 |
-| `agy` | not set | question 6 |
-| `jira` | not set | question 7 |
+| `jira` | not set | question 6 |
 | `discoveryDir` | `docs/discovery` | by hand; never asked |
 
 - Write a key only when its value differs from the default, and remove it when the user sets it back to the default.
@@ -82,18 +81,7 @@ Checks that every chunk of `/wf-build` has to pass before it is committed.
 - **No check command found:** the question says so and asks for one.
 - **"No guardrails":** write nothing. The last message says that commits are not checked.
 
-### 6. agy
-Only when `command -v agy` succeeds: "Let Google's Antigravity CLI review next to Claude? It can only read, but it sends
-your code and specs to Google, so your organization must allow that." No, or yes: alongside the code reviewer and the
-critic. The first yes writes
-
-```json
-"agy": {"roles": {"code-reviewer": "alongside", "critic": "alongside"}}
-```
-
-An existing block keeps its `roles`, `model` and `effort` unless the user changes them. A no removes the key.
-
-### 7. Jira
+### 6. Jira
 "Should the workflow move Jira tickets to In Progress and In Review, and post one closing comment?" Yes or no.
 
 - **Yes:** follow `${CLAUDE_PLUGIN_ROOT}/references/jira-setup.md`. It has questions of its own and gives the `jira` block.
@@ -116,7 +104,7 @@ Do both in a first run, and name them in the last message:
 
 ## Later run
 
-1. List every setting with its value, the unset ones too, with their default: the seven keys above, any unknown key,
+1. List every setting with its value, the unset ones too, with their default: the six keys above, any unknown key,
    the guardrails (how many checks, or none, and the line to edit when `freePaths` does not cover `specDir` or the
    `roadmapFile`, as in "Last message"), the ignore rule (does the command above succeed) and the permission rules
    (which are there).
@@ -128,7 +116,6 @@ Do both in a first run, and name them in the last message:
    - `discoveryDir`: set by hand; show the line to add.
    - The guardrails, when `.claude/guardrails.json` exists: the user edits it by hand. The format is in
      `${CLAUDE_PLUGIN_ROOT}/references/guardrails.md`. When it does not exist, ask question 5.
-   - `agy`, when it is not installed: say so. The user can still change or remove an existing block.
    - The ignore rule or the permission rules: add them only when they are named.
 4. Change only the keys that were named. All others stay as they are, unknown ones too. When Jira gets enabled or its
    server changes, add the rule `mcp__<server>` as well.
