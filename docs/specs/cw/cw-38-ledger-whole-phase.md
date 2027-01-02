@@ -281,6 +281,7 @@ Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 re
 - [x] Chunk 1: close-check without context files
 - [x] Chunk 2: the script counts from the ledger
 - [x] Chunk 3: skills, guide and version
+- Build review: CLEAN after 1 pass(es) on 91b9180..3de9320; `python3 .github/run-tests.py` (506 tests), `python3 phiwer/scripts/check-docs.py --spec-dir docs/specs` green; main: merged 3de9320; guardrails: PASS
 
 ## As-built
 
