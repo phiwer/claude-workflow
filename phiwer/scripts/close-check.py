@@ -11,16 +11,13 @@ links, and removes no worktree. An option that is not known is refused with exit
 import contextlib
 import csv
 import importlib.util
-import io
 import os
 import re
 import shutil
-import subprocess
 import sys
 
 MAX_TEXT = 60
 RULE_FILES = ["CLAUDE.md", "AGENTS.md", ".claude/rules/*.md"]
-TOKEN_TIMEOUT = 120
 OPTIONS = ("--cleanup", "--pr-open")
 USAGE = "usage: close-check.py <TICKET-ID> [--cleanup [--pr-open]]"
 
@@ -143,13 +140,17 @@ class Ticket:
         with open(os.path.join(self.root, self.doc), encoding="utf-8-sig", errors="replace") as handle:
             return handle.read()
 
+    def ledger_dir(self):
+        return f"{self.spec_dir()}/token-ledger"
+
     def ledger(self):
-        return f"{self.spec_dir()}/token-ledger/{self.id}.csv"
+        return f"{self.ledger_dir()}/{self.id}.csv"
 
     def is_own(self, path):
-        """Whether a file is the ticket's spec, one of its assets or its ledger."""
+        """Whether a file is the ticket's spec, one of its assets or a ledger. A record of the ticket
+        also adds the last steps of earlier tickets, to their ledgers."""
         name, assets = os.path.basename(self.doc), f"{self.id.lower()}-assets"
-        return path == self.ledger() or any(
+        return path.startswith(f"{self.ledger_dir()}/") or any(
             path == f"{folder}/{name}" or path.startswith(f"{folder}/{assets}/")
             for folder in tk.doc_folders(self.spec_dir(), self.id))
 
@@ -239,7 +240,7 @@ def ledger(ticket):
     if os.path.exists(path):
         with open(path, encoding="utf-8-sig", newline="") as handle:
             phases = list(dict.fromkeys(row["phase"] for row in csv.DictReader(handle) if row["phase"]))
-    phases = [phase for phase in phases if phase != "ALL_PHASES_TOTAL"]
+    phases = [phase for phase in phases if phase != "ALL_PHASES_TOTAL" and not phase.endswith("-tail")]
     missing = [name for name in ("wf-design", "wf-build")
                if not any(re.fullmatch(rf"{name}(-s\d+)?", phase) for phase in phases)]
     closes = [re.fullmatch(r"wf-close(?:-s(\d+))?", phase) for phase in phases]
@@ -307,16 +308,15 @@ def is_known(path, ticket, pr_open):
     suffix = os.path.basename(path)[len(ticket) + 1:]
     if suffix == "c4":
         return os.path.isdir(path) or os.path.islink(path)
-    names = r"commit\.txt|findings\.md|guardrails.*\.json|agy-.*\.md" + (r"|pr\.md" if pr_open else "")
+    names = r"commit\.txt|findings\.md|guardrails.*\.json" + (r"|pr\.md" if pr_open else "")
     return re.fullmatch(names, suffix, re.DOTALL) is not None
 
 
 def delete_files(ticket, pr_open):
-    """(lines, whether all went well) for the ticket's files, its context files excepted."""
+    """(lines, whether all went well) for the ticket's files."""
     lines, good = [], True
     folders = workflow_folders()
     real = {os.path.realpath(folder) for folder, linked in folders if not linked}
-    shared = os.path.realpath(os.path.join(rg.git_text(["rev-parse", "--git-common-dir"], None), "phiwer-workflow"))
     for folder, linked in folders:
         if linked and os.path.realpath(folder) in real:
             continue  # its files are seen where they are
@@ -330,9 +330,6 @@ def delete_files(ticket, pr_open):
             path = os.path.join(folder, name)
             if not name.startswith(f"{ticket}-"):
                 continue
-            if (name == f"{ticket}-context.json" and os.path.isfile(path)
-                    and (not linked or os.path.realpath(folder) == shared)):
-                continue  # record-token-usage.py deletes this context file
             if linked or (name == f"{ticket}-pr.md" and not pr_open):
                 lines.append(f"kept: {path}")
             elif not is_known(path, ticket, pr_open):
@@ -348,46 +345,6 @@ def delete_files(ticket, pr_open):
                     lines.append(f"could not delete: {path}: {exc.strerror}")
                     good = False
     return lines, good
-
-
-def run_token_cleanup(ticket):
-    """(exit code, stdout, stderr) of `record-token-usage.py --cleanup`."""
-    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "record-token-usage.py")
-    result = subprocess.run([sys.executable, script, "--cleanup", "--ticket", ticket], stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, timeout=TOKEN_TIMEOUT,
-                            env={**os.environ, "PYTHONIOENCODING": "utf-8:backslashreplace"})
-    return (result.returncode, *(data.decode("utf-8", "replace") for data in (result.stdout, result.stderr)))
-
-
-def run_token_cleanup_without(folders, ticket):
-    """The same clean-up, which does not look in `folders`. The command has no option for that and would
-    delete through a link, so the script is loaded here."""
-    usage = load("record-token-usage.py")
-    every = usage._context_dirs
-    usage._context_dirs = lambda: [folder for folder in every() if folder not in folders]
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        usage._cleanup(ticket)
-    return 0, out.getvalue(), err.getvalue()
-
-
-def delete_contexts(ticket):
-    """(lines, whether all went well). record-token-usage.py exits 0 also when it fails."""
-    try:
-        linked = [folder for folder, is_link in workflow_folders() if is_link]
-        if any(os.path.isfile(os.path.join(folder, f"{ticket}-context.json")) for folder in linked):
-            code, out, err = run_token_cleanup_without(linked, ticket)
-        else:
-            code, out, err = run_token_cleanup(ticket)
-    except Exception as exc:  # the other lines must still be printed
-        return [f"could not delete: context files: {reason(exc)}"], False
-    lines = [f"deleted: {line[len('token-usage: deleted '):]}" for line in out.splitlines()
-             if line.startswith("token-usage: deleted ")]
-    failed = [f"could not delete: {line[len('token-usage: could not delete '):]}" for line in err.splitlines()
-              if line.startswith("token-usage: could not delete ")]
-    if code != 0 and not failed:
-        failed = [f"could not delete: context files: {reason(err)}"]
-    return lines + failed, not failed
 
 
 def last_ticket(root, head, first_parents):
@@ -444,11 +401,9 @@ def cleanup(ticket, pr_open):
     """(lines, exit code)."""
     os.chdir(ticket.root)
     lines, good = delete_files(ticket.id, pr_open)
-    context_lines, contexts_good = delete_contexts(ticket.id)
-    lines += [*context_lines,
-              *fact(["worktree merged"], lambda: merged(ticket)),
+    lines += [*fact(["worktree merged"], lambda: merged(ticket)),
               *fact(["stale worktrees"], lambda: stale_worktrees(ticket))]
-    return lines, 0 if good and contexts_good else 1
+    return lines, 0 if good else 1
 
 
 # --- main ----------------------------------------------------------------------------------

@@ -10,8 +10,8 @@ Run once per project:
 /phiwer:wf-init
 ```
 
-It looks at the project and asks at most six questions, each with the detected value first: the spec folder, the design doc
-template, the roadmap file (when there is one), worktrees, [guardrails](guardrails.md), and `agy` (when it is installed).
+It looks at the project and asks at most five questions, each with the detected value first: the spec folder, the design doc
+template, the roadmap file (when there is one), worktrees, and [guardrails](guardrails.md).
 Then it asks about [Jira](#jira). It writes only the settings that differ from the defaults, see [Config](#project-configjson).
 
 Without asking, it adds `.claude/workflow/` to `.gitignore` if it is not ignored yet, and allows the plugin's skills in
@@ -42,7 +42,6 @@ you name.
 | `discoveryDir` | `docs/discovery` |
 | `worktreesEnabled` | `false` |
 | `jira` | not set, see [Jira](#jira) |
-| `agy` | not set, see [A second model with agy](#a-second-model-with-agy) |
 
 `roadmapFile` is optional and unset by default. Set it (e.g. `"roadmapFile": "ROADMAP.md"`)
 only if the project keeps its tickets in a file rather than an issue tracker: `/wf-design` then
@@ -128,48 +127,41 @@ and goes on without Jira. When a call fails, the skill shows the error and asks 
 that update; its last message names what was left out. Only the session itself calls Jira; subagents never do. The
 shared rules live in `phiwer/references/jira.md`.
 
-## A second model with agy
-
-Optional, and off unless you turn it on. Read-only roles can run on Google's Antigravity CLI (`agy`), for
-example to have a second model review next to Claude. Add to `.claude/workflow/project-config.json`, which is
-yours alone and not committed:
-
-```json
-"agy": {
-  "roles": {"code-reviewer": "alongside", "critic": "alongside"}
-}
-```
-
-| Key | Meaning |
-|---|---|
-| `roles` | `code-reviewer`, `critic`, `goldfish` or `researcher`, each `alongside` (both models) or `instead` (only `agy`, with Claude as the fallback) |
-| `model`, `effort` | Optional, passed to `agy`. `agy models` lists the models. |
-
-Sign in once by starting `agy`. It runs in a temporary checkout with file writes and commands denied. If it
-fails, Claude's review goes on without it. It sends code and specs to Google, so check that your
-organization allows that. Remove the block to turn it off.
-
 ## Token ledger
 
 Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
-usage — main session **plus every subagent it spawned** — into a temporary file in
-`phiwer-workflow/` in git's common folder (`.git`), shared by all worktrees, which `/wf-close` deletes
-(`/wf-discover` keeps its file in `.claude/workflow/`), and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
+usage — main session **plus every subagent it spawned** — as a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
 role. The outcomes of the critic are its findings, added up over its dispatches, such as `Blocker:1;Major:3`. Each row names the
-version of the plugin that ran in `plugin_version`; rows from before 7.11.0 leave it empty. `/wf-close` shows an all-phases total and writes a final `ALL_PHASES_TOTAL`
-ledger row. The ledger is one file per ticket so that branches working on different tickets
-never edit the same file; read it all by globbing the directory. Versions before 2.10 kept a
+version of the plugin that ran in `plugin_version`; rows from before 7.11.0 leave it empty. `/wf-close` shows the sum of all phases, and writes no row for it.
+The ledger is one file per ticket; read it all by globbing the directory. Versions before 2.10 kept a
 single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with
 `record-token-usage.py --mode split --ledger {specDir}/TOKEN_LEDGER.csv --ledger-dir
 {specDir}/token-ledger` and delete it. Commit the ledger: it is the only durable, cross-feature record
 of what each ticket cost and who ran it. Best-effort: if the helper
 (`scripts/record-token-usage.py`) is missing, the session proceeds without recording.
 
-A small ticket is recorded just before its commit, unless you say not to. Its phase
-is `small`, and it has no `ALL_PHASES_TOTAL` row, since no `/wf-close` runs.
+**The last steps of a phase** come after its record, since the commit has to hold the row. The next record, of any ticket, adds
+them as a row `<phase>-tail`: a build adds the end of the design, and the next ticket adds the end of a close.
 
-A session that runs several phases counts each response once, for the first phase that recorded it.
+- **A pull request can hold ledger rows of another ticket.** The skills commit every ledger that the record names.
+- **The end of a close stays uncounted** until someone records on the same machine, on a branch that has the merged ledger, while
+  Claude Code still has the transcript.
+- **`/wf-discover` adds no tails,** because it commits nothing.
+
+**Each response counts once,** also when a session runs several phases or tickets. Every row names its `session` and, in
+`counted_until`, the time of the last response that it counted; the next record of that session starts there. The script looks
+this up in the ledgers of every worktree and of all local and remote-tracking branches. So session ids are in git. Run
+`/clear` between two tickets, or work near the border can count for the wrong one.
+
+**A merge conflict in a ledger** is possible when two branches add rows to the same file. Keep the rows of both sides, and a row that
+stands in both only once.
+
+**To add up ledgers yourself,** sum `phase_total`. Ledgers from before 7.14.0 can also have rows with the phase
+`ALL_PHASES_TOTAL`, which repeat the sum of the others: leave those out.
+
+A small ticket is recorded just before its commit, unless you say not to. Its phase is `small`.
+
 Before 5.1.0 every phase counted the whole session again, so older ledgers are too high for tickets
 whose phases shared a session.

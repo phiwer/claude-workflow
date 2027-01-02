@@ -232,6 +232,7 @@ AC8 is checked at the close.
 
 ## As-built
 - The release is 7.8.0. Chunk 4's commit says 7.6.0, but `main` released 7.6.1 and 7.7.0 while the ticket was built.
+- Changed by CW-38 (`docs/specs/archive/cw/cw-38-ledger-whole-phase.md`): `record-token-usage.py` has no `--context`.
 
 ### Accepted gaps
 - AC8 was not run. Philip Werner chose on 2027-01-01 to merge without the manual check and to keep track of bugs. No live

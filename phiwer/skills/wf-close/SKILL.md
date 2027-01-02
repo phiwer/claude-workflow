@@ -41,7 +41,7 @@ In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
    the worktree has none. `{prefix}` is the ticket ID's part before the first `-`, in lower case.
 3. **Act on `state`.** Go on only with `built`; `{doc path}` is what `doc:` says. With every other state, show the lines and
    `next`, and stop. If the doc's own `status` is `built` already, an earlier close was interrupted: fill in what
-   is missing, then always go on from Step 6, also when the ledger has a total already.
+   is missing, then always go on from Step 6, also when the ledger has a `wf-close` row already.
 4. **Uncommitted files.** Show the user what `uncommitted` lists. What an interrupted close left can stay. Anything
    else is committed, stashed or removed first, as they choose. Never delete files yourself.
 
@@ -166,11 +166,10 @@ else
   echo "token-usage: script not found, skipping (best-effort)"
 fi
 ```
-The second command prints a table of all phases and adds a total row to the ledger. After an interrupted close there can
-be more than one: the last `ALL_PHASES_TOTAL` row counts. Nothing goes into the doc. Check that the printed table lists
-every phase that the ledger has for the ticket (`wf-design*`, `wf-build*`, `wf-close*`). One is missing when it was
-recorded on another machine, or before a closed ticket was reopened, since the first close deleted the context file: tell
-the user which phases are not in the total, and leave the ledger as it is.
+The first command can also add the last steps of earlier phases and tickets, as `-tail` rows, and prints the path of each
+ledger that it added them to. The second one prints a table of all phases in the ledger with their sum, and writes nothing.
+Show the user the table, and say that the next record, of any ticket, adds the last steps of this close. Nothing goes
+into the doc.
 
 ## Step 7: Commit, pull request and finish
 
@@ -184,10 +183,9 @@ the user which phases are not in the total, and leave the ledger as it is.
    this ticket superseded are archived the same way if they are not yet. Use the new path as `{doc path}` from
    here on, in the pull request too, and commit every file it printed.
 2. Commit the doc, rule, roadmap and ledger changes following the project's commit rules (one
-   commit for the doc close-out including `{specDir}/token-ledger/{TICKET}.csv`, any earlier specs updated
-   in Step 2 and, if the doc moved, the old path's deletion; a separate one for rule changes).
-   Name the ledger, also without guardrails and even if it was untracked before: it is the only record per phase
-   that stays.
+   commit for the doc close-out including `{specDir}/token-ledger/{TICKET}.csv`, every other ledger that
+   the record printed, any earlier specs updated in Step 2 and, if the doc moved, the old path's deletion; a separate one for rule changes).
+   Name the ledgers, also without guardrails and even if they were untracked before: they are the only record per phase.
    **With guardrails** (`git cat-file -e HEAD:.claude/guardrails.json` succeeds), a hook refuses a commit whose
    files have not passed. Give each commit a command of its own (only `git add` may come before it), with a plain
    `-m` or `-F <file>`, in this order:
@@ -221,5 +219,5 @@ the user which phases are not in the total, and leave the ledger as it is.
    Say first what `worktree merged:` says: while it is `no`, keeping the worktree is the better choice, and the branch has
    to stay. Worktrees left behind accumulate: tell the user the ones that `stale worktrees:` names.
 7. Display: verification result, the pull request (link, or what is left to do), As-built summary, where the spec is now, rule changes, never-cited rules flagged,
-   token total, with the phases that are not in it, if any, and each Jira update that was left out, if any. Then:
+   token total, and each Jira update that was left out, if any. Then:
    > **{TICKET}** is built and closed. Start a new session with `/wf-design` for the next one.

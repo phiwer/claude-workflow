@@ -47,8 +47,6 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
   `${CLAUDE_PLUGIN_ROOT}/references/jira.md` before the first Jira step and follow it.
-- `agy` = unset. Optional: roles that run on the Antigravity CLI, see
-  `${CLAUDE_PLUGIN_ROOT}/references/agy.md`. Unset means that nothing in this skill uses it.
 - `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
   feature slug, with dated snapshots); read only, see Step 1.
 
@@ -59,7 +57,8 @@ A worktree may have no `project-config.json`: then read the one in `{GIT_MAIN_RO
 each team's specs share a folder: `{prefix}` is the ticket ID's part before the first `-`,
 lowercased (`TRA-1544` → `tra`), and the spec is
 `{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file per
-ticket, `{specDir}/token-ledger/{TICKET}.csv`, so parallel branches never edit the same file.
+ticket, `{specDir}/token-ledger/{TICKET}.csv`. A record can also add the last steps of an earlier ticket to
+the file of that one, and prints its path.
 `/wf-close` moves every finished spec to `{specDir}/archive/{prefix}/`, so what is outside
 the archive is still open.
 
@@ -145,7 +144,8 @@ before you suggest going on in a fresh session.
    create a branch for the ticket (recommended, named by the project's rules, else `{ticket-lower}`)
    or commit on this one.
 2. Commit only the ticket's own files, those that exist: the doc, its assets folder
-   `{specDir}/{prefix}/{ticket-lower}-assets/` and `{specDir}/token-ledger/{TICKET}.csv`.
+   `{specDir}/{prefix}/{ticket-lower}-assets/` and `{specDir}/token-ledger/{TICKET}.csv`, and every other
+   ledger that the record printed.
    ```bash
    git add -- <paths> && git commit -m "<message>" -- <paths>
    ```
@@ -248,12 +248,9 @@ Checklist:
 {the lens's checklist, verbatim}
 ```
 
-**agy.** If the config's `agy.roles` lists an agent you are about to dispatch, read `agy.md` (Step 0) and
-follow it for that role.
-
 **First round.** Before it, run the check in `references/writing-a-spec.md`, and settle who reads (`references/tiers.md`).
 For medium, recommend a critic or not, with the risk that is your reason, and let the user decide. The goldfish and the
-critic read the same draft in parallel, with the lens critics and those on `agy`: dispatch them all at once. Nobody edits
+critic read the same draft in parallel, with the lens critics: dispatch them all at once. Nobody edits
 the doc until all reports are in, since the others are still reading it.
 
 Then merge the reports: drop duplicates (keep the most concrete version), and critic findings without a concrete failure
@@ -356,8 +353,8 @@ active and the ticket needs it, offer a better title or description (`Offers` in
      echo "token-usage: script not found, skipping (best-effort)"
    fi
    ```
-   Also do this before suggesting the user continue planning in a fresh session, and commit the ledger with the draft.
-2. Commit the approved design, the ledger row included ("Commit the design" in Step 3).
+   Also do this before suggesting the user continue planning in a fresh session, and commit the ledgers with the draft.
+2. Commit the approved design, the ledgers included ("Commit the design" in Step 3).
 3. **Pull request:** always ask, right after that commit, whether to push and open the draft pull request, or to update
    the one that is open. Follow "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`.
 4. Display:

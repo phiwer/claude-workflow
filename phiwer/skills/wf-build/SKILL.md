@@ -85,8 +85,7 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
    for one. On a conflict, abort it, show the files and both sides' changes, and ask the user who
    solves it. If the fetch fails, show the error and ask: it can need a touch of the user's security key. "Try again", as often
    as it takes, or "Go on without it": the same with local `{BASE}`, and `main: not checked: fetch failed` in item 6.
-2. **Pass 1:** a fresh `phiwer:code-reviewer` with the doc path and the range `$(git merge-base HEAD {BASE})..HEAD`. If
-   `agy.roles` in `project-config.json` lists `code-reviewer`, follow `${CLAUDE_PLUGIN_ROOT}/references/agy.md`, in both passes.
+2. **Pass 1:** a fresh `phiwer:code-reviewer` with the doc path and the range `$(git merge-base HEAD {BASE})..HEAD`.
 3. **Fixes.** If pass 1 has Minors, also next to a Blocker or Major, show them and ask once: "Accept as-is"
    (recommended) or "Fix selected now". Write each Blocker, Major and selected Minor into
    `.claude/workflow/{TICKET}-findings.md`. If there are any, one fresh implementer fixes them, as in Step 1. A fix is a
@@ -109,11 +108,11 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 ## Step 3: Record and close
 
 1. **Token usage.** `{phase-key}` is `wf-build` if the `phase` column of this worktree's `{specDir}/token-ledger/{TICKET}.csv`
-   lacks it, else the next number (`wf-build-s2`, `-s3`), also for a second recording in one session:
+   lacks it, else the next number (`wf-build-s2`, `-s3`), also for a second recording:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    ```
-   If it fails, say so, go on. Commit only the ledger, by name (`{TICKET} Record token usage`).
+   If it fails, say so, go on. Commit only the ledger and every other it printed, by name (`{TICKET} Record token usage`).
 2. Show: chunks built, commits, verdict, passes, accepted Minors, test result, what is left to the user.
 3. **Close** when the review is CLEAN and nothing is left for the user. After a short build, close at once: read
    `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. In that file
