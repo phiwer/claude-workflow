@@ -9,7 +9,11 @@
 folder. Links and paths to it in the repo's Markdown files are rewritten, and so are the relative links
 inside it. A spec that is not finished is refused: its status must be built or superseded and, for a
 single doc, its frontmatter and sections must be as check-docs.py defines them for that status; a built
-one that closes cannot have `structure: legacy`. Nothing is committed; the changed files are printed. Run it from the repo root. Exit codes: 0 done, 2 refused or not possible. Stdlib only.
+one that closes cannot have `structure: legacy`. Nothing is committed; the changed files are printed.
+
+It works from the root of the repo: --spec-dir is relative to it, and a doc is looked for in the current
+folder first, then from the root. A doc from outside the spec dir is refused. Exit codes: 0 done, 2 refused
+or not possible. Stdlib only.
 """
 import argparse
 import glob
@@ -65,6 +69,8 @@ def plan(doc, spec_dir, restore, strict):
     doc, archive = norm(doc), f"{spec_dir}/archive"
     if not os.path.isfile(doc):
         raise Refused(f"no such file: {doc}")
+    if not doc.startswith(spec_dir + "/"):
+        raise Refused(f"{doc} is not in {spec_dir}")
     text = read(doc)
     ticket, status = front(text, "ticket"), front(text, "status")
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*-\d+", ticket):
@@ -161,6 +167,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if bool(args.doc) == args.all or (args.all and args.restore):
         parser.error("give one doc, or --all")
+    if args.doc and os.path.isfile(args.doc):
+        args.doc = os.path.abspath(args.doc)
+    top = git("rev-parse", "--show-toplevel")
+    if top.returncode == 0:
+        os.chdir(os.fsdecode(top.stdout).rstrip("\r\n"))
     spec_dir = norm(args.spec_dir)
     try:
         if args.all:
