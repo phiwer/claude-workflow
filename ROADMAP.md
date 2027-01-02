@@ -168,7 +168,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   cannot repair: pass when the old content is the start of the new. (3) A `--report` path that `git status` shows makes
   its own pass invalid, since the state is taken before the report is written: refuse such a path. A test for each. Needs
   CW-33, which changes the same script.
-- [ ] **CW-35** (medium): start the commit gate for every command that can commit, and name the Claude Code version that it
+- [x] **CW-35** (small): start the commit gate for every command that can commit, and name the Claude Code version that it
   needs. `hooks.json` starts the gate only for `"if": "Bash(git *)"`. Claude Code's docs call that filter best-effort:
   each part of a compound command is checked and a leading `VAR=value` is dropped, but they say nothing about `env git`,
   `command git`, `/usr/bin/git`, `(git …)`, `time`, `nohup`, `exec` or `xargs`. AC13 of CW-24 showed that
@@ -180,6 +180,8 @@ when the ticket starts; a small ticket has no spec in the repo.
   in every repo (`onFailure: block`): say how that is kept apart. By its docs, `onFailure` needs Claude Code 2.1.295 or
   later, and an older one lets the command go on when the hook fails: check that, and name the lowest version in
   `README.md` and `docs/guide/quick-start.md`. Manual criterion: the same run with the new `hooks.json`. Needs CW-33.
+  Outcome: the trial showed that the filter misses only a path to git, and `sh -c`, `bash -c` and `eval`. A second entry,
+  `Bash(*/git *)`, starts the gate for the first; the others stay a limit. 2.1.294 lets the command go on, 2.1.295 refuses.
 - [ ] **CW-36** (small): `close-check.py` reports the ticket's own drift, and its facts on the default branch too.
   (1) `drift()` runs `git diff {head-sha} HEAD`, so a merge of `main` after the review counts: a replay of the close of
   CW-24 lists 17 files, none of them its own, and `/wf-close` Step 1 then asks for a review of them (As-built of CW-24: "No

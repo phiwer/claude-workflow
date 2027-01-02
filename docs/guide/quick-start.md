@@ -7,7 +7,7 @@ steps 3 to 5.
 
 | You need | For |
 |---|---|
-| Claude Code, and a git repository with at least one commit | Everything |
+| Claude Code 2.1.295 or later, and a git repository with at least one commit | Everything |
 | `python3` on your `PATH` | The plugin's scripts and its hook. **Without it, Claude's git commands are refused, in every repo.** Nothing has to be installed with pip. |
 | `gh`, signed in (optional) | Opening pull requests on GitHub. Without it, you get the text and open them yourself. |
 | `mmdc` from `@mermaid-js/mermaid-cli` (optional) | Checking diagrams by rendering them, and making the pictures of a [discovery](discovery.md) |

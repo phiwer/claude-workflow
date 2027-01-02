@@ -67,11 +67,20 @@ class HookTest(unittest.TestCase):
         self.assertEqual(["PreToolUse"], list(hooks))
         (entry,) = hooks["PreToolUse"]
         self.assertEqual("Bash", entry["matcher"])
-        (hook,) = entry["hooks"]
-        self.assertEqual({"type": "command", "command": "python3",
-                          "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/commit_gate.py"],
-                          "if": "Bash(git *)", "timeout": 60, "onFailure": "block"}, hook)
-        self.assertTrue(os.path.isfile(hook["args"][0].replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN)))
+        # `Bash(git *)` does not match a path to git, such as `/usr/bin/git`.
+        self.assertEqual(["Bash(git *)", "Bash(*/git *)"], [hook["if"] for hook in entry["hooks"]])
+        for hook in entry["hooks"]:
+            with self.subTest(hook["if"]):
+                self.assertEqual({"type": "command", "command": "python3",
+                                  "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/commit_gate.py"],
+                                  "if": hook["if"], "timeout": 60, "onFailure": "block"}, hook)
+                self.assertTrue(os.path.isfile(hook["args"][0].replace("${CLAUDE_PLUGIN_ROOT}", PLUGIN)))
+
+    def test_the_docs_name_the_version_that_the_hook_needs(self):
+        # Before 2.1.295, Claude Code ignores `onFailure`: a gate that cannot start lets the commit go on.
+        for path in ("README.md", "docs/guide/quick-start.md"):
+            with self.subTest(path), open(os.path.join(REPO, path), encoding="utf-8") as handle:
+                self.assertIn("Claude Code 2.1.295 or later", one_line(handle.read()))
 
     def test_the_mod_names_a_model_for_each_phase(self):
         # Its behaviour is tested by `claude plugin test phiwer`, which CI cannot run.
