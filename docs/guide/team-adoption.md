@@ -53,10 +53,13 @@ improving the process and not for comparing people.
 
 - **Comments on a design:** ask Claude for the draft pull request before you approve. When you run `/phiwer:wf-design <ticket>` again, it
   reads the comments with you.
-- **Handing over:** push the branch. Somebody else can run the next command for the ticket, since the spec and the commits
-  are all it needs.
+- **Handing over:** push the branch. Somebody else runs `git fetch` and then the next command for the ticket, since the spec and the
+  commits are all it needs. The command finds the branch and asks whether to go there. It never fetches by itself, so it
+  doesn't see a branch, or newer commits on it, that were not fetched.
 - **Several tickets at once:** turn on [worktrees](configuration.md#worktrees), one per ticket.
-- **Squash merges:** fine once a ticket is closed. During the build, the commits say which chunks are done, so don't squash or reword them.
+- **Squash merges:** fine once a ticket is closed, and so are rebase merges: the ticket stays closed, and its worktree counts as merged
+  (with git 2.38 or later, and unless the merge had to solve a conflict). During the build, the commits say which chunks are
+  done, so don't squash or reword them on the ticket's branch.
 - **People who don't use it** commit as before. The commit gate looks only at commits that Claude makes, with the plugin installed.
 
 ## What people ask

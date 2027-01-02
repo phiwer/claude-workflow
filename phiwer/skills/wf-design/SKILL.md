@@ -40,13 +40,12 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `specDir` = `docs/specs`
 - `designTemplate` = `default`
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
-  an issue tracker. Unset means no roadmap is read.
+  an issue tracker.
 - `worktreesEnabled` = `false`
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
   `${CLAUDE_PLUGIN_ROOT}/references/jira.md` before the first Jira step and follow it.
-- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
-  feature slug, with dated snapshots); read only, see Step 1.
+- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries; read only, see Step 1.
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`.
 A worktree may have no `project-config.json`: then read the one in `{GIT_MAIN_ROOT}`.
@@ -62,8 +61,7 @@ Resolve `designTemplate` to an absolute path `{templatePath}` now, before any wo
 - A bundled name (`default`, `frontend`, `ddd-hexagonal`) →
   `${CLAUDE_PLUGIN_ROOT}/skills/wf-design/references/templates/{name}.md`.
 - Anything else is a project template path relative to the repo root →
-  `{GIT_MAIN_ROOT}/{path}`. Resolving against the main checkout keeps an untracked template
-  usable from a worktree.
+  `{GIT_MAIN_ROOT}/{path}`.
 - If the file does not exist, tell the user which path was missing and use the `default`
   template.
 
@@ -72,10 +70,12 @@ override) the user's description.
 
 ## Step 1: Resume or start
 
-Act on the `state` that `ticket.py` printed. If `worktree:` is not the current one, first enter it (`EnterWorktree` with
-its path); if that is refused, ask the user to start the session there, and stop.
+Act on the `state` that `ticket.py` printed, and show the user each `hint:` line. With `state: elsewhere`, first read
+`${CLAUDE_PLUGIN_ROOT}/references/elsewhere.md` and follow it. If `worktree:` is not the current one, enter it
+(`EnterWorktree` with its path); if refused, ask the user to start the session there, and stop.
 
-- **`none`:** start at Step 2.
+- **`none`:** start at Step 2. With a `commits:` line, first tell the user how many commits name the
+  ticket: it may be done or begun without a spec.
 - **`draft`:** read the doc, not the code that it names (Step 4), then tell the user in a few sentences where things
   stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
 - **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, read
@@ -92,7 +92,7 @@ and details.
 ## Step 2: Propose the plan
 
 Read `references/tiers.md`. Propose tier, branch and readers, in one question ("The plan" there), and let the
-user confirm or override (AskUserQuestion). The user decides.
+user confirm or override (AskUserQuestion).
 
 For **small**: no doc. Read `references/small-ticket.md` and follow it.
 
@@ -117,7 +117,7 @@ For medium and large:
    `git check-ignore -q -- "{specDir}/{prefix}/{ticket-lower}-{short-name}.md"` succeeds, stop: say so, and show the rule that
    ignores it (`git check-ignore -v -- <the same path>` names the file and the line). The user removes it; then go on.
 2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
-   born on the feature branch. Otherwise create the plan's branch, if it has one.
+   born on the feature branch. Otherwise create the plan's branch, if any.
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0), headings and frontmatter
    only, `status: draft`. Read `references/writing-a-spec.md` first. If a project template lacks a section that
    `SPEC_SECTIONS` in `${CLAUDE_PLUGIN_ROOT}/scripts/check-docs.py` requires, or Gates, add it as in
@@ -134,7 +134,7 @@ text that is there, don't append. The test: if this session died now, could a fr
 before you suggest going on in a fresh session.
 
 1. On the default branch, unless the user chose it in the plan, ask before the first commit
-   (AskUserQuestion) which branch to use: a new one (recommended) or this one.
+   (AskUserQuestion): a new branch (recommended) or this one.
 2. Commit only the ticket's own files, those that exist: the doc, its assets folder
    `{specDir}/{prefix}/{ticket-lower}-assets/` and `{specDir}/token-ledger/{TICKET}.csv`, and every other
    ledger that the record printed.
@@ -236,7 +236,7 @@ Checklist:
 
 **First round.** Before it, run the check in `references/writing-a-spec.md`, and take the readers from
 `next:` in gate 6. For medium, ask about the critic only when they are missing there, or a new risk changes your
-proposal. The goldfish and the critic read the same draft in parallel, with the lens critics: dispatch them all at once. Nobody edits
+proposal. The goldfish and the critic read the same draft in parallel, with the lens critics. Nobody edits
 the doc until all reports are in.
 
 Then merge the reports: drop duplicates (keep the most concrete version), and critic findings without a concrete failure

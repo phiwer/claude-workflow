@@ -1,0 +1,16 @@
+timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase_total,scope,agent_type,effort,dispatches,outcomes,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens,plugin_version
+2027-01-02T11:21:24+00:00,CW-37,wf-design,Philip Werner,claude-opus-5-6,5541313,2566108,11,8107421,phase,,,,,,,,,7.12.1
+2027-01-02T11:21:24+00:00,CW-37,wf-design,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,78,52444,5317865,170926,7.12.1
+2027-01-02T11:21:24+00:00,CW-37,wf-design,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:critic,medium,2,Blocker:0;Major:11,16,32795,333063,286213,7.12.1
+2027-01-02T11:21:24+00:00,CW-37,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:diagrammer,medium,3,RENDERED:3,28,5510,203725,89155,7.12.1
+2027-01-02T11:21:24+00:00,CW-37,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,2,GAPS:2,18,23409,274334,159329,7.12.1
+2027-01-02T11:21:24+00:00,CW-37,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:researcher,medium,4,,50,28021,858538,271904,7.12.1
+2027-01-02T12:28:34+00:00,CW-37,wf-build,Philip Werner,claude-sonnet-5-6,7512251,4167976,9,11680227,phase,,,,,,,,,7.13.0
+2027-01-02T12:28:34+00:00,CW-37,wf-build,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,8,2028,212256,35548,7.13.0
+2027-01-02T12:28:34+00:00,CW-37,wf-build,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,124,29349,7098583,134355,7.13.0
+2027-01-02T12:28:34+00:00,CW-37,wf-build,Philip Werner,claude-haiku-5-5,,,,,subagent,general-purpose,medium,2,,8,995,84491,44387,7.13.0
+2027-01-02T12:28:34+00:00,CW-37,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,2,CLEAN:1;VIOLATIONS:1,20,16039,328361,120492,7.13.0
+2027-01-02T12:28:34+00:00,CW-37,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:implementer,medium,5,DONE:4,98,106261,3036349,430475,7.13.0
+2027-01-02T12:30:22+00:00,CW-37,wf-close,Philip Werner,claude-sonnet-5-6,1015168,0,0,1015168,phase,,,,,,,,,7.13.0
+2027-01-02T12:30:22+00:00,CW-37,wf-close,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,22,7137,940574,67435,7.13.0
+2027-01-02T12:30:22+00:00,CW-37,ALL_PHASES_TOTAL,Philip Werner,,,,,20802816,phase,,,,,,,,,7.13.0

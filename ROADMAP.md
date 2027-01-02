@@ -193,7 +193,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   named: fall back to the `{base-sha}` of the review line, or to the parent of the ticket's first commit. (3) `run()`
   ignores an option that it does not know (`--clean-up` prints the report, exit 0): refuse it. Needs CW-30, which changes
   the same script.
-- [ ] **CW-37** (medium): `ticket.py` finds a ticket that is not checked out, or that was merged as one commit.
+- [x] **CW-37** (medium): `ticket.py` finds a ticket that is not checked out, or that was merged as one commit.
   (1) `docs_in()` reads only the folders of the worktrees on disk. Without worktrees, which is the default: an approved
   doc on branch `cw-5`, with `main` checked out, gives `state: none` and `next: /wf-design`, which starts a new design;
   with the chunks on a branch whose worktree is gone, `/wf-build` builds them again on `main`. (2) `newest()` wants one
@@ -207,7 +207,8 @@ when the ticket starts; a small ticket has no spec in the repo.
   ticket without a spec is `state: none` although commits have its ID (11 of 21 finished CW tickets): print
   `commits: <n>`, and let `--cleanup` remove its temp files (five `*-pr.md` of small tickets are left in
   `.claude/workflow/`). Decide how far to look (`git log --all --grep`, `for-each-ref`), and whether a newer copy on a
-  branch gives a `hint:` line or changes the state. Needs CW-34 and CW-36.
+  branch gives a `hint:` line or changes the state. Needs CW-34 and CW-36. Decided 2027-01-02: look at all local and fetched
+  branches; a newer copy there gives the state `elsewhere`, and one that diverged a `hint:` line.
 - [x] **CW-38** (medium): the ledger counts the whole phase, and each response once. (1) Each skill records before its last
   steps (`/wf-close` Step 6 before Step 7, `/wf-design` Step 8 item 1, `/wf-build` Step 3 item 1), and what follows is in
   no row: about a quarter of the tokens of the 23 recorded sessions, and most of a close (the `wf-close` row of CW-5 has
@@ -355,7 +356,7 @@ The open tickets by what they wait for. Tickets in the same wave can be built si
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
 - **Wave 1 (ready now):** CW-31, CW-47, CW-48
-- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39,
+- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-39,
   CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 - **Wave 4:** CW-50 (after CW-37, CW-39, CW-43 and CW-44, and three to five medium tickets built with them)

@@ -1151,6 +1151,54 @@ class SmallTicketTest(unittest.TestCase):
         self.assertRegex(items["Commit"], r"ledger[^.]*not under `freePaths`[^.]*item 2 once more")
 
 
+class ElsewhereTest(unittest.TestCase):
+    """What the skills do with a ticket that is on another branch, and how a close goes on from `closed`."""
+
+    REFERENCE = "references/elsewhere.md"
+    CLOSE = "skills/wf-close/SKILL.md"
+    SMALL = "skills/wf-design/references/small-ticket.md"
+    section = BuildTest.section
+
+    def test_each_skill_reads_the_reference_before_it_looks_for_the_worktree(self):
+        # `elsewhere` has no `worktree:` line, and the checked-out state is not the one to act on.
+        for skill, step in (("wf-design", "Step 1:"), ("wf-build", "Step 0"), ("wf-close", "Step 0")):
+            with self.subTest(skill):
+                start = self.section(f"skills/{skill}/SKILL.md", step)
+                self.assertRegex(start, r"With `state: elsewhere`, first read "
+                                        r"`\$\{CLAUDE_PLUGIN_ROOT\}/references/elsewhere\.md` and follow it\..*`worktree:`")
+                self.assertRegex(start, r"[Ss]how (the user )?each `hint:` line")
+
+    def test_the_user_chooses_between_the_branch_and_what_is_checked_out(self):
+        text = one_line(read(self.REFERENCE))
+        self.assertRegex(text, r"AskUserQuestion")
+        self.assertRegex(text, r'"Go to the branch"[^"]*which checkout changes[^"]*run `next:`[^"]*'
+                               r"made a worktree, enter that one[^\"]*run the script again")
+        self.assertRegex(text, r'"Go on here"[^.]*only with a `here:` line[^"]*`--here`[^"]*every later call[^.]*session')
+        self.assertRegex(text, r"`git worktree repair` can end with an error although it worked")
+        self.assertRegex(text, r"`next: ask the user`[^.]*no command")
+
+    def test_the_design_names_the_commits_before_the_tier(self):
+        self.assertRegex(self.section("skills/wf-design/SKILL.md", "Step 1:"),
+                         r"`none`:\*\* start at Step 2\. With a `commits:` line, first [^.]*tell the user")
+
+    def test_the_close_goes_on_from_closed(self):
+        start, tokens, end = (self.section(self.CLOSE, f"Step {number}") for number in (0, 6, 7))
+        self.assertRegex(start, r"`closed`: [^-]*item 4, then go on from Step 6")
+        self.assertRegex(start, r"`status` is `superseded`, stop")
+        self.assertRegex(start, r"interrupted close left can stay, but not with `spec in base: yes`")
+        self.assertRegex(tokens, r"started with `spec in base: yes`[^.]*skip this step and items 1 to 4 of Step 7")
+        self.assertRegex(end, r"\*\*Archive the spec\*\*, unless the close started with `closed`")
+        self.assertRegex(end, r"interrupted close has updated it already, only ask to push")
+        self.assertRegex(end, r"`statuses\.inReview` already[^.]*no second comment")
+        self.assertRegex(end, r"`--pr-open` when the pull request is open or merged")
+        self.assertIn("spec in base: ", read("scripts/close-check.py"))
+
+    def test_a_small_ticket_cleans_up_after_the_pull_request(self):
+        self.assertRegex(one_line(read(self.SMALL)),
+                         r"\*\*Pull request:\*\*.*\*\*Clean up:\*\*.*scripts/close-check\.py\" \{TICKET\} --cleanup"
+                         r".*`--pr-open` when the pull request is open.*\*\*Finish:\*\*")
+
+
 class DocsTest(unittest.TestCase):
     """The README and the guide link to each other and to the plugin, and each link has to lead somewhere."""
 

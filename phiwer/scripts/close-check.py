@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Report the facts of a close: python3 close-check.py <TICKET-ID> [--cleanup [--pr-open]]
+"""Report the facts of a close: python3 close-check.py [--here] <TICKET-ID> [--cleanup [--pr-open]]
 
-Prints the lines of ticket.py and, when the ticket is `built`, the facts that /wf-close judges. A fact that
-fails says `not checked: <reason>`. The report writes nothing, does not use the network and exits 0.
+Prints the lines of ticket.py and, when the ticket is `built`, the facts that /wf-close judges; when it is
+`closed`, whether the base has this archived spec (`spec in base:`). A fact that fails says
+`not checked: <reason>`. The report writes nothing, does not use the network and exits 0.
 
---cleanup is for a `closed` ticket: it deletes the ticket's temp files in every worktree and says which
-worktrees can go. It exits 1 in any other state, and when a file could not be deleted. It does not follow
-links, and removes no worktree. An option that is not known is refused with exit code 2. Stdlib only.
+--cleanup is for a `closed` ticket, or one without a spec that has commits: it deletes the ticket's temp files in
+every worktree and says which worktrees can go. It exits 1 in any other state, and when a file could not be
+deleted. It does not follow links, and removes no worktree. A worktree is merged when the base has its commits, or
+when merging it into the base, or into an earlier commit there, would change nothing, as after a squash or a rebase.
+
+--here goes to ticket.py, which then reads no branches. An option that is not known is refused with exit code 2.
+Stdlib only.
 """
 import contextlib
 import csv
@@ -17,8 +22,9 @@ import shutil
 import sys
 
 MAX_TEXT = 60
+MAX_MERGE_TESTS = 50  # commits of the base that a branch is merged into, besides its tip
 RULE_FILES = ["CLAUDE.md", "AGENTS.md", ".claude/rules/*.md"]
-OPTIONS = ("--cleanup", "--pr-open")
+OPTIONS = ("--cleanup", "--pr-open", "--here")
 USAGE = "usage: close-check.py <TICKET-ID> [--cleanup [--pr-open]]"
 
 
@@ -92,6 +98,37 @@ def is_ancestor(root, commit, ref):
     return result.returncode == 0
 
 
+def adds_nothing(root, commit, head):
+    """Whether merging `head` into the commit would change nothing. Git before 2.38 cannot tell: no."""
+    result = rg.git(["merge-tree", "--write-tree", commit, head], root, check=False)
+    tree = rg.git_text(["rev-parse", "--verify", f"{commit}^{{tree}}"], root)
+    return result.returncode == 0 and result.stdout.decode("utf-8", "replace").strip() == tree
+
+
+def squash_candidates(root, head, base):
+    """The commits of the base that may have brought in a branch as other commits: those since the fork that
+    change a file of the newest commit of the branch, oldest first."""
+    newest = rg.git_text(["rev-list", "--topo-order", "--no-merges", "--full-history", "--max-count=1",
+                          f"{base}..{head}", "--", ":/"], root)  # with a path, git leaves out empty commits
+    if not newest:
+        return []
+    files = nul_fields(root, ["diff-tree", "--root", "--no-commit-id", "-r", "--name-only", "--no-renames",
+                              "--no-relative", "-z", newest, "--"])
+    fork = rg.git_text(["merge-base", base, head], root)
+    return rg.git_text(["rev-list", "--first-parent", "--reverse", f"{fork}..{base}", "--",
+                        *(f":(top,literal){name}" for name in files)], root).split()[:MAX_MERGE_TESTS]
+
+
+def is_merged(root, head, base):
+    """Whether the base has the work of `head`: its commits, or the same changes in others, as after a squash or
+    a rebase. What cannot be judged is not merged."""
+    try:
+        return (is_ancestor(root, head, base) or adds_nothing(root, base, head)
+                or any(adds_nothing(root, commit, head) for commit in squash_candidates(root, head, base)))
+    except (NotChecked, rg.GuardrailError):
+        return False
+
+
 def nul_fields(root, args):
     out = rg.git(args, root).stdout.decode("utf-8", "surrogateescape")
     return [field for field in out.split("\0") if field]
@@ -128,7 +165,7 @@ def own_work(root, start):
 # --- the facts -----------------------------------------------------------------------------
 
 class Ticket:
-    """The ticket and the worktree that its state comes from."""
+    """The ticket and the worktree that its state comes from; without a doc, that is the main checkout."""
 
     def __init__(self, ticket, root, doc):
         self.id, self.root, self.doc = ticket, root, doc
@@ -306,6 +343,20 @@ def facts(ticket):
             *fact(["temp files"], lambda: temp_files(ticket))]
 
 
+def spec_in_base(ticket):
+    """Whether the archive of the base has this spec, or a later version of it. An earlier one, as of a ticket
+    that was reopened and closed again, does not count."""
+    base = base_ref(ticket.root)
+    head = rg.git_text(["rev-parse", "HEAD"], ticket.root)
+    doc = tk.Doc((ticket.root, head, ""), ticket.spec_dir(), *os.path.split(ticket.doc), "")
+    tk.read_history(doc, ticket.id)
+    there = tk.docs_at(ticket.root, [base], doc.spec_dir, ticket.id).get(base, [])
+    archived = {blob for folder, _, blob, _ in there if folder.startswith(f"{doc.spec_dir}/archive/")}
+    _, blobs = tk.history(ticket.root, [base], doc.spec_dir, ticket.id)
+    found = doc.archived and archived and doc.blob in archived.union(*blobs.values())
+    return [f"spec in base: {'yes' if found else 'no'}"]
+
+
 # --- the clean-up --------------------------------------------------------------------------
 
 def is_known(path, ticket, pr_open):
@@ -363,18 +414,22 @@ def last_ticket(root, head, first_parents):
 
 
 def own_worktrees(ticket):
-    """[(root, HEAD, branch)] of the ticket's worktrees, never the main checkout. Which copy of the spec
-    counts does not tell: after a merge, the main checkout and every newer worktree have it too. So they are
-    those with the ticket's ID in the folder or branch name; else those whose branch ends with the ticket's
-    work; else the one that the state comes from."""
-    trees = tk.worktrees()[1:]
+    """[(root, HEAD, branch)] of the ticket's worktrees, never the main checkout. HEAD is None for one that
+    cannot be read. Which copy of the spec counts does not tell: after a merge, the main checkout and every
+    newer worktree have it too. So they are those with the ticket's ID in the folder or branch name; else those
+    whose branch ends with the ticket's work; else the one that the state comes from."""
+    trees, lost = tk.all_worktrees()
+    trees = trees[1:] + [(tree.root, None, tree.branch) for tree in lost]
     name = re.compile(rf"(?<![a-z0-9]){re.escape(ticket.id)}(?![0-9])", re.I)
     found = [tree for tree in trees if name.search(os.path.basename(tree[0])) or name.search(tree[2])]
     if not found and trees:
         first_parents = set(rg.git_text(["rev-list", "--first-parent", base_ref(ticket.root)], ticket.root).split())
-        found = [(root, head, branch) for root, head, branch in trees
-                 if not branch.startswith("detached at ") and not tk.UNBORN.fullmatch(head)
-                 and head not in first_parents and last_ticket(root, head, first_parents) == ticket.id]
+        for root, head, branch in trees:
+            tip = head or rg.git(["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], ticket.root,
+                                 check=False).stdout.decode().strip()
+            if (tip and not branch.startswith("detached at ") and not tk.UNBORN.fullmatch(tip)
+                    and tip not in first_parents and last_ticket(ticket.root, tip, first_parents) == ticket.id):
+                found.append((root, head, branch))
     return found or [tree for tree in trees if os.path.realpath(tree[0]) == os.path.realpath(ticket.root)]
 
 
@@ -383,7 +438,8 @@ def merged(ticket):
     if not own:
         return []
     base = base_ref(ticket.root)
-    return [f"worktree merged: {'yes' if all(is_ancestor(ticket.root, head, base) for _, head, _ in own) else 'no'}"]
+    every = all(head and is_merged(ticket.root, head, base) for _, head, _ in own)
+    return [f"worktree merged: {'yes' if every else 'no'}"]
 
 
 def stale_worktrees(ticket):
@@ -395,7 +451,7 @@ def stale_worktrees(ticket):
     found = []
     for root, head, branch in tk.worktrees()[1:]:
         if (root in own or branch.startswith("detached at ")
-                or tk.UNBORN.fullmatch(head) or head in first_parents or not is_ancestor(ticket.root, head, base)):
+                or tk.UNBORN.fullmatch(head) or head in first_parents or not is_merged(ticket.root, head, base)):
             continue
         if not rg.git(["ls-files", "--unmerged"], root).stdout and not rg.changed_files(root):
             found.append(f"{root} ({branch})")
@@ -405,6 +461,7 @@ def stale_worktrees(ticket):
 def cleanup(ticket, pr_open):
     """(lines, exit code)."""
     os.chdir(ticket.root)
+    os.environ["GIT_NO_LAZY_FETCH"] = "1"  # the merge test would fetch what a partial clone lacks
     lines, good = delete_files(ticket.id, pr_open)
     lines += [*fact(["worktree merged"], lambda: merged(ticket)),
               *fact(["stale worktrees"], lambda: stale_worktrees(ticket))]
@@ -420,14 +477,18 @@ def run(argv):
     if unknown:
         return [f"unknown option: {', '.join(unknown)}", USAGE], 2
     cleaning = "--cleanup" in argv
-    lines = tk.report(names[:1])
+    lines = tk.report([*names[:1], *(["--here"] if "--here" in argv else [])])
     values = dict(line.partition(": ")[::2] for line in lines)
     state = values.get("state")
-    if state != ("closed" if cleaning else "built"):
-        return lines, 1 if cleaning else 0
-    ticket = Ticket(values["ticket"], values["worktree"], values["doc"])
+    if cleaning and not (state == "closed" or (state == "none" and "commits" in values)):
+        return lines, 1
+    if not cleaning and state not in ("built", "closed"):
+        return lines, 0
+    root = values["worktree"] if state != "none" else tk.worktrees()[0][0]
+    ticket = Ticket(values["ticket"], root, values.get("doc"))
     if not cleaning:
-        return lines + facts(ticket), 0
+        return lines + (facts(ticket) if state == "built"
+                        else fact(["spec in base"], lambda: spec_in_base(ticket))), 0
     try:
         return cleanup(ticket, "--pr-open" in argv)
     except Exception as exc:  # the caller needs the text, not a traceback

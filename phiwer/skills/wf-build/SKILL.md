@@ -21,7 +21,8 @@ Where the ticket stands:
 
 ## Step 0: Start from the state
 
-1. **Worktree.** If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
+1. **Worktree.** With `state: elsewhere`, first read `${CLAUDE_PLUGIN_ROOT}/references/elsewhere.md` and follow it.
+   Show each `hint:` line. If `worktree:` is not the current one, enter it (`EnterWorktree` with its path). If that is
    refused, ask the user to start a session there, and stop.
 2. `GIT_MAIN_ROOT` = `git worktree list | head -1 | awk '{print $1}'`. Read `specDir` (default `docs/specs`) in
    `.claude/workflow/project-config.json`, or in `{GIT_MAIN_ROOT}`'s when the worktree has none, and the doc.
