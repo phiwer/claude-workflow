@@ -16,7 +16,7 @@ long session that forgets what you said at the start.
 
 ## Quick start
 
-You need Claude Code, a git repository and `python3`. In Claude Code:
+You need Claude Code 2.1.295 or later, a git repository and `python3`. In Claude Code:
 
 ```
 /plugin marketplace add phiwer/claude-workflow

@@ -168,7 +168,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   cannot repair: pass when the old content is the start of the new. (3) A `--report` path that `git status` shows makes
   its own pass invalid, since the state is taken before the report is written: refuse such a path. A test for each. Needs
   CW-33, which changes the same script.
-- [ ] **CW-35** (medium): start the commit gate for every command that can commit, and name the Claude Code version that it
+- [x] **CW-35** (small): start the commit gate for every command that can commit, and name the Claude Code version that it
   needs. `hooks.json` starts the gate only for `"if": "Bash(git *)"`. Claude Code's docs call that filter best-effort:
   each part of a compound command is checked and a leading `VAR=value` is dropped, but they say nothing about `env git`,
   `command git`, `/usr/bin/git`, `(git …)`, `time`, `nohup`, `exec` or `xargs`. AC13 of CW-24 showed that
@@ -180,7 +180,9 @@ when the ticket starts; a small ticket has no spec in the repo.
   in every repo (`onFailure: block`): say how that is kept apart. By its docs, `onFailure` needs Claude Code 2.1.295 or
   later, and an older one lets the command go on when the hook fails: check that, and name the lowest version in
   `README.md` and `docs/guide/quick-start.md`. Manual criterion: the same run with the new `hooks.json`. Needs CW-33.
-- [ ] **CW-36** (small): `close-check.py` reports the ticket's own drift, and its facts on the default branch too.
+  Outcome: the trial showed that the filter misses only a path to git, and `sh -c`, `bash -c` and `eval`. A second entry,
+  `Bash(*/git *)`, starts the gate for the first; the others stay a limit. 2.1.294 lets the command go on, 2.1.295 refuses.
+- [x] **CW-36** (small): `close-check.py` reports the ticket's own drift, and its facts on the default branch too.
   (1) `drift()` runs `git diff {head-sha} HEAD`, so a merge of `main` after the review counts: a replay of the close of
   CW-24 lists 17 files, none of them its own, and `/wf-close` Step 1 then asks for a review of them (As-built of CW-24: "No
   reviewer read that merge"). List the files of the first-parent commits that are no merges, and name a merge of the base
@@ -237,7 +239,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `pull_request`; or (b) a workflow on `main` raises the version after each merge that changes the plugin, and
   `check-version.py` fails a branch that touches it. Say where the convention stands: a check before a line in
   `AGENTS.md`. `check-version.py` also gives exit 2 for a version with a suffix. No prereqs.
-- [ ] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
+- [x] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
   small. Seven changed four files or more, where `tiers.md` says "a couple of files"; ten have no ledger, since CW-22 made
   the record a choice; and CW-18 was ticked although the `run-agy.py` retry that its entry names was not built (now in
   CW-45). In the small path of `/wf-design` (`references/small-ticket.md`): before the commit, list
@@ -312,28 +314,19 @@ when the ticket starts; a small ticket has no spec in the repo.
 
 ## Parallel waves
 
-Tickets in the same wave touch disjoint files and can run in parallel in separate worktrees (only `plugin.json` version
-bumps and `ROADMAP.md` ticks merge across PRs):
+The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
+`plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
-- **Wave 2 (done):** CW-19, CW-22
-- **Wave 3 (done):** CW-23, CW-26, CW-29, CW-30
-- **Wave 4 (done):** CW-27, CW-28
-- **Wave 5 (ready now):** CW-31
-- **Wave 6:** CW-25 (best run after CW-27, CW-28 and CW-31 to avoid `test_plugin.py` churn)
+- **Wave 1 (ready now):** CW-31, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46, CW-47
+- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (after CW-36), CW-39 (after CW-38),
+  CW-42 (after CW-40), CW-43 (after CW-31)
+- **Wave 3:** CW-44 (after CW-43)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
-`docs/discovery/workflow-analysis/2027-01-01-discovery.md`. By what they wait for:
-
-- **Ready now:** CW-32, CW-33, CW-36, CW-40, CW-41, CW-46, next to CW-31
-- **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
-  CW-32)
-- **Then:** CW-37 (after CW-34, CW-36), CW-39 (after CW-38), CW-42 (after CW-33, CW-34, CW-40), CW-43 (after CW-31,
-  CW-32), CW-47 (after CW-28, CW-35)
-- **Last:** CW-44 (after CW-43)
+`docs/discovery/workflow-analysis/2027-01-01-discovery.md`.
 
 The ledgers that CW-27, CW-28 and CW-31 cite were written by sessions on plugin 7.1.0 or older. Update the installed
-plugin and build two or three tickets before these three, so that they are judged on what `main` does.
+plugin and build two or three tickets before CW-31, so that it is judged on what `main` does.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
 
