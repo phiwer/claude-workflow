@@ -21,8 +21,8 @@ As-built, acceptance criteria and doc drift. Under Tests, ask whether a test sho
 
 ## Build the rule rubric first
 
-Read `CLAUDE.md` (and nested `**/CLAUDE.md`) with the files it imports, such as `AGENTS.md`, **every file matching `.claude/rules/*.md`**, and
-any `.claude/agents/*.md` "Constitution Alignment" sections. Extract every enforceable rule
+Read `CLAUDE.md` (and nested `**/CLAUDE.md`) with the files it imports, such as `AGENTS.md`, and **every file matching
+`.claude/rules/*.md`**. Extract every enforceable rule
 (coding conventions, architecture, test rules, naming, numbered/agreed rules). Those are
 authoritative. Label project-rule breaches by rule; you may also flag universal code smells,
 labelled as such.

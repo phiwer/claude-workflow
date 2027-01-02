@@ -303,7 +303,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   refuse the second. (4) `check-spec.py` takes `<https://…>` for a placeholder that was left, and `status: "approved"` or
   a byte order mark is read by `ticket.py` and refused by `check-docs.py`: one reading of the frontmatter. At the end,
   name each of the four as done or not: CW-18 lost one. Needs CW-30.
-- [ ] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
+- [x] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
   project's `.claude/agents/compliance-reviewer.md`, and `code-reviewer.md` the "Constitution Alignment" sections of
   project agents: both are from the agents that `/wf-init` wrote until CW-8. Remove them, or describe them under "Project
   agents" in `docs/guide/configuration.md`. In `docs/guide/upgrading.md`, the link called "Config" leads to the sections

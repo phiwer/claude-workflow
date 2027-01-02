@@ -400,7 +400,7 @@ class RemovedPartsTest(unittest.TestCase):
     def test_the_removed_names_are_gone(self):
         self.assertFalse(os.path.exists(os.path.join(PLUGIN, "skills/wf-clear-context")))
         gone = ("wf-clear-context", "deleteSpecOnClose", "designDir", "legacyDocDir", "archiveDir", "worktreePath",
-                "docPath")
+                "docPath", "compliance-reviewer", "Constitution Alignment")
         self.assertTrue(self.MARKDOWN)
         for path in self.MARKDOWN:
             text = read(path)
@@ -1029,6 +1029,15 @@ class DocsTest(unittest.TestCase):
                     self.assertTrue(os.path.exists(file))
                     if anchor:
                         self.assertIn(anchor, self.anchors(file))
+
+    def test_the_limits_of_the_gate_stand_once(self):
+        # Two lists, kept the same by hand, lost a limit that still held.
+        reference = os.path.join(PLUGIN, "references/guardrails.md")
+        self.assertIn("limits", self.anchors(reference))
+        guide = self.prose(os.path.join(REPO, "docs/guide/guardrails-reference.md"))
+        section = re.search(r"^## Limits\n(.*?)(?=^## |\Z)", guide, re.M | re.S).group(1)
+        self.assertIn("](../../phiwer/references/guardrails.md#limits)", section)
+        self.assertNotRegex(section, r"(?m)^\s*[-*] ")
 
     def test_the_readme_links_to_each_page_of_the_guide(self):
         text = read(DOCS[0])

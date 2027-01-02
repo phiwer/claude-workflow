@@ -182,19 +182,8 @@ else `0`.
 
 ## Limits
 
-- The commit gate sees only `git commit` itself, not a commit that another command makes: `git merge`,
-  `git rebase`, a script, `bash -c "git commit"`, `sh -c`, `eval` or a git alias. It does not look at pushes, and
-  `claude --bare` runs no hooks.
-- A commit during a merge goes on without a pass, so it can also change `.claude/guardrails.json`, and with it `freePaths`.
-- It does not see a commit whose words the shell builds, such as `git $ARGS` or `{git,commit}`. From a session in a folder without
-  guardrails, it also misses one in a folder that it can't read, as in `cd "$DIR" && git commit`.
-- Before Claude Code 2.1.295, a commit goes on without a pass when the hook cannot start, for example without `python3`.
-- With `core.fileMode=false`, a file mode staged by hand (`git update-index --chmod`) is committed although it is not on disk and
-  the pass did not cover it. With `core.fileMode=true`, the gate refuses it.
-- A `pre-commit` hook of your project that changes files runs after the gate, so those changes are not checked.
-- The script sees only what `git status` shows. A file hidden from it (`git update-index
-  --skip-worktree`, a new `.gitignore` entry, `.git/info/exclude`) is not judged.
-- Growing a shrink-only baseline is a human edit.
+The gate and the script don't see everything: a commit that a script or `git merge` makes, for example. All limits are listed in
+[the plugin's own reference](../../phiwer/references/guardrails.md#limits), which Claude reads too.
 
 So your **CI** stays the authority for merged code: have it run the same check commands, and
 protect the same paths there (for example with CODEOWNERS).
