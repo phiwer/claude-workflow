@@ -2,6 +2,12 @@
 
 Newest first. A new project can skip this page.
 
+## Coming from 7.12 or earlier
+
+From 7.13.0 `/wf-build` always reviews with the plugin's own code-reviewer, no longer with a `compliance-reviewer.md` in
+`.claude/agents/`, and the reviewer no longer reads "Constitution Alignment" sections in that folder. Only projects set up before
+6.0.0 can have them. If one holds a rule that is nowhere else, move it to `CLAUDE.md` or `.claude/rules/`.
+
 ## Coming from 7.9 or earlier
 
 From 7.10.0 the commit gate reads which files need no pass from `freePaths` in `.claude/guardrails.json`, no longer from `specDir` and
@@ -28,7 +34,8 @@ pick it with `/model` after the command. To choose every model yourself, turn of
 
 ## Coming from 6.x
 
-In 7.0.0 a spec has seven sections, and you approve from the first four. See [Config](specs.md#sections-of-a-spec) for the list.
+In 7.0.0 a spec has seven sections, and you approve from the first four. They are listed under
+[Sections of a spec](specs.md#sections-of-a-spec).
 
 - **Close open tickets first,** with 6.1.0. The skills no longer read a spec with the old sections.
 - **Finished specs keep their old sections.** Add `structure: legacy` to their frontmatter, or the docs check refuses them.

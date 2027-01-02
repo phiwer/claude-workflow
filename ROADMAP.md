@@ -301,7 +301,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   only the prefixes. Both now use the reader of `list-adrs.py`. (3) `archive-spec.py`, run from a subfolder, archived into
   that subfolder and corrected no link, and it moved a doc from outside `--spec-dir` into the archive: it works from the
   root of the repo, and refuses the second. The fourth fix is CW-48, split off on 2027-01-02. Needs CW-30.
-- [ ] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
+- [x] **CW-47** (small): leftovers in the prompts, and one wording of the gate's limits. `/wf-build` Step 2 names the
   project's `.claude/agents/compliance-reviewer.md`, and `code-reviewer.md` the "Constitution Alignment" sections of
   project agents: both are from the agents that `/wf-init` wrote until CW-8. Remove them, or describe them under "Project
   agents" in `docs/guide/configuration.md`. In `docs/guide/upgrading.md`, the link called "Config" leads to the sections
