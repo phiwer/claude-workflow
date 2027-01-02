@@ -295,11 +295,12 @@ until the order in `judge()` changes.
 - [x] Chunk 1: Free paths from the config in HEAD (attempts: 2)
 - [x] Chunk 2: A Workflow line needs its pass, and temp folders are refused
 - [x] Chunk 3: Setup, docs and version
+- Build review: CLEAN after 1 pass(es) on 78ff519..8e36d56; `python3 -m unittest discover -s phiwer/scripts/tests` (435 tests, run per file in parallel) and `.github/check-version.py origin/main` green; main: merged 78ff519
 
 ## As-built
 
 - Chunk 1: the refusal of a `Workflow:` line when no changed file needs a pass says "files under `freePaths`" but not that the user adds a
-  missing folder, since a file that is not under the key needs a pass and never gets that text.
+  missing folder, since a file that is not under the key needs a pass and never gets that text. Superseded by chunk 2, which took this advice out of that refusal.
 - Chunk 2: `left_out_refusal` and the temp folder check share a helper, `paths_refusal`, so that both name at most 10 files in the same way.
 - Chunk 2, not seen failing: `TempFolderTests.test_a_commit_that_leaves_it_out_is_judged_as_before` and
   `RecordTests.test_no_record_when_nothing_changed`: behaviour that stays as it is.
