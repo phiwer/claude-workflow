@@ -5,3 +5,10 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2027-01-02T12:08:30+00:00,CW-43,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:diagrammer,medium,3,RENDERED:3,26,5362,237094,99024,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:08:25.497Z
 2027-01-02T12:08:30+00:00,CW-43,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:goldfish,medium,3,GAPS:3,24,18593,179699,121612,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:08:25.497Z
 2027-01-02T12:08:30+00:00,CW-43,wf-design,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:researcher,medium,3,,32,21712,451793,182141,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:08:25.497Z
+2027-01-02T12:24:05+00:00,CW-43,wf-build,Philip Werner,claude-sonnet-5-6,1711211,1753701,4,3464912,phase,,,,,,,,,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:24:05.110Z
+2027-01-02T12:24:05+00:00,CW-43,wf-build,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,46,7417,1649419,54329,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:24:05.110Z
+2027-01-02T12:24:05+00:00,CW-43,wf-build,Philip Werner,claude-haiku-5-5,,,,,subagent,general-purpose,medium,1,,14,1699,195310,27029,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:24:05.110Z
+2027-01-02T12:24:05+00:00,CW-43,wf-build,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,CLEAN:1,10,5176,127014,50856,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:24:05.110Z
+2027-01-02T12:24:05+00:00,CW-43,wf-build,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:implementer,medium,2,DONE:2,54,26564,1212610,107365,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:24:05.110Z
+2027-01-02T12:09:11.039Z,CW-43,wf-design-tail,Philip Werner,claude-opus-5-6,768132,0,0,768132,phase,,,,,,,,,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:09:11.039Z
+2027-01-02T12:09:11.039Z,CW-43,wf-design-tail,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,8,2131,760098,5895,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:09:11.039Z
