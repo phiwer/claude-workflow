@@ -239,7 +239,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `pull_request`; or (b) a workflow on `main` raises the version after each merge that changes the plugin, and
   `check-version.py` fails a branch that touches it. Say where the convention stands: a check before a line in
   `AGENTS.md`. `check-version.py` also gives exit 2 for a version with a suffix. No prereqs.
-- [ ] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
+- [x] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
   small. Seven changed four files or more, where `tiers.md` says "a couple of files"; ten have no ledger, since CW-22 made
   the record a choice; and CW-18 was ticked although the `run-agy.py` retry that its entry names was not built (now in
   CW-45). In the small path of `/wf-design` (`references/small-ticket.md`): before the commit, list
