@@ -174,7 +174,7 @@ def ticket_commits(doc, ticket):
 
 
 def read_objects(root, names):
-    """[(type, content)] of these objects, in one git call; (None, b"") for one that is not there."""
+    """[(type, content, ID)] of these objects, in one git call; (None, b"", "") for one that is not there."""
     env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}  # a partial clone would fetch what it lacks
     try:
         result = subprocess.run(["git", "cat-file", "--batch"], cwd=root, env=env, timeout=rg.GIT_TIMEOUT,
@@ -187,26 +187,29 @@ def read_objects(root, names):
     found, out, at = [], result.stdout, 0
     for _ in names:
         end = out.index(b"\n", at)
-        header = re.fullmatch(rb"[0-9a-f]+ ([a-z]+) ([0-9]+)", out[at:end])
-        size = int(header.group(2)) if header else -1  # without content, there is no line for it
-        found.append((header.group(1).decode(), out[end + 1:end + 1 + size]) if header else (None, b""))
+        header = re.fullmatch(rb"([0-9a-f]+) ([a-z]+) ([0-9]+)", out[at:end])
+        size = int(header.group(3)) if header else -1  # without content, there is no line for it
+        found.append((header.group(2).decode(), out[end + 1:end + 1 + size], header.group(1).decode())
+                     if header else (None, b"", ""))
         at = end + 1 + size + 1
     return found
 
 
 def docs_at(root, heads, spec_dir, ticket):
-    """{head: [(folder, name, blob, text)]} of the ticket's docs in these commits: as docs_in() for a worktree."""
+    """{head: [(folder, name, blob, text)]} of the ticket's docs in these commits, each given by its ID or the
+    name of a ref: as docs_in() for a worktree."""
     places = [(head, folder) for head in heads for folder in doc_folders(spec_dir, ticket)]
     files = []
-    for (head, folder), (kind, tree) in zip(places, read_objects(root, [f"{head}:{folder}" for head, folder in places])):
-        width = len(head) // 2  # of a binary object ID
+    trees = read_objects(root, [f"{head}:{folder}" for head, folder in places])
+    for (head, folder), (kind, tree, tree_id) in zip(places, trees):
+        width = len(tree_id) // 2  # of a binary object ID; the head may be a name of any length
         for entry in re.finditer(rb"([0-7]+) ([^\0]+)\0(.{%d})" % width, tree if kind == "tree" else b"", re.S):
             name = entry.group(2).decode("utf-8", "surrogateescape")
             if is_doc_name(name, ticket) and entry.group(1).startswith(b"100"):
                 files.append((head, folder, name, entry.group(3).hex()))
     blobs = sorted({blob for _, _, _, blob in files})
     texts = {}
-    for blob, (kind, content) in zip(blobs, read_objects(root, blobs)):
+    for blob, (kind, content, _) in zip(blobs, read_objects(root, blobs)):
         if kind is None:
             raise Unclear(f"the doc {blob} is not in this clone")
         text = content.decode("utf-8-sig", "replace")

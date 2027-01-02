@@ -1,4 +1,5 @@
 """Tests for close-check.py: nearly all run the script as a subprocess in a temporary git repository."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -725,6 +726,43 @@ class CloseCheckTests(unittest.TestCase):
         self.closed()
         self.git("branch", "-m", "main", "trunk")
         self.assertTrue(self.report()[-1].startswith("spec in base: not checked: "))
+
+    def test_cw37_ac9_the_length_of_the_base_name_does_not_matter(self):
+        tree = self.closed()
+        self.git("branch", "before", "main")
+        self.squash()
+        for length in (1, 4, 19, 21, 22, 23, 45, 100):
+            for start, answer in (("before", "no"), ("main", "yes")):
+                with self.subTest(length=length, answer=answer):
+                    ref = f"refs/remotes/origin/{'b' * length}"
+                    self.git("update-ref", ref, start)
+                    self.git("symbolic-ref", "refs/remotes/origin/HEAD", ref)
+                    self.assertEqual(f"spec in base: {answer}", self.report(cwd=tree)[-1])
+
+    def test_cw37_ac9_the_spec_before_it_in_the_archive_does_not_matter(self):
+        # an ID that ends in the byte of an octal digit looks like the start of the next file mode
+        texts = (spec("built").replace("CW-5", "CW-4") + f"{number}\n" for number in range(10000))
+        text = next(text for text in texts if hashlib.sha1(
+            f"blob {len(text)}\0{text}".encode()).digest()[-1:] in b"01234567")
+        tree = self.closed()
+        self.write(ARCHIVED.replace("cw-5", "cw-4"), text, tree)
+        self.commit("CW-4 Close", tree)
+        self.squash()
+        self.assertEqual("spec in base: yes", self.report(cwd=tree)[-1])
+
+    def test_cw37_ac9_spec_in_base_with_sha256(self):
+        self.repo = os.path.join(self.tmp, "sha256")
+        os.makedirs(self.repo)
+        self.git("init", "-q", "-b", "main", "--object-format=sha256")
+        self.commit("Start")
+        tree = self.closed()
+        self.assertEqual("spec in base: no", self.report(cwd=tree)[-1])
+        self.squash()
+        for ref in ("refs/remotes/origin/main", f"refs/remotes/origin/{'b' * 50}"):
+            with self.subTest(ref):
+                self.git("update-ref", ref, "main")
+                self.git("symbolic-ref", "refs/remotes/origin/HEAD", ref)
+                self.assertEqual("spec in base: yes", self.report(cwd=tree)[-1])
 
     def test_cw37_ac2_here_reads_no_branches(self):
         self.write(SPEC, spec(review="- Build review: CLEAN after 1 pass(es)\n"))
