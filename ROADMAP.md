@@ -317,9 +317,9 @@ when the ticket starts; a small ticket has no spec in the repo.
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-35, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46
+- **Wave 1 (ready now):** CW-31, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46, CW-47
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (after CW-36), CW-39 (after CW-38),
-  CW-42 (after CW-40), CW-43 (after CW-31), CW-47 (after CW-35)
+  CW-42 (after CW-40), CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
