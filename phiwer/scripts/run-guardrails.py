@@ -14,7 +14,8 @@ Usage:
     python3 run-guardrails.py --preflight --doc <doc> --report <path>
 
 Exit codes: 0 pass, 1 at least one guardrail failed, 2 no verdict (bad config, bad table,
-git error, a check that could not start or that changed the tree, interrupted).
+git error, a file name that is not UTF-8, a file that cannot be read, a check that could not start or
+that changed the tree, interrupted). A --report path that git shows is an argument error: 2, no report.
 
 It never edits, reverts, stages or commits anything. A pass in chunk or change mode is recorded in the
 git folder, where commit_gate.py compares it with the files at the commit. Stdlib only. The shared rules for the
@@ -154,6 +155,18 @@ def changed_files(root):
         else:
             entries[path] = "M"
     return {p: s for p, s in entries.items() if not p.startswith(DROPPED_PREFIXES)}
+
+
+def judged_files(root):
+    """changed_files() for a mode that names them all in its report, which has to be UTF-8."""
+    files = changed_files(root)
+    for path in sorted(files):
+        try:
+            path.encode("utf-8")
+        except UnicodeEncodeError:
+            shown = path.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+            raise GuardrailError(f"file name is not UTF-8: {shown} (rename it, or let git ignore it)")
+    return files
 
 
 def file_digest(root, path):
@@ -564,10 +577,14 @@ def _count_lines(full):
         return None
 
 
+def _diff(root, path, *options):
+    return git(["diff", *options, "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "HEAD",
+                "--", f":(literal){path}"], root).stdout
+
+
 def _numstat(root, path):
     """(added, removed) lines of a tracked path against HEAD, or None for a binary change."""
-    out = git_text(["diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "HEAD",
-                    "--", f":(literal){path}"], root)
+    out = _diff(root, path, "--numstat").decode("utf-8", "surrogateescape")
     added = removed = 0
     for line in out.splitlines():
         first, second = line.split("\t", 2)[:2]
@@ -576,6 +593,16 @@ def _numstat(root, path):
         added += int(first)
         removed += int(second)
     return added, removed
+
+
+def _last_line_kept(root, path):
+    """Whether git counts the last line as removed only because it had no newline and now has one."""
+    lines = _diff(root, path, "-U0").split(b"\n")
+    for index, line in enumerate(lines[1:], 1):
+        if line.startswith(b"\\ ") and lines[index - 1].startswith(b"-"):
+            kept = b"+" + lines[index - 1][1:]
+            return any(new in (kept, kept + b"\r") for new in lines[index + 1:])
+    return False
 
 
 def grow_only_failures(root, files, grow_only, shrink_only, rewrites):
@@ -588,6 +615,8 @@ def grow_only_failures(root, files, grow_only, shrink_only, rewrites):
             continue
         # A new file gives (0, 0). One taken out of the index and written again gives its old lines.
         counts = _numstat(root, path)
+        if counts and counts[1] > 0 and _last_line_kept(root, path):
+            counts = (counts[0] - 1, counts[1] - 1)
         if files[path] == "D" or counts is None or counts[1] > 0:
             failures.append({"kind": "grow-only", "path": path, "deleted": files[path] == "D",
                              "removedLines": None if counts is None else counts[1]})
@@ -652,12 +681,22 @@ def sort_failures(failures):
 
 # --- report and summary --------------------------------------------------------------------
 
+def shown_by_git(root, path):
+    """Whether a file at this path would be in `git status`, and so change the tree that is judged."""
+    full = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    rel = os.path.relpath(full, root).replace(os.sep, "/")
+    if rel.startswith(("../", ".git/") + DROPPED_PREFIXES) or os.path.isabs(rel):
+        return False
+    return git(["check-ignore", "-q", "--", rel], root, check=False).returncode != 0
+
+
 def write_report(path, report):
+    """A name that is not UTF-8, which only a check can bring in here, is written as a JSON escape."""
     try:
         parent = os.path.dirname(path)
         if parent:
             os.makedirs(parent, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", errors="backslashreplace") as handle:
             json.dump(report, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
     except OSError as exc:
@@ -763,7 +802,7 @@ def run_chunk_mode(args, root, doc, report):
         report["result"] = "fail"
         report["failures"] = [{"kind": "unexpected-commit", "head": head}]
         return config
-    files = changed_files(root)
+    files = judged_files(root)
     report["changedFiles"] = sorted(files)
     failures, authorized = judge_paths(root, files, doc, rows, args.chunk, config,
                                        parse_rewrites(doc_text))
@@ -792,7 +831,7 @@ def run_change_mode(args, root, report):
         report["result"] = "fail"
         report["failures"] = [{"kind": "unexpected-commit", "head": head}]
         return config
-    files = changed_files(root)
+    files = judged_files(root)
     report["changedFiles"] = sorted(files)
     allow = args.allow or []
     failures, authorized = judge_paths(root, files, None, [(0, allow)], "all", config,
@@ -838,7 +877,7 @@ def run_preflight_mode(root, doc, report):
             {"chunk": c, "path": p} for c, p in sorted(parse_rewrites(doc_text))
             if any(glob_match(g, p) for g in config["growOnlyPaths"])],
         "warnings": [{"chunk": c, "path": p} for c, p in sorted(warnings)],
-        "dirtyFiles": sorted(changed_files(root)),
+        "dirtyFiles": sorted(judged_files(root)),
     })
     return config
 
@@ -908,8 +947,18 @@ def main(argv=None):
     args = parse_args(argv)
     mode = ("chunk" if args.chunk is not None else "change" if args.change else "all" if args.all
             else "preflight")
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
     start_dir = os.getcwd()
     report_path = os.path.join(start_dir, args.report)
+    try:
+        shown = shown_by_git(os.path.realpath(git_text(["rev-parse", "--show-toplevel"], start_dir)), report_path)
+    except GuardrailError:
+        shown = False  # the run below says what is wrong with git
+    if shown:
+        print(f"guardrails: ERROR --report {args.report} is a path that git shows, so the report would change the "
+              "tree that it is about: use one under .claude/workflow/", file=sys.stderr)
+        return 2
     try:
         if os.path.lexists(report_path):
             os.remove(report_path)
@@ -958,6 +1007,9 @@ def main(argv=None):
     except GuardrailError as exc:
         report = {"version": 1, "mode": mode, "result": "error", "error": exc.message}
         report.update(exc.extra)
+        code = 2
+    except OSError as exc:
+        report = {"version": 1, "mode": mode, "result": "error", "error": f"a file could not be used: {exc}"}
         code = 2
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     signal.signal(signal.SIGINT, signal.SIG_DFL)

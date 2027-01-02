@@ -653,6 +653,27 @@ class GrowOnlyTests(RepoCase):
             handle.write(b"\0\1")
         self.assertIsNone(self.failure()[0][0]["removedLines"])
 
+    def write_bytes(self, path, data):
+        with open(os.path.join(self.repo, path), "wb") as handle:
+            handle.write(data)
+
+    def test_lines_after_a_last_line_without_a_newline_pass(self):
+        self.write_bytes("test/t.py", b"one\ntwo")
+        self.commit()
+        for data in (b"one\ntwo\nthree\n", b"one\ntwo\nthree", b"one\ntwo\n", b"zero\none\ntwo\nthree\n",
+                     b"one\nmore\ntwo\nthree\n", b"one\ntwo\r\nthree\r\n"):
+            self.write_bytes("test/t.py", data)
+            code, out, _ = self.chunk()
+            self.assertEqual(code, 0, (data, out))
+
+    def test_a_changed_last_line_without_a_newline_fails(self):
+        self.write_bytes("test/t.py", b"one\ntwo")
+        self.commit()
+        for data, removed in ((b"one\ntwo or True\n", 1), (b"one\ntwo or True", 1), (b"one\n", 1),
+                              (b"ONE\ntwo\nthree\n", 1), (b"three\n", 2)):
+            self.write_bytes("test/t.py", data)
+            self.assertEqual(self.failure()[0][0]["removedLines"], removed, data)
+
     def test_mark_in_the_doc_allows_it(self):
         self.allow()
         self.write("test/t.py", "assert True\n")
@@ -675,6 +696,103 @@ class GrowOnlyTests(RepoCase):
         _, out, report = self.run_script(["--preflight", "--doc", DOC])
         self.assertEqual(report["authorizedRewrites"], [{"chunk": 1, "path": "test/t.py"}])
         self.assertIn("existing tests may change: chunk 1: test/t.py", out)
+
+
+class NoVerdictTests(RepoCase):
+    """A file that cannot be named or read gives exit 2 and a whole report, never a traceback."""
+
+    def no_verdict(self, result, *parts):
+        code, out, report = result
+        self.assertEqual(code, 2, out)
+        self.assertEqual(report["result"], "error")
+        for part in parts:
+            self.assertIn(part, report["error"])
+        self.assertTrue(out.startswith("guardrails: ERROR"), out)
+        self.assertIn(f"report: {REPORT}", out)
+
+    def write_raw(self, name):
+        path = os.path.join(os.fsencode(self.repo), name)
+        try:
+            with open(path, "wb") as handle:
+                handle.write(b"x\n")
+        except OSError:
+            self.skipTest("the file system takes only UTF-8 names")
+
+    def test_name_that_is_not_utf8(self):
+        self.write_raw(b"src/\xff.py")
+        change = ["--change", "--base", self.head()]
+        for env in (self.env, {**self.env, "PYTHONIOENCODING": "utf-8:strict"}):
+            self.no_verdict(self.chunk(env=env), "not UTF-8", "src/\\xff.py")
+            self.no_verdict(self.run_script(change, env=env), "not UTF-8")
+            self.no_verdict(self.run_script(["--preflight", "--doc", DOC], env=env), "not UTF-8")
+        self.assertEqual(self.run_script(["--all"])[0], 0)
+
+    def test_name_that_is_not_utf8_under_a_dropped_prefix_is_ignored(self):
+        self.write(".gitignore", "")
+        self.commit()
+        os.makedirs(os.path.join(self.repo, ".claude/workflow"), exist_ok=True)
+        self.write_raw(b".claude/workflow/\xff")
+        self.assertEqual(self.chunk()[0], 0)
+
+    @unittest.skipUnless(HAS_BASH and os.name != "nt", "bash not available")
+    def test_check_that_writes_a_name_that_is_not_utf8(self):
+        self.write_raw(b"src/\xff.py")  # skips where such a name is not possible
+        os.remove(os.path.join(os.fsencode(self.repo), b"src/\xff.py"))
+        make = "touch \"$(printf 'src/\\377.py')\""
+        for extra in ({}, {"shrinkOnlyPaths": ["src/**"]}):
+            self.set_config(config([{"id": "make", "run": make}], **extra))
+            code, out, report = self.run_script(["--all"])
+            self.assertEqual(code, 1 if extra else 2, out)
+            os.remove(os.path.join(os.fsencode(self.repo), b"src/\xff.py"))
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "needs file modes")
+    def test_file_that_cannot_be_read(self):
+        self.set_rows(DEFAULT_ROWS + [(1, "`src/new.py`")])
+        self.write("src/new.py", "x\n")
+        os.chmod(os.path.join(self.repo, "src/new.py"), 0)
+        self.no_verdict(self.chunk(), "src/new.py")
+        self.no_verdict(self.run_script(["--change", "--base", self.head()]), "src/new.py")
+        self.no_verdict(self.run_script(["--all"]), "src/new.py")
+
+
+class ReportPathTests(RepoCase):
+
+    def refused(self, report, args=("--all",)):
+        result = subprocess.run([sys.executable, SCRIPT, *args, "--report", report], cwd=self.repo, env=self.env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn(f"--report {report}", result.stderr.decode())
+        self.assertNotIn("Traceback", result.stderr.decode())
+
+    def test_path_that_git_shows_is_refused_in_every_mode(self):
+        for args in (["--all"], ["--change", "--base", "HEAD"], ["--preflight", "--doc", DOC],
+                     ["--doc", DOC, "--chunk", "1", "--base", "HEAD", "--attempt", "1"]):
+            self.refused("report.json", args)
+            self.assertFalse(os.path.exists(os.path.join(self.repo, "report.json")))
+
+    def test_tracked_file_is_refused_and_kept(self):
+        self.refused("src/a.py")
+        self.assertEqual(read_text(os.path.join(self.repo, "src/a.py")), "a = 1\n")
+        self.write("ignored/kept.txt", "x\n")
+        self.git("add", "-f", "ignored/kept.txt")
+        self.git("commit", "-q", "-m", "c")
+        self.refused("ignored/kept.txt")
+        self.assertEqual(read_text(os.path.join(self.repo, "ignored/kept.txt")), "x\n")
+
+    def test_path_through_a_link_into_the_repo_is_refused(self):
+        link = os.path.join(self.outside, "link")
+        try:
+            os.symlink(self.repo, link)
+        except OSError:
+            self.skipTest("no symbolic links")
+        self.refused(os.path.join(link, "report.json"))
+
+    def test_path_that_git_does_not_show_is_taken(self):
+        for report in ("ignored/r.json", ".git/r.json", os.path.join(self.outside, "r.json")):
+            self.assertEqual(self.run_script(["--all"], report=report)[2]["result"], "pass", report)
+        self.write(".gitignore", "")
+        self.commit()
+        self.assertEqual(self.run_script(["--all"])[2]["result"], "pass")
 
 
 class ChangeModeTests(RepoCase):
