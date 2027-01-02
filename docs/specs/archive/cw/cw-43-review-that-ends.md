@@ -1,7 +1,7 @@
 ---
 title: A design review that ends
 ticket: CW-43
-status: approved
+status: built
 superseded-by:
 tier: medium
 implementer: sonnet
@@ -202,7 +202,7 @@ Review: round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last rea
 | 2 | `phiwer/skills/wf-design/references/writing-a-spec.md`, `docs/guide/specs.md` | `unread:` also holds parts that only the goldfish of the last read has seen | AC6 |
 | 2 | `docs/guide/phases.md`, `docs/guide/working-effectively.md` | The last read, and what the user is told when a spec is not getting better | AC2, AC3, AC5 |
 | 2 | `phiwer/scripts/tests/test_plugin.py` | Tests for the new rules in `ReviewRoundTest`; may change existing tests: `test_gate_6_holds_what_a_fresh_session_needs` expects the examples without counts | AC2, AC3, AC4, AC5, AC6, AC7, AC8 |
-| 2 | `phiwer/.claude-plugin/plugin.json` | The version one step above `main`, set at the close: 7.18.0 | CI (`.github/check-version.py`) |
+| 2 | `phiwer/.claude-plugin/plugin.json` | The version one step above `main`, set at the close | CI (`.github/check-version.py`) |
 
 Chunk notes: the chunks do not need each other.
 
@@ -210,9 +210,20 @@ Chunk notes: the chunks do not need each other.
 - [x] Chunk 1: Blocker and Major only in a second round
 - [x] Chunk 2: Compare the rounds, and one last read
 - Build review: CLEAN after 1 pass(es) on 130df32..b3a6fb4; python3 phiwer/scripts/check-docs.py, python3 .github/run-tests.py green; main: merged 130df32; guardrails: PASS
+- Build review: CLEAN after 1 pass(es) on 5e7040f..761513f; python3 .github/run-tests.py, python3 phiwer/scripts/check-docs.py green; main: up to date
 
 ## As-built
 
 - Deviation: the Chunks row for `phiwer/.claude-plugin/plugin.json` was added at the close, on the user's yes: the design had no version bump, and CI needs one.
 - Deviation: to stay under 24500 bytes, explanatory sentences were also cut or shortened outside Step 5 (intro, Input, Steps 0, 2, 2b, 3, 4, 6, 7), not only in Step 5; no rule was dropped.
 - Deviation: in "After the second round." the comparison of the counts stands before the sentence on open points, and "Nobody reads the fixes made here" is gone since the last read may read them.
+
+### Accepted gaps
+- AC9 (manual) is not checked. The user accepted on 2027-01-02 to close without it: it shows only in a later design that runs with the new rules.
+
+### Retrospective
+- **Gaps:** the design had no version bump, which CI needs; found at the close, not by a reader or the reviewer of pass 1. It did not say where in Step 7 the counts are noted (the implementer of chunk 2 reported it).
+- **Went well:** each chunk and the build review passed the first time.
+- **To change:** the tests only show that the prompts say the right thing; AC9 shows whether a session follows them. The size limit of `SKILL.md` forced cuts outside Step 5, and few bytes are left.
+- Seen once: a design that changes the plugin without a row for its version.
+- Seen once: a Chunks row that named the version, which `check-version.py` refuses in an open spec.

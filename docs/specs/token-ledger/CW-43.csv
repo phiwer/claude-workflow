@@ -12,3 +12,8 @@ timestamp,ticket,phase,user,model,main_total,subagent_total,subagent_count,phase
 2027-01-02T12:24:05+00:00,CW-43,wf-build,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:implementer,medium,2,DONE:2,54,26564,1212610,107365,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:24:05.110Z
 2027-01-02T12:09:11.039Z,CW-43,wf-design-tail,Philip Werner,claude-opus-5-6,768132,0,0,768132,phase,,,,,,,,,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:09:11.039Z
 2027-01-02T12:09:11.039Z,CW-43,wf-design-tail,Philip Werner,claude-opus-5-6,,,,,main,,medium,,,8,2131,760098,5895,7.16.0,04dfa1c4-cb77-43fc-aaec-a5807d1c799b,2027-01-02T12:09:11.039Z
+2027-01-02T12:30:23+00:00,CW-43,wf-close,Philip Werner,claude-sonnet-5-6,3653248,390478,4,4043726,phase,,,,,,,,,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:30:22.712Z
+2027-01-02T12:30:23+00:00,CW-43,wf-close,Philip Werner,claude-sonnet-5-6,,,,,main,,medium,,,62,12338,3594410,46438,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:30:22.712Z
+2027-01-02T12:30:23+00:00,CW-43,wf-close,Philip Werner,claude-haiku-5-5,,,,,subagent,general-purpose,medium,1,,4,738,42458,22652,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:30:22.712Z
+2027-01-02T12:30:23+00:00,CW-43,wf-close,Philip Werner,claude-opus-5-6,,,,,subagent,phiwer:code-reviewer,medium,1,CLEAN:1,8,2297,55151,19095,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:30:22.712Z
+2027-01-02T12:30:23+00:00,CW-43,wf-close,Philip Werner,claude-sonnet-5-6,,,,,subagent,phiwer:implementer,medium,2,DONE:1;STOPPED:1,24,3962,204454,39635,7.16.0,50a465d0-1af5-4bc0-9c42-db5515786c8c,2027-01-02T12:30:22.712Z
