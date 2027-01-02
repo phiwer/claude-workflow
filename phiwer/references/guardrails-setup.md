@@ -44,13 +44,16 @@ the docs check only when it passes: with an old problem in it, every build would
 ## Paths
 
 Globs on the whole path from the root; a pattern without `/` matches only a file in the root. Leave out what the project
-does not have, apart from the first four:
+does not have, apart from the first four and `freePaths`:
 
 - **`protectedPaths`**, which an implementer may not change: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`,
   `.claude/checks/**`, the ADR folder, the build files, and the architecture tests with their config (such as
   `**/archunit.properties` and `**/archunit_ignore_patterns.txt`).
 - **`growOnlyPaths`**, where existing lines stay: the test files.
 - **`shrinkOnlyPaths`**, to which nothing is added: a store of frozen violations, such as ArchUnit's.
+- **`freePaths`**, which Claude may commit without a pass: `{specDir}/**`, with the spec folder that the user chose, and the
+  `roadmapFile` when one is set. Write it also when it equals the default, `docs/specs/**`: the list replaces that default, so
+  it always names the spec folder. Propose nothing else here, since no check sees these files before they are committed.
 
 ## The file
 
@@ -65,6 +68,7 @@ when that check is in the checks that the user settled on. In a first run, write
   "checks": [{"id": "<id>", "run": "<command>", "timeoutSec": 600}],
   "protectedPaths": ["CLAUDE.md", "AGENTS.md", ".claude/rules/**", ".claude/checks/**"],
   "growOnlyPaths": ["<globs of the test files>"],
-  "shrinkOnlyPaths": ["<store of frozen violations>"]
+  "shrinkOnlyPaths": ["<store of frozen violations>"],
+  "freePaths": ["{specDir}/**", "<roadmapFile, when set>"]
 }
 ```

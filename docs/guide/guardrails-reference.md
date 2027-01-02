@@ -25,7 +25,8 @@ edit that by hand, after this example. It takes effect once it is committed.
                      "**/archunit.properties", "**/archunit_ignore_patterns.txt",
                      "**/build.gradle*"],
   "shrinkOnlyPaths": ["architecture-tests/archunit_store/**"],
-  "growOnlyPaths": ["**/src/test/**"]
+  "growOnlyPaths": ["**/src/test/**"],
+  "freePaths": ["docs/specs/**", "ROADMAP.md"]
 }
 ```
 
@@ -46,6 +47,7 @@ ignored.
 | `protectedPaths` | no | list of globs: files the implementer may not change | `[]` |
 | `shrinkOnlyPaths` | no | list of globs: baselines of tolerated violations (such as ArchUnit's freeze store); lines may be removed, never added | `[]` |
 | `growOnlyPaths` | no | list of globs: tests. New files and added lines pass; changing or removing an existing line, or deleting a file, fails unless the design doc allows it | `[]` |
+| `freePaths` | no | list of globs: files that Claude may commit without a pass, such as the specs and the roadmap. Your list replaces the default, so name the spec folder too; `[]` frees nothing | `["docs/specs/**"]` |
 | `ruleFiles` | no | list of globs: files that are each one rule, such as ADRs (see Rule coverage) | `[]` |
 
 - **Shell.** Each `run` string is executed as `<bash> -c "<run>"`, with the bash named by the
@@ -67,7 +69,7 @@ ignored.
 - **Scope.** Every changed file must be listed for the chunk in the doc's Chunks table
   (full repo-relative paths in backticks, test files included), or the run fails with a scope
   failure. Shrink-only files are exempt. Files under `.claude/workflow/` and
-  `.claude/worktrees/` are never judged.
+  `.claude/worktrees/` are never judged, and the commit gate refuses a commit that takes one.
 
 ## The script
 
@@ -139,9 +141,13 @@ a subagent and after you resume a session. Your own commits outside Claude are n
   and the refusal names the files. So a passed change can't be split over two commits, and a stray new file blocks the commit.
   Only files that need no pass may be left out.
 - **The pass has to fit the message.** A commit with the line `Workflow: <TICKET> chunk <n>` needs a pass for that chunk, and one
-  with `Workflow: <TICKET> fix` (a review fix) a pass with `--chunk all`.
-- **No pass needed:** the files under `specDir` and the `roadmapFile`, when only those have changed or when the
-  commit names only those, unless the config protects them. Also the commit that ends a merge.
+  with `Workflow: <TICKET> fix` (a review fix) a pass with `--chunk all`. No file is free in such a commit: it takes every changed
+  file, the specs and the roadmap too.
+- **No pass needed:** the files under `freePaths`, when only those have changed or when the
+  commit names only those, unless the config protects them. The gate reads the list from `HEAD`, so a change counts once you have
+  committed it, in each branch. `specDir` and `roadmapFile` in `project-config.json` free nothing. Also the commit that ends a merge.
+- **Temp folders:** a commit that takes a new, changed or deleted file under `.claude/workflow/` or `.claude/worktrees/` is refused,
+  also after a pass. Ignore these folders in git. To commit such a file or its removal, do it yourself, outside Claude.
 - **You are asked** at the commit when it changes a protected file or an existing test, also when the design doc
   or `--allow` permits that.
 - **Changing `.claude/guardrails.json`:** commit it yourself, outside Claude; no run passes with it. If the file in
@@ -178,6 +184,7 @@ else `0`.
 - The commit gate sees only `git commit` itself, not a commit that another command makes: `git merge`,
   `git rebase`, a script, `bash -c "git commit"` or a git alias. It does not look at pushes, and
   `claude --bare` runs no hooks.
+- A commit during a merge goes on without a pass, so it can also change `.claude/guardrails.json`, and with it `freePaths`.
 - It does not see a commit whose words the shell builds, such as `git $ARGS` or `{git,commit}`. From a session in a folder without
   guardrails, it also misses one in a folder that it can't read, as in `cd "$DIR" && git commit`.
 - The hook does not start for `/usr/bin/git commit`, so that commit is made without a pass.

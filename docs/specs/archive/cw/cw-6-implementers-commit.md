@@ -369,6 +369,7 @@ Chunk notes: 2 needs 1, and 3 needs 2. Between 2 and 3, `/wf-close` still points
 - Close: also changed, not in the Implementation table: `ROADMAP.md` (CW-6 ticked) and the token ledger.
 - Changed by CW-19 (`docs/specs/archive/cw/cw-19-close-check.md`): a clean build closes the ticket by itself only when it was short.
 - Changed by CW-24 (`docs/specs/archive/cw/cw-24-commit-gate-allowlist.md`): a message is read only from a literal `-m`, `-F <file>` or `-F - <<'EOF'`; every other way to give one is refused. The match of the `Workflow:` line and the pass holds.
+- Changed by CW-33 (`docs/specs/archive/cw/cw-33-free-paths-from-a-commit.md`): with a `Workflow:` line no file is free, so a chunk of only free files needs its pass too.
 
 ### Accepted gaps
 - AC14 and AC15 are not done. The user accepted on 2026-12-31 to close the ticket without them and to do both later. Until AC15 is judged, 6.0.0 is not released (Rollout).

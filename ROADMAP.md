@@ -147,7 +147,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   so 0 of 15 critic dispatches have an outcome), and record its Blocker and Major counts in `outcomes`. Take the `model`
   of a phase row from the responses of that phase, not from the whole session (`_extract_primary_model`). Done when a new
   row names the version and a critic row its counts. No prereqs.
-- [ ] **CW-33** (medium): the commit gate takes its free paths from a commit, and a `Workflow:` line always needs its pass.
+- [x] **CW-33** (medium): the commit gate takes its free paths from a commit, and a `Workflow:` line always needs its pass.
   Three ways to commit without a pass, each tried in a scratch repo with guardrails. (1) `free_paths()` in
   `run-guardrails.py` reads `specDir` and `roadmapFile` from `.claude/workflow/project-config.json`, which git ignores and
   no run judges: with a changed `src/a.txt` and no pass, `git add -A && git commit -m x` is refused; once

@@ -152,8 +152,7 @@ EOF
   `Workflow: TRA-1544 fix`. Trailers that the project or Claude Code asks for may follow.
 
 Commit in a command of its own, with nothing but `git add` before it and nothing after the last `EOF`. Keep the quotes in
-`<<'EOF'`: without them the shell changes `$` and backticks in the message. If the chunk changed only files under the spec folder
-or the roadmap, name them for the commit too: `git commit -F - -- <paths> <<'EOF'`.
+`<<'EOF'`: without them the shell changes `$` and backticks in the message.
 
 A hook may refuse the commit. Do what it says, but never `--change`, and never commit in another way. If it refuses
 after a pass for your chunk and you followed these steps, answer `STOPPED` with its text. It may also ask the user about a protected file or an

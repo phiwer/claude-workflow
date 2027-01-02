@@ -49,6 +49,10 @@ only if the project keeps its tickets in a file rather than an issue tracker: `/
 reads a ticket's entry from it, and `/wf-close` marks the ticket complete. `/wf-init` offers it
 when it finds a `ROADMAP.md`, `BACKLOG.md` or `TODO.md`.
 
+With [guardrails](guardrails.md), `specDir` and `roadmapFile` say only where these files are. What Claude may commit without a pass is
+in `freePaths` of the committed `.claude/guardrails.json`, by default `docs/specs/**`. `/wf-init` fills it in a new file. When you
+change one of the two later, change [`freePaths`](guardrails-reference.md#keys) by hand too.
+
 `discoveryDir` is optional and defaults to `docs/discovery`: the folder where `/wf-discover`
 keeps its discoveries, one subfolder per feature slug. `/wf-design` reads a discovery from there
 when a ticket's description or roadmap entry references it. `/wf-init` does not ask about it;

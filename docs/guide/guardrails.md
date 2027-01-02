@@ -86,7 +86,9 @@ form, and tries again. You don't have to do anything. All variants are in the
 [reference](guardrails-reference.md#the-commit-gate).
 
 - Your own commits, outside Claude, are not affected.
-- Specs and the roadmap need no pass.
+- Files under `freePaths` need no pass. By default that is only `docs/specs/**`; `/wf-init` writes your spec folder and roadmap there.
+- A commit that says it is a chunk always needs the pass of that chunk, also when it holds only a spec or the roadmap.
+- Files under `.claude/workflow/` and `.claude/worktrees/` are never checked, so Claude can't commit them.
 - You commit changes to `.claude/guardrails.json` yourself, outside Claude.
 
 It guards against carelessness, not against an attack: commits that a script or `git merge` makes are not seen. See the

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Refuses a `git commit` of Claude when the files have not passed the guardrails as they are now, when
-it leaves out a part of what passed, or when its message names a chunk and the pass was for something else.
+it leaves out a part of what passed, when it takes a file that no run judges, or when its message names a
+chunk and the pass was for something else.
 
 The hook in `phiwer/hooks/hooks.json` starts it before each git command, with the hook's JSON on
 standard input. It only decides: run-guardrails.py judges the files and records a pass.
@@ -327,11 +328,24 @@ def git_refusal(result):
     return Refused("Commit refused: git cannot make this commit:\n" + result.stderr.decode("utf-8", "replace").strip())
 
 
-def left_out_refusal(paths):
+def paths_refusal(reason, paths, advice):
     more = [f"and {len(paths) - 10} more"] if len(paths) > 10 else []
-    return Refused("\n  ".join(["Commit refused: it would leave out changes that are part of what passed:",
-                               *paths[:10], *more])
-                   + "\nName them in git add too. Does a file not belong in this commit? Ask the user.")
+    return Refused("\n  ".join([f"Commit refused: {reason}:", *paths[:10], *more]) + "\n" + advice)
+
+
+def left_out_refusal(paths):
+    return paths_refusal("it would leave out changes that are part of what passed", paths,
+                         "Name them in git add too. Does a file not belong in this commit? Ask the user.")
+
+
+def check_temp_folders(rg, files):
+    """Refuse a commit that takes a file which the runner leaves out of every run."""
+    paths = sorted({path for state, path in files if state[0] not in " ?" and path.startswith(rg.DROPPED_PREFIXES)})
+    if paths:
+        raise paths_refusal("it would take files that no run of the guardrails judges", paths,
+                            "Leave them out of git add. Staged before? git restore --staged -- <paths>\n"
+                            "Only the user adds the folder to .gitignore, or commits such a file or its removal, "
+                            "outside Claude.")
 
 
 def read_record(rg, root):
@@ -339,14 +353,14 @@ def read_record(rg, root):
     try:
         with open(rg.record_path(root), encoding="utf-8") as handle:
             record = json.load(handle)
-        if record["version"] == 1 and record["state"] and all(isinstance(p, str) for p in record["ask"]):
+        if record["version"] == 1 and "state" in record and all(isinstance(p, str) for p in record["ask"]):
             return record
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return None
 
 
-def refusal(rg, root):
+def refusal(rg, root, with_line):
     lines = ["Commit refused: these files have not passed the guardrails as they are now."]
     if rg.CONFIG_PATH in rg.changed_files(root):
         lines.append(f"{rg.CONFIG_PATH} has changed: only the user can commit that file, outside Claude, "
@@ -356,7 +370,10 @@ def refusal(rg, root):
         lines.append("A chunk or a review fix: run chunk mode again, never --change. Anything else: "
                      f"python3 {shlex.quote(GUARDRAILS)} --change --base {head} "
                      "--report .claude/workflow/guardrails.json")
-    lines.append('Only the spec or the roadmap? Name them: git commit -m "<message>" -- <paths>')
+    if not with_line:  # with a line, no file is free
+        lines.append('Only files under `freePaths`? Name them: git commit -m "<message>" -- <paths>')
+        lines.append("Is the spec folder or the roadmap missing there? The user adds it to `freePaths` in "
+                     f"{rg.CONFIG_PATH} and commits that, in this branch too.")
     return "\n".join(lines)
 
 
@@ -376,14 +393,13 @@ def message_lines(commit):
 
 
 def check_lines(lines, record):
-    """Refuse a line that says something else than the pass was for. No record: nothing needs a pass."""
+    """Refuse a line that says something else than the pass was for. No record: nothing changed."""
     for line in lines:
         says = f'Commit refused: the message says "{line.group().rstrip()}", but '
         if record is None:
             raise Refused(says + "no changed file needs a pass.\n"
                           "Is the line missing in the last commit? git reset --soft HEAD~1, run chunk mode again "
-                          "and make the commit again. Did the chunk change only the spec or the roadmap? "
-                          "Name them: git commit -F <file> -- <paths>")
+                          "and make the commit again.")
         ticket, number = line.groups()
         chunk = "all" if number is None else str(int(number))
         if record.get("mode") == "change":
@@ -406,19 +422,22 @@ def judge(rg, commit):
         return []
     root = os.path.realpath(os.fsdecode(rg.git(["rev-parse", "--show-toplevel"], commit.folder).stdout).rstrip("\r\n"))
     config = rg.load_config(root, "HEAD")
-    free = rg.free_paths(root)
-    files = [(state, path) for state, path in dry_run(rg, root, commit) if not rg.is_free(path, free, config)]
-    if commit.paths and all(state[0] in " ?" for state, _ in files):
-        return []
-    state = rg.commit_state(root)
+    files = dry_run(rg, root, commit)
+    check_temp_folders(rg, files)
+    lines = message_lines(commit)
+    if not lines:  # with a line, no file is free
+        files = [(state, path) for state, path in files if not rg.is_free(path, config)]
+        if commit.paths and all(state[0] in " ?" for state, _ in files):
+            return []
+    state = rg.commit_state(root, every=bool(lines))
     record = None if state is None else read_record(rg, root)
-    if state is not None and (record is None or record["state"] != state):
-        raise Refused(refusal(rg, root))
+    if state is not None and (record is None or record.get("all" if lines else "state") != state):
+        raise Refused(refusal(rg, root, lines))
     seen = rg.changed_files(root)  # the pass is about these: no dropped prefixes, nothing that git status hides
     left_out = sorted({path for state, path in files if state[1] != " " and path in seen})
     if left_out:
         raise left_out_refusal(left_out)
-    check_lines(message_lines(commit), record)
+    check_lines(lines, record)
     return record["ask"] if record else []
 
 

@@ -23,6 +23,7 @@ import commit_gate  # noqa: E402
 DOC = "docs/specs/cw/a.md"
 ARCH = "src/test/ArchitectureTest.java"
 GROW = "tests/t.txt"
+FREE = ["docs/specs/**", "ROADMAP.md"]
 REFUSAL = "Commit refused: these files have not passed the guardrails as they are now."
 FORM = "Commit refused: the gate reads a commit only in this form, in a command of its own:"
 ALL = "git add -A && git commit -m x"
@@ -56,8 +57,7 @@ class GateCase(unittest.TestCase):
         self.write(GROW, "one\ntwo\n")
         self.write("ROADMAP.md", "- [ ] x\n")
         self.write(DOC, DOC_TEXT)
-        self.set_config(protectedPaths=[ARCH], growOnlyPaths=["tests/**"])
-        self.set_project({"roadmapFile": "ROADMAP.md"})
+        self.set_config(protectedPaths=[ARCH], growOnlyPaths=["tests/**"], freePaths=FREE)
         self.commit()
 
     def git(self, *args, cwd=None):
@@ -138,7 +138,9 @@ class PassTests(GateCase):
         err = self.refused("git commit -m x")
         head = self.git("rev-parse", "HEAD")
         self.assertIn(f"python3 {GUARDRAILS} --change --base {head} --report .claude/workflow/guardrails.json", err)
-        self.assertIn('git commit -m "<message>" -- <paths>', err)
+        self.assertIn('Only files under `freePaths`? Name them: git commit -m "<message>" -- <paths>\n'
+                      "Is the spec folder or the roadmap missing there? The user adds it to `freePaths` in "
+                      ".claude/guardrails.json and commits that, in this branch too.\n", err)
 
     def test_goes_on_after_a_pass(self):  # AC2
         self.write("src/a.txt", "b\n")
@@ -286,8 +288,7 @@ class NamedPathTests(GateCase):
 
     def test_a_protected_file_is_never_free(self):  # AC8
         self.git("checkout", "--", "src/a.txt")
-        self.set_project({"specDir": "docs", "roadmapFile": "ROADMAP.md"})
-        self.set_config(protectedPaths=["docs/adr/**"])
+        self.set_config(protectedPaths=["docs/adr/**"], freePaths=["docs/**", "ROADMAP.md"])
         self.write("docs/adr/1.md", "a\n")
         self.commit()
         self.goes_on("git add docs && git commit -m x -- docs")
@@ -297,6 +298,150 @@ class NamedPathTests(GateCase):
         self.goes_on(f"git commit -m x -- {DOC}")
         self.passes("--allow", "docs/adr/1.md")
         self.asks("git commit -m x -- docs", "docs/adr/1.md")
+
+
+class FreePathsTests(GateCase):
+    """What needs no pass is what `freePaths` names in the config of HEAD."""
+
+    def configure(self, **extra):
+        self.set_config(**extra)
+        self.commit()
+
+    def test_the_project_config_frees_nothing(self):  # AC1 of CW-33
+        self.set_project({"specDir": "src", "roadmapFile": "sub/b.txt"})
+        self.write("src/a.txt", "b\n")
+        self.write("sub/b.txt", "c\n")
+        self.refused("git commit -m x -- src")
+        self.refused("git commit -m x -- sub/b.txt")
+
+    def test_only_what_the_key_names_is_free(self):  # AC2 of CW-33
+        self.write("specs/a.md", "a\n")
+        self.configure(freePaths=["specs/**", "ROADMAP.md"])
+        self.write("specs/a.md", "b\n")
+        self.write("ROADMAP.md", "- [x] x\n")
+        self.goes_on("git commit -m x -- specs/a.md ROADMAP.md")
+        self.goes_on(ALL)
+        self.write("src/a.txt", "b\n")
+        self.goes_on("git commit -m x -- specs/a.md ROADMAP.md")
+        self.refused(ALL)
+        self.write(DOC, "changed\n")
+        self.refused(f"git commit -m x -- {DOC}")
+
+    def test_without_the_key_and_with_an_empty_list(self):  # AC3 of CW-33
+        for extra, free in (({}, True), ({"freePaths": []}, False)):
+            self.configure(**extra)
+            self.write(DOC, json.dumps(extra))
+            self.write("ROADMAP.md", json.dumps(extra))
+            (self.goes_on if free else self.refused)(f"git commit -m x -- {DOC}")
+            self.refused("git commit -m x -- ROADMAP.md")
+
+    def test_only_the_key_in_head_counts(self):  # AC4 of CW-33
+        self.write("src/a.txt", "b\n")
+        self.write("ROADMAP.md", "- [x] x\n")
+        self.set_config(freePaths=["src/**"])
+        for staged in (False, True):
+            if staged:
+                self.git("add", "-A")
+            self.refused("git commit -m x -- src")
+            self.goes_on("git commit -m x -- ROADMAP.md")
+
+    def test_a_key_that_is_no_list_of_strings(self):  # AC5 of CW-33
+        for value in ("docs/**", [1], None, {}):
+            self.configure(freePaths=value)
+            self.write(DOC, "changed\n")
+            self.refused(f"git commit -m x -- {DOC}", "invalid config: freePaths must be a list of strings")
+
+    def test_what_the_guardrails_protect_is_never_free(self):  # AC6 of CW-33
+        self.write("base.txt", "1\n2\n")
+        self.configure(freePaths=["**"], protectedPaths=[ARCH], growOnlyPaths=["tests/**"],
+                       shrinkOnlyPaths=["base.txt"])
+        self.write("src/a.txt", "b\n")
+        self.goes_on(ALL)
+        for path, text in ((ARCH, "one\n"), (GROW, "one\ntwo\nthree\n"), ("base.txt", "1\n"),
+                           (".claude/guardrails.json", '{"version": 1, "checks": []}')):
+            self.write(path, text)
+            self.refused(f"git commit -m x -- {path}")
+            self.refused(ALL)
+            self.goes_on("git commit -m x -- src/a.txt")
+            self.git("checkout", "--", path)
+
+
+class TempFolderTests(GateCase):
+    """AC10 of CW-33: no commit takes a file that no run of the guardrails judges."""
+
+    KEPT = ".claude/workflow/kept.txt"
+    GONE = ".claude/worktrees/gone.txt"
+    NEW = ".claude/worktrees/new.txt"
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.KEPT, "k\n")
+        self.write(self.GONE, "g\n")
+        self.git("add", "-f", "--", self.KEPT, self.GONE)
+        self.commit()
+
+    def takes(self, command, *paths):
+        self.assertEqual(
+            "Commit refused: it would take files that no run of the guardrails judges:\n"
+            + "".join(f"  {path}\n" for path in paths)
+            + "Leave them out of git add. Staged before? git restore --staged -- <paths>\n"
+            "Only the user adds the folder to .gitignore, or commits such a file or its removal, outside Claude.\n",
+            self.refused(command, ""), command)
+
+    def change_all(self):
+        self.write(self.KEPT, "changed\n")
+        os.remove(os.path.join(self.repo, self.GONE))
+        self.write(self.NEW, "n\n")
+
+    def test_a_new_changed_or_deleted_file(self):
+        self.change_all()
+        for command, paths in ((ALL, (self.KEPT, self.GONE, self.NEW)),
+                               (f"git add -- {self.NEW} && git commit -m x", (self.NEW,)),
+                               (f"git commit -m x -- {self.KEPT}", (self.KEPT,)),
+                               (f"git commit -m x -- {self.GONE}", (self.GONE,)),
+                               ("git add -A && git commit -m 'Workflow: T-1 chunk 1'",
+                                (self.KEPT, self.GONE, self.NEW))):
+            self.takes(command, *paths)
+
+    def test_also_after_a_pass(self):
+        self.change_all()
+        self.write("src/a.txt", "b\n")
+        for run in (self.passes, lambda: self.chunk(1)):
+            run()
+            self.takes(ALL, self.KEPT, self.GONE, self.NEW)
+            self.takes(f"git add -- src {self.NEW} && git commit -m x", self.NEW)
+            self.goes_on("git add -- src && git commit -m x")
+            self.goes_on("git commit -m x -- src")
+
+    def test_also_when_every_path_is_free(self):
+        self.set_config(freePaths=["**"])
+        self.commit()
+        self.change_all()
+        self.takes(ALL, self.KEPT, self.GONE, self.NEW)
+        self.takes(f"git commit -m x -- {self.KEPT}", self.KEPT)
+
+    def test_a_file_that_was_staged_before(self):
+        self.write("src/a.txt", "b\n")
+        self.passes()
+        self.write(".claude/workflow/forced.txt", "f\n")
+        self.git("add", "-f", "--", ".claude/workflow/forced.txt")
+        self.takes("git add -- src && git commit -m x", ".claude/workflow/forced.txt")
+        self.goes_on("git commit -m x -- src")
+        self.git("restore", "--staged", "--", ".claude/workflow/forced.txt")
+        self.goes_on("git add -- src && git commit -m x")
+
+    def test_a_commit_that_leaves_it_out_is_judged_as_before(self):
+        self.change_all()
+        self.write("src/a.txt", "b\n")
+        self.write(DOC, "changed\n")
+        self.refused("git add -- src && git commit -m x")
+        self.goes_on(f"git commit -m x -- {DOC}")
+
+    def test_many_files(self):
+        names = [f".claude/worktrees/{number:02}.txt" for number in range(12)]
+        for name in names:
+            self.write(name, "n\n")
+        self.takes(ALL, *names[:10], "and 2 more")
 
 
 class LeftOutTests(GateCase):
@@ -791,7 +936,9 @@ class WorkflowLineTests(GateCase):
             self.goes_on(command)  # only a whole line counts
         self.write("src/a.txt", "c\n")
         self.refused(self.message(self.LINE))  # an old pass
-        self.goes_on(f"git commit -m '{self.LINE}' -- {DOC}")
+        self.write(DOC, "changed\n")
+        self.refused(f"git commit -m '{self.LINE}' -- {DOC}")  # with a line, no file is free
+        self.goes_on(f"git commit -m x -- {DOC}")
 
     def test_a_merge_with_a_line_goes_on(self):  # AC5
         self.git("checkout", "-q", "-b", "other")
@@ -805,14 +952,90 @@ class WorkflowLineTests(GateCase):
         self.goes_on("git commit -C other")
 
     def test_a_tree_without_changes(self):  # AC16
-        for paths in ((), (DOC,)):  # clean, and with a free file changed
-            self.git("checkout", "--", ".")
-            for path in paths:
-                self.write(path, "changed\n")
-            err = self.refused(f"git commit -m '{self.LINE}'",
-                               f'the message says "{self.LINE}", but no changed file needs a pass')
-            self.assertIn("git reset --soft HEAD~1", err)
-            self.goes_on("git commit -m x")
+        self.git("checkout", "--", ".")
+        err = self.refused(f"git commit -m '{self.LINE}'",
+                           f'the message says "{self.LINE}", but no changed file needs a pass')
+        self.assertIn("git reset --soft HEAD~1", err)
+        self.assertNotIn("freePaths", err)
+        self.goes_on("git commit -m x")
+        self.write(DOC, "changed\n")  # a free file needs the pass too
+        self.refused(f"git commit -m '{self.LINE}'")
+        self.goes_on("git commit -m x")
+
+
+class LineWithFreeFilesTests(GateCase):
+    """With a `Workflow:` line no file is free: the commit holds all that passed for that chunk."""
+
+    LINE = "Workflow: T-1 chunk 2"
+    MINE = f"git add -A && git commit -m '{LINE}'"
+    NAMED = f"git commit -m '{LINE}' -- ROADMAP.md"
+
+    def setUp(self):
+        super().setUp()
+        rows = "".join(f"| {number} | `ROADMAP.md`, `src/a.txt` | change |\n" for number in (1, 2))
+        self.write(DOC, "---\nticket: T-1\n---\n## Chunks\n\n| Chunk | File | Change |\n|---|---|---|\n" + rows)
+        self.commit()
+
+    def test_a_chunk_of_only_free_files_needs_its_pass(self):  # AC7 of CW-33
+        self.write("ROADMAP.md", "- [x] x\n")
+        says = f'the message says "{self.LINE}", but the last pass was '
+        for run, text in ((lambda: None, REFUSAL), (self.passes, says + "in change mode"),
+                          (lambda: self.chunk(1), says + "for chunk 1 of T-1")):
+            run()
+            for command in (self.MINE, self.NAMED):
+                self.assertNotIn("freePaths", self.refused(command, text))
+            self.goes_on("git commit -m x -- ROADMAP.md")
+        self.chunk(2)
+        for command in (self.MINE, self.NAMED, "git commit -m x -- ROADMAP.md", ALL):
+            self.goes_on(command)
+
+    def test_a_free_file_that_changed_after_the_pass(self):  # AC8 of CW-33
+        self.chunk(2)  # on a clean tree
+        self.write("ROADMAP.md", "- [x] x\n")
+        self.refused(self.MINE)
+        self.refused(self.NAMED)
+        for code in ("a\n", "b\n"):
+            self.write("src/a.txt", code)
+            self.write("ROADMAP.md", "- [x] x\n")
+            self.chunk(2)
+            self.goes_on(self.MINE)
+            self.write("ROADMAP.md", "- [x] y\n")
+            self.refused(self.MINE)
+            self.goes_on(ALL)
+            self.write("ROADMAP.md", "- [x] x\n")
+            self.goes_on(self.MINE)
+            self.write("docs/specs/new.md", "n\n")
+            self.refused(self.MINE)
+            os.remove(os.path.join(self.repo, "docs/specs/new.md"))
+
+    def test_what_is_left_out(self):  # AC9 of CW-33
+        self.write("src/a.txt", "b\n")
+        self.write("ROADMAP.md", "- [x] x\n")
+        self.chunk(2)
+        self.goes_on(self.MINE)
+        self.goes_on(self.NAMED + " src")
+        text = "Commit refused: it would leave out changes that are part of what passed:\n  {}\nName them"
+        for add, left in (("src", "ROADMAP.md"), ("ROADMAP.md", "src/a.txt")):
+            self.refused(f"git add -- {add} && git commit -m '{self.LINE}'", text.format(left))
+            self.refused(f"git commit -m '{self.LINE}' -- {add}", text.format(left))
+        self.goes_on("git add -- src && git commit -m x")
+        self.goes_on("git commit -m x -- src")
+
+    def test_a_record_from_before_the_update(self):
+        self.write("src/a.txt", "b\n")
+        self.chunk(2)
+        path = os.path.join(self.repo, ".git/phiwer-guardrails-pass.json")
+        with open(path, encoding="utf-8") as handle:
+            record = json.load(handle)
+        record.pop("all", None)
+        self.write(".git/phiwer-guardrails-pass.json", json.dumps(record))
+        self.refused(self.MINE)
+        self.goes_on(ALL)
+
+    def test_an_unreadable_message_comes_before_the_pass(self):
+        self.write("ROADMAP.md", "- [x] x\n")
+        self.not_in_form("git add -A && git commit -F nowhere.txt", "-F nowhere.txt")
+        self.not_in_form("git commit -F nowhere.txt -- ROADMAP.md", "-F nowhere.txt")
 
 
 class GitOptionsTests(unittest.TestCase):

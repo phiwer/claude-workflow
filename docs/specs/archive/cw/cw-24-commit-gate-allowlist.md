@@ -346,6 +346,7 @@ Chunk notes: 2 needs 1, 3 needs 2. Each test of a refusal is also run with a val
 - Build review, minor: with `core.fileMode=false`, a mode that was staged by hand (`git update-index --chmod`) is still committed although it
   is not on disk. A limit too, in the same two files.
 - Build review, nit: a submodule with `=` in its name and its own `ignore` setting can block the commit when it has changed files.
+- Changed by CW-33 (`docs/specs/archive/cw/cw-33-free-paths-from-a-commit.md`): the gate refuses files in the workflow's temp folders first, and reads the message before it looks at the pass. The accepted form stays.
 
 ### Retrospective
 - **Gaps:** no chunk stopped. The implementer of chunk 1 compared the gate with real bash and zsh on random commands and found three commits that it
