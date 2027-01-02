@@ -4,12 +4,17 @@ Size by risk and blast radius, not by lines of code. A two-line change to an aut
 be large; a new 500-line self-contained module can be medium. Propose a tier with a one-line
 reason; the user confirms or overrides.
 
+A tier in the roadmap is a proposal: read what the ticket asks for, and size that. A ticket that names more than three
+things to do, or changes more than four files, is proposed as medium or as two tickets. Tests, documentation of the
+change, the version and the roadmap do not count. The user may still choose small.
+
 ## Small
 
-Typical: a bug fix with a clear cause, a config change, a local refactor, anything touching a
-couple of files where the right approach is obvious and easy to revert.
+Typical: a bug fix with a clear cause, a config change, a local refactor, anything touching at
+most four files where the right approach is obvious and easy to revert.
 
-Requires: no doc. State which files you will change and why, then proceed. The rules in CLAUDE.md, the
+Requires: no doc. State which files you will change and why, then proceed. Before the commit, what was done is compared with what the
+ticket asks for, and the tokens are recorded. The rules in CLAUDE.md, the
 guardrails and the pull request still apply (`/wf-design` Step 2). One code review before the commit is offered when more than
 two files change, tests not counted, or a risky path is touched. It runs only if the user says yes.
 

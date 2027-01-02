@@ -239,7 +239,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `pull_request`; or (b) a workflow on `main` raises the version after each merge that changes the plugin, and
   `check-version.py` fails a branch that touches it. Say where the convention stands: a check before a line in
   `AGENTS.md`. `check-version.py` also gives exit 2 for a version with a suffix. No prereqs.
-- [ ] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
+- [x] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
   small. Seven changed four files or more, where `tiers.md` says "a couple of files"; ten have no ledger, since CW-22 made
   the record a choice; and CW-18 was ticked although the `run-agy.py` retry that its entry names was not built (now in
   CW-45). In the small path of `/wf-design` (`references/small-ticket.md`): before the commit, list
@@ -317,9 +317,9 @@ when the ticket starts; a small ticket has no spec in the repo.
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-35, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46
+- **Wave 1 (ready now):** CW-31, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46, CW-47
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (after CW-36), CW-39 (after CW-38),
-  CW-42 (after CW-40), CW-43 (after CW-31), CW-47 (after CW-35)
+  CW-42 (after CW-40), CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in

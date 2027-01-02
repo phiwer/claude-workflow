@@ -937,7 +937,8 @@ class DispatchTest(unittest.TestCase):
 
 
 class SmallTicketTest(unittest.TestCase):
-    """A small ticket has no spec and no /wf-close. A review and a ledger row are offered, never run unasked."""
+    """A small ticket has no spec and no /wf-close. So it is compared with its own text, and a
+    review is offered, never run unasked."""
 
     SKILL = "skills/wf-design/references/small-ticket.md"
 
@@ -948,22 +949,41 @@ class SmallTicketTest(unittest.TestCase):
         return {name: one_line(text) for name, text in found}
 
     def test_the_offer_stands_between_the_checks_and_the_commit(self):
-        self.assertEqual(["Check it", "Offer a review", "Commit"], list(self.items())[:3])
+        self.assertEqual(["Compare it with the ticket", "Check it", "Offer a review", "Commit"], list(self.items())[:4])
+
+    def test_each_thing_the_ticket_asks_for_is_done_or_left_out_with_a_reason(self):
+        items = self.items()
+        compare = items["Compare it with the ticket"]
+        self.assertRegex(compare, r"Before you change anything, list each thing that [^.]*description[^.]*`roadmapFile`")
+        self.assertRegex(compare, r"`done`[^.]*`left out: <reason>`")
+        self.assertRegex(compare, r"Show the list")
+        self.assertRegex(compare, r"left out without the user's yes, the roadmap entry is not marked complete")
+        self.assertRegex(items["Commit"], r"list of item 1 [^.]*in the commit message")
+        for name in ("Check it", "Commit"):
+            with self.subTest(name):
+                self.assertRegex(items[name], r"mark it complete[^.]*if item 1 allows it")
+
+    def test_a_ticket_with_many_parts_is_proposed_as_medium_or_as_two(self):
+        tiers = one_line(read("skills/wf-design/references/tiers.md"))
+        self.assertRegex(tiers, r"A tier in the roadmap is a proposal")
+        self.assertRegex(tiers, r"more than three things to do, or changes more than four files[^.]*as medium or as two tickets")
+        self.assertRegex(tiers, r"Tests, documentation of the change, the version and the roadmap do not count")
 
     def test_the_review_is_offered_by_size_or_risk_and_runs_only_on_a_yes(self):
         offer = self.items()["Offer a review"]
         self.assertRegex(offer, r"more than two files, tests not counted, or a risky path")
         self.assertIn("AskUserQuestion", offer)
         self.assertRegex(offer, r"Otherwise don't ask")
-        for option in ('"No review"', '"Review"', '"Review and record tokens"'):
+        for option in ('"No review"', '"Review"'):
             with self.subTest(option):
                 self.assertIn(option, offer)
+        self.assertNotIn("tokens", offer)
         self.assertIn("tests not counted", one_line(read("skills/wf-design/references/tiers.md")))
 
     def test_there_is_one_review_and_its_fixes_are_checked_again(self):
         offer = self.items()["Offer a review"]
         self.assertIn("`phiwer:code-reviewer`", offer)
-        self.assertRegex(offer, r"do item 1 again, with three new runs at most\. There is no second review")
+        self.assertRegex(offer, r"do item 2 again, with three new runs at most\. There is no second review")
 
     def test_the_reviewer_knows_the_brief_of_a_change_without_a_doc(self):
         agent = one_line(read("agents/code-reviewer.md"))
@@ -976,13 +996,13 @@ class SmallTicketTest(unittest.TestCase):
         commit = self.items()["Commit"]
         self.assertRegex(commit, r"record-token-usage\.py\" --phase small --ticket \"\{TICKET\}\" --ledger-dir")
         self.assertRegex(commit, r"record-token-usage\.py\" --cleanup --ticket \"\{TICKET\}\"")
-        self.assertRegex(commit, r"only when the user chose or asked for it")
+        self.assertRegex(commit, r"\*\*Tokens,\*\* unless the user said not to: [^.]*in one Bash call")
         self.assertRegex(commit, r"fails or writes no file, go on without it\. Record once")
 
     def test_a_roadmap_or_ledger_that_is_not_free_is_in_the_pass(self):
         items = self.items()
         self.assertRegex(items["Check it"], r"`roadmapFile`[^.]*not under `freePaths`[^.]*before the run")
-        self.assertRegex(items["Commit"], r"ledger[^.]*not under `freePaths`[^.]*item 1 once more")
+        self.assertRegex(items["Commit"], r"ledger[^.]*not under `freePaths`[^.]*item 2 once more")
 
 
 class DocsTest(unittest.TestCase):
