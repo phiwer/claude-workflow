@@ -217,7 +217,8 @@ Discovery: `docs/discovery/workflow-analysis/2027-01-01-discovery.md` (section 7
 
 **Boundary.** The time of a response is the `timestamp` of its first line, or that of the line before when it has none. The *last row* of a session is the one with the
 largest `counted_until`, over the ledger folder in the files of every worktree and in the commits of all local and
-remote-tracking branches (one `git grep` over the refs). That time is the boundary. No row
+remote-tracking branches (one `git grep` over the refs). That time is the boundary. Of two rows with the same
+`counted_until` (a record with nothing new), the last is the one with the later `timestamp`. No row
 means: count from the start. Rows without a session, or too short to have one, are ignored. When the folder is not in a git repository, only its
 own files count. Exit code 1 of `git grep` is no match, not a failure.
 
@@ -229,7 +230,8 @@ own files count. Exit code 1 of `git grep` is no match, not a failure.
 | tail | time of the last response in any file of that session, leaving out those after the script started |
 
 With no response to count, the current session's row has zeros and keeps the boundary. Later lines go to the next record. A subagent that runs across a boundary counts as a dispatch where its first response is, and has its outcome
-where that line is.
+where that line is. A verdict in a later line of a response that an earlier record counted gets a `subagent` row with
+0 dispatches and 0 tokens.
 
 **Tails.** After the current phase, for each other session in the files of `--ledger-dir`. The tail goes to the ticket and
 phase of the session's last row, and only if that ticket has a file in `--ledger-dir`; `-tail` is added once. Its `timestamp` is its
@@ -243,7 +245,9 @@ token-usage: added wf-close-tail of CW-33 to docs/specs/token-ledger/CW-33.csv
 
 **Command line.** `--mode record` needs `--phase` and `--ticket`, and `--mode total` needs `--ticket` and `--ledger-dir`.
 The table of the total keeps its columns; the output tokens are summed from the `main` and `subagent` rows.
-Without `--ledger-dir`, a record prints the whole session and writes nothing.
+Without `--ledger-dir`, a record prints the whole session, with no upper limit (also subagent responses after the
+last main response), and writes nothing. A missing `--phase`, `--ticket` or `--ledger-dir` that a mode needs is a
+usage error, exit code 2 (a missing `--phase` was exit code 0 before).
 
 **Old context files.** `close-check.py --cleanup` leaves a `<TICKET>-context.json` of an earlier version where it is and
 names it as `unknown:`, like any other unlisted file.
@@ -274,7 +278,12 @@ Chunk notes: chunk 2 needs chunk 1, since `close-check.py` calls what chunk 2 re
 
 ### Chunk progress
 - [x] Chunk 1: close-check without context files
-- [ ] Chunk 2: the script counts from the ledger
+- [x] Chunk 2: the script counts from the ledger
 - [ ] Chunk 3: skills, guide and version
 
 ## As-built
+
+- Deviation: test_rows_from_before_have_no_version cuts three columns instead of one to make an old ledger, because session and counted_until now come after plugin_version; its assertions are the same
+- Deviation: _breakdown keeps its name and the outcome as second value, because OutcomeTests calls it and may not change
+- Not seen failing: BranchTests.test_a_repository_without_a_commit_or_a_ledger_folder: the old script did this too, the test keeps it
+- Not seen failing: SharedSessionTests.test_a_total_without_a_ledger_says_so: the old script did this too, the test keeps it
