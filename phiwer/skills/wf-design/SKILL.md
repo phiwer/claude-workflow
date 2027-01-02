@@ -87,13 +87,12 @@ roadmap entry references a path under `{discoveryDir}`, read that discovery's la
 (the lexicographically last `*-discovery.md` in its folder) and the sources of the diagrams it
 embeds (the `[source](...)` links, `.mmd` or `.dot`). Treat it as input on intent and scope; the
 code still wins on how the system works. Name the snapshot's path after `Discovery:`, in the first line of Interfaces
-and details. Without such a reference, nothing changes.
+and details.
 
-## Step 2: Propose a tier
+## Step 2: Propose the plan
 
-Read `references/tiers.md`. Propose small, medium or large with a one-line reason and let the
-user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
-small work.
+Read `references/tiers.md`. Propose tier, branch and readers, in one question ("The plan" there), and let the
+user confirm or override (AskUserQuestion). The user decides.
 
 For **small**: no doc. Read `references/small-ticket.md` and follow it.
 
@@ -118,7 +117,7 @@ For medium and large:
    `git check-ignore -q -- "{specDir}/{prefix}/{ticket-lower}-{short-name}.md"` succeeds, stop: say so, and show the rule that
    ignores it (`git check-ignore -v -- <the same path>` names the file and the line). The user removes it; then go on.
 2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
-   born on the feature branch.
+   born on the feature branch. Otherwise create the plan's branch, if it has one.
 3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0), headings and frontmatter
    only, `status: draft`. Read `references/writing-a-spec.md` first. If a project template lacks a section that
    `SPEC_SECTIONS` in `${CLAUDE_PLUGIN_ROOT}/scripts/check-docs.py` requires, or Gates, add it as in
@@ -134,9 +133,8 @@ text that is there, don't append. The test: if this session died now, could a fr
 **Commit the design.** This session commits what it writes: on approval (Step 8), and as a draft
 before you suggest going on in a fresh session.
 
-1. Before the first commit, if the current branch is the default branch, ask (AskUserQuestion):
-   create a branch for the ticket (recommended, named by the project's rules, else `{ticket-lower}`)
-   or commit on this one.
+1. On the default branch, unless the user chose it in the plan, ask before the first commit
+   (AskUserQuestion) which branch to use: a new one (recommended) or this one.
 2. Commit only the ticket's own files, those that exist: the doc, its assets folder
    `{specDir}/{prefix}/{ticket-lower}-assets/` and `{specDir}/token-ledger/{TICKET}.csv`, and every other
    ledger that the record printed.
@@ -236,9 +234,9 @@ Checklist:
 {the lens's checklist, verbatim}
 ```
 
-**First round.** Before it, run the check in `references/writing-a-spec.md`, and settle who reads (`references/tiers.md`).
-For medium, recommend a critic or not, with the risk that is your reason, and let the user decide. The goldfish and the
-critic read the same draft in parallel, with the lens critics: dispatch them all at once. Nobody edits
+**First round.** Before it, run the check in `references/writing-a-spec.md`, and take the readers from
+`next:` in gate 6. For medium, ask about the critic only when they are missing there, or a new risk changes your
+proposal. The goldfish and the critic read the same draft in parallel, with the lens critics: dispatch them all at once. Nobody edits
 the doc until all reports are in.
 
 Then merge the reports: drop duplicates (keep the most concrete version), and critic findings without a concrete failure
@@ -299,7 +297,7 @@ parts that `references/reopen.md` moved from `unread:` to `next:`.
 - A number is the listed guesses of a goldfish, or the Blockers and Majors of a critic. `UNCLEAR` stands in place of the
   number of a goldfish that answered so.
 - `next:` names the readers of the second round or the last read, and what they look at, or `the whole doc`; remove it
-  when they are done. A reopened design has it before the first round, such as `next: first round on AC4, chunk 2`; add
+  when they are done. A new or reopened design has it before the first round, such as `next: first round on AC4, chunk 2`; add
   what changes.
 - Tick the box when no round and no last read is due and no point is open; untick it when a later change needs one. Points
   that wait for the user go under Open questions.
@@ -331,7 +329,8 @@ round ("Later changes" in Step 5).
 
 When all gates for the tier are met, ask the user to read the first four sections, Intent, Decision, Acceptance criteria
 and Scope. Add in a few lines what does not stand there: what gate 6 has under `unread:`, and every existing test,
-architecture test, rule or build file that the chunks will change. Ask for approval via AskUserQuestion.
+architecture test, rule or build file that the chunks will change. Ask for approval
+(AskUserQuestion): "Approve" or "Change something first".
 
 On approval, set `status: approved` in the frontmatter and remove Open questions and Gates from the doc. What gate 6 has under
 `unread:` goes into `unread:` in the frontmatter, such as `unread: AC4, chunk 2`: the user accepted it with the approval, and a reopened
@@ -339,9 +338,9 @@ design reads it first. Leave the key out when everything was read. Then run the 
 The approval commit has one `Review:` line with the rounds and counts of gate 6, so note them before you remove Gates:
 `Review: round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last read (goldfish 1)`.
 
-In the same question, propose the implementer model and effort, with the reason. Default `sonnet` at `medium`
-effort for a routine medium ticket: tightly specified, the chunks follow existing patterns, and a mistake would
-be cheap to catch in review. Default `opus` at `medium` effort for a large ticket, and for a medium one that is
+In the text of the approval question, not as one of its own, propose the implementer model and effort, with the reason. Default
+`sonnet` at `medium` effort for a routine medium ticket: tightly specified, the chunks follow existing patterns, and a
+mistake would be cheap to catch in review. Default `opus` at `medium` effort for a large ticket, and for a medium one that is
 subtle, where a mistake would be hard to catch in review; it costs twice as much per token. Suggest
 `high` effort only for a large-tier doc where a subtle mistake would be costly and hard to catch
 in review: security, privacy or money paths, data migrations, concurrency. Record the choice as

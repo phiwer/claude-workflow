@@ -276,7 +276,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   parts. Decide whether (3) is a third round, which CW-7 ruled out. (4) The line of gate 6 keeps the counts of each round,
   and CW-31 is tried on every second medium ticket and judged by the `Gap:` lines and the review findings of the build.
   Needs CW-31 and CW-32.
-- [ ] **CW-44** (small): one question for the plan of a design. In 22 sessions, 149 of 156 answers were the first,
+- [x] **CW-44** (small): one question for the plan of a design. In 22 sessions, 149 of 156 answers were the first,
   recommended option: tier 10 of 10, placement 11 of 11, critic 5 of 5, implementer 9 of 9, branch 5 of 5, approval 11 of
   11. A ticket asks 13 to 20 questions (CW-24: 20). In `/wf-design`, ask for the tier, the branch and the readers (a critic
   or not) in one question, with the proposed plan first and an option to change a part. Name the implementer's model and
