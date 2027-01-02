@@ -316,7 +316,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   for a placeholder that was left, and `status: "approved"` or a byte order mark is read by `ticket.py` and refused by
   `check-docs.py`. `archive-spec.py` (`front()`) and `check-rule-citations.py` (`FRONTMATTER_TICKET`) have readers of their
   own too: decide whether they join. CW-37 changes `ticket.py` too, so don't build the two side by side.
-- [ ] **CW-49** (small): git's background maintenance no longer fails a test. In the CI of CW-45 (run 53291429415),
+- [x] **CW-49** (small): git's background maintenance no longer fails a test. In the CI of CW-45 (run 53291429415),
   `test_ac1_facts_follow_the_lines_of_ticket` of `test_close_check.py` failed once: it compares every file of its scratch
   repo before and after, `.git` included, and `.git/objects/maintenance.lock` was gone in the second snapshot. The same
   commit passed in the push run and in a rerun. `test_commit_gate.py` and `test_ticket.py` compare such snapshots too.
@@ -329,7 +329,7 @@ when the ticket starts; a small ticket has no spec in the repo.
 The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
 `plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (ready now):** CW-31, CW-38, CW-47, CW-48, CW-49
+- **Wave 1 (ready now):** CW-31, CW-38, CW-47, CW-48
 - **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (not beside CW-48), CW-39 (after CW-38),
   CW-43 (after CW-31)
 - **Wave 3:** CW-44 (after CW-43)

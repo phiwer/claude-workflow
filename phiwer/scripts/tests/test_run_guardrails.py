@@ -18,6 +18,7 @@ import time
 import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "run-guardrails.py"))
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 _spec = importlib.util.spec_from_file_location("run_guardrails", SCRIPT)
 rg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(rg)
@@ -69,7 +70,7 @@ class RepoCase(unittest.TestCase):
         os.makedirs(self.outside)
         self.env = dict(os.environ)
         self.env.pop("CLAUDE_CODE_GIT_BASH_PATH", None)
-        self.env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+        self.env.update({"GIT_CONFIG_GLOBAL": GITCONFIG, "GIT_CONFIG_NOSYSTEM": "1",
                          "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
                          "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"})
         self.git("init", "-q")

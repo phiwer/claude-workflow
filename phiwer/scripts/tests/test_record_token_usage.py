@@ -13,6 +13,7 @@ import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "record-token-usage.py"))
 MANIFEST = os.path.join(os.path.dirname(SCRIPT), "..", ".claude-plugin", "plugin.json")
+GITCONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "gitconfig")
 
 
 class SharedSessionTests(unittest.TestCase):
@@ -259,7 +260,8 @@ class ContextFileTests(SharedSessionTests):
 
     @staticmethod
     def git(cwd, *args):
-        subprocess.run(["git", *args], cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["git", *args], cwd=cwd, env=dict(os.environ, GIT_CONFIG_GLOBAL=GITCONFIG), check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def call(self, *args, cwd=None, session="S", check=True):
         env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(self.tmp, "cfg"), CLAUDE_CODE_SESSION_ID=session)
