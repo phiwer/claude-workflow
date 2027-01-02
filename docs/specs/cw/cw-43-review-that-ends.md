@@ -182,7 +182,7 @@ The line of gate 6. The number is the listed guesses of a goldfish, or the Block
 - [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last read (goldfish 1); unread: Decision (goldfish only), AC4
 ```
 
-The message of the approval commit:
+The message of the approval commit (Step 7 notes the counts before it removes Gates):
 
 ```
 CW-43 Approve design
@@ -207,6 +207,9 @@ Chunk notes: the chunks do not need each other.
 
 ### Chunk progress
 - [x] Chunk 1: Blocker and Major only in a second round
-- [ ] Chunk 2: Compare the rounds, and one last read
+- [x] Chunk 2: Compare the rounds, and one last read
 
 ## As-built
+
+- Deviation: to stay under 24500 bytes, explanatory sentences were also cut or shortened outside Step 5 (intro, Input, Steps 0, 2, 2b, 3, 4, 6, 7), not only in Step 5; no rule was dropped.
+- Deviation: in "After the second round." the comparison of the counts stands before the sentence on open points, and "Nobody reads the fixes made here" is gone since the last read may read them.
