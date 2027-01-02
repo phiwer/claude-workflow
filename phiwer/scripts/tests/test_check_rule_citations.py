@@ -60,7 +60,7 @@ class RuleCitationsTests(unittest.TestCase):
         self.write("AGENTS.md", "- [GIT-1] Read the full ref. (TRA-9)\n- Lock it. (TRA-1)\n- Both. (TRA-9)\n")
         self.write("specs/tra/tra-2-x.md", "---\nticket: TRA-2\n---\nTRA-1\n")
         files = [os.path.join(self.root, name) for name in ("CLAUDE.md", "AGENTS.md")]
-        found = citations.never_cited(files, os.path.join(self.root, "specs"))
+        found = citations.never_cited(files, os.path.join(self.root, "specs"), set())
         self.assertEqual([("ORD-5", files[0], "CLAUDE.md: Lock the order."),
                           ("TRA-9", files[1], "AGENTS.md: [GIT-1] Read the full ref."),
                           ("TRA-9", files[1], "AGENTS.md: Both.")], found)

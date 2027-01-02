@@ -58,6 +58,17 @@ def shown(names):
     return (", ".join(names[:tk.MAX_FILES]) + (f", and {more} more" if more > 0 else "")) or "none"
 
 
+@contextlib.contextmanager
+def working_in(folder):
+    """Work in a folder, for the scripts that read the current one."""
+    before = os.getcwd()
+    os.chdir(folder)
+    try:
+        yield
+    finally:
+        os.chdir(before)
+
+
 # --- git -----------------------------------------------------------------------------------
 
 def base_ref(root):
@@ -175,16 +186,17 @@ def ledger(ticket):
     missing = [name for name in ("wf-design", "wf-build")
                if not any(re.fullmatch(rf"{name}(-s\d+)?", phase) for phase in phases)]
     closes = [re.fullmatch(r"wf-close(?:-s(\d+))?", phase) for phase in phases]
-    key = "wf-close"
-    if key in phases:
-        key += f"-s{max(int(found.group(1) or 1) for found in closes if found) + 1}"
+    numbers = [int(found.group(1) or 1) for found in closes if found]
+    key = f"wf-close-s{max(numbers) + 1}" if numbers else "wf-close"
     return [f"ledger: {', '.join(phases) or 'none'}; missing: {', '.join(missing) or 'none'}", f"phase-key: {key}"]
 
 
 def never_cited(ticket):
-    os.chdir(ticket.root)
-    files = load("check-rule-coverage.py")._expand(RULE_FILES)
-    found = load("check-rule-citations.py").never_cited(files, ticket.spec_dir())
+    cover = load("check-rule-coverage.py")
+    with working_in(ticket.root):
+        files = cover._expand(RULE_FILES)
+        rule_prefixes = {rid.split("-", 1)[0] for rid, _, _ in cover.prose_rules(files)}
+        found = load("check-rule-citations.py").never_cited(files, ticket.spec_dir(), rule_prefixes)
     lines = []
     for origin, _, label in found:
         name, _, text = label.partition(": ")
@@ -193,11 +205,11 @@ def never_cited(ticket):
 
 
 def coverage(ticket):
-    os.chdir(ticket.root)  # the script reads the current folder
-    if not os.path.exists(rg.CONFIG_PATH):
-        return []
-    cover = load("check-rule-coverage.py")
-    rows, stale = cover.coverage(cover._expand(RULE_FILES), cover.load_config(rg.CONFIG_PATH))
+    with working_in(ticket.root):
+        if not os.path.exists(rg.CONFIG_PATH):
+            return []
+        cover = load("check-rule-coverage.py")
+        rows, stale = cover.coverage(cover._expand(RULE_FILES), cover.load_config(rg.CONFIG_PATH))
     without = [f"rule without a check: {rid} {text[:MAX_TEXT].rstrip()}" for rid, text, checks in rows if not checks]
     mappings = [f"stale rule mapping: {line[len('- '):]}" for line in stale]
     return (without or ["rule without a check: none"]) + (mappings or ["stale rule mapping: none"])
