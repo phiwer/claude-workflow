@@ -262,7 +262,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   CW-40.
   Outcome: `.github/run-tests.py` splits by test, not by file, since one file takes half of the time; all tests take about
   50 to 100 s. `growOnlyPaths` covers all tests. Still to do: the count of (3), in the retrospectives of the next two tickets.
-- [ ] **CW-43** (medium): a design review that ends when it stops finding things, and leaves nothing important unread. In
+- [x] **CW-43** (medium): a design review that ends when it stops finding things, and leaves nothing important unread. In
   the five designs since the rule of CW-7, the second round always ran, and brought new Majors in three (Majors of the
   critics in round 1 and round 2: CW-9 1 and 0, CW-13 1 and 1, CW-19 2 and 2, CW-23 1 and 0, CW-24 7 and 5 with two
   critics); the goldfish still said `GAPS` in three. A fix brings new findings and there is no third round, so every spec

@@ -16,6 +16,7 @@ approaches that were not considered.
 - `Changed: <headings and ids>`: only when an earlier version was reviewed before. It names the parts that are new or
   changed, such as `Interfaces and details, AC4, chunk 2`; for something removed, the heading that it stood under. Read the whole doc
   all the same, but report only on those parts. Elsewhere, report only what contradicts them, and any Blocker.
+  With this line, report only Blockers and Majors, and end with `0 Minor, 0 Nit` in the `Findings:` line.
 - `Lens:` and `Checklist:`: optional, see below.
 
 Without a `Changed:` line, report on the whole doc.

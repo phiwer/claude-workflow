@@ -106,7 +106,7 @@ It fails when `AGENTS.md` or `CLAUDE.md` has more than 200 lines (`--max-lines`)
 in its structure:
 
 - **Frontmatter.** Both kinds have `title`, `status` and, when superseded, `superseded-by`; a spec also has `ticket` and `tier`, and an
-  ADR `updated`. `unread` in a spec is optional: the parts that no reviewer read before the approval. The status is written in lower case: `draft`, `approved`, `built` or `superseded` for a spec,
+  ADR `updated`. `unread` in a spec is optional: the parts that no reviewer read before the approval, or that only the goldfish of the last read saw. The status is written in lower case: `draft`, `approved`, `built` or `superseded` for a spec,
   `proposed`, `accepted`, `rejected`, `deprecated` or `superseded` for an ADR. An ADR's status in a list or a
   `## Status` section does not count.
 - **Sections.** Those of a spec are in the [table above](#sections-of-a-spec). An ADR has Context, Decision, Alternatives and Consequences, in
