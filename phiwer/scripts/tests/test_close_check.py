@@ -1,4 +1,5 @@
-"""Tests for close-check.py: each runs the script as a subprocess in a temporary git repository."""
+"""Tests for close-check.py: nearly all run the script as a subprocess in a temporary git repository."""
+import importlib.util
 import json
 import os
 import shutil
@@ -197,7 +198,8 @@ class CloseCheckTests(unittest.TestCase):
                   "wf-close"),
                  (["wf-design", "wf-build", "wf-close"], "wf-design, wf-build, wf-close; missing: none", "wf-close-s2"),
                  (["wf-build", "wf-close", "wf-close-s2"], "wf-build, wf-close, wf-close-s2; missing: wf-design",
-                  "wf-close-s3")]
+                  "wf-close-s3"),
+                 (["wf-close-s2"], "wf-close-s2; missing: wf-design, wf-build", "wf-close-s3")]
         for phases, ledger, key in cases:
             with self.subTest(phases):
                 self.write(LEDGER, header + "".join(f"t,CW-5,{phase}\n" for phase in phases), tree)
@@ -221,6 +223,31 @@ class CloseCheckTests(unittest.TestCase):
         self.assertEqual(["GIT-1 Read the full ref of a branch, never the short name of it. R"],
                          facts["rule without a check"])
         self.assertEqual(["arch: ARCH-9 (unknown id)"], facts["stale rule mapping"])
+
+    def test_rule_ids_are_no_ticket_tags(self):
+        tree = self.built()
+        self.write("AGENTS.md", "- [GIT-1] Use the full ref. (see ARCH-3)\n- [GIT-2] Tag it. (see ARCH-3, WF-23)\n", tree)
+        self.write(".claude/rules/arch.md", "- [ARCH-3] Refer by id. (see GIT-1)\n", tree)
+        self.assertEqual(["WF-23 in AGENTS.md: [GIT-2] Tag it."], self.facts()["rule never cited"])
+
+    def test_the_rule_facts_restore_the_current_folder(self):
+        tree = self.built()
+        self.write(".claude/guardrails.json", json.dumps({"version": 1, "checks": []}), tree)
+        spec_of_script = importlib.util.spec_from_file_location("close_check", SCRIPT)
+        module = importlib.util.module_from_spec(spec_of_script)
+        spec_of_script.loader.exec_module(module)
+        before = os.getcwd()
+        self.addCleanup(os.chdir, before)
+        ticket = module.Ticket("CW-5", tree, SPEC)
+        for fact in (module.never_cited, module.coverage):
+            with self.subTest(fact.__name__):
+                fact(ticket)
+                self.assertEqual(before, os.getcwd())
+                os.chdir(before)
+        self.write(".claude/guardrails.json", "{", tree)
+        with self.assertRaises(Exception):
+            module.coverage(ticket)
+        self.assertEqual(before, os.getcwd())
 
     def test_ac5_none(self):
         tree = self.built()

@@ -74,9 +74,9 @@ def _extract_tags(rule_files, excluded_prefixes):
         if not content:
             continue
         for match in TAG_PATTERN.finditer(content):
-            ticket = match.group(2)
-            prefix = ticket.split("-", 1)[0].upper()
-            if prefix in excluded_prefixes:
+            ticket = next((found for found in TICKET_IN_TEXT.findall(match.group(1))
+                           if found.split("-", 1)[0] not in excluded_prefixes), None)
+            if not ticket:
                 continue
             label = _label_for(content, match.start())
             tags.setdefault(ticket, []).append(f"{os.path.basename(path)}: {label}")
@@ -123,12 +123,12 @@ def _find_citations(archive_dir=None, design_dir=None):
     return citations
 
 
-def never_cited(rule_files, design_dir):
+def never_cited(rule_files, design_dir, excluded_prefixes):
     """[(ticket, file, label)] of the tagged rules that no other ticket's doc in design_dir cites, with
-    the labels of the printed table."""
+    the labels of the printed table. excluded_prefixes: as --exclude-prefix, in upper case."""
     citations = _find_citations(design_dir=design_dir)
     found = [(ticket, path, label) for path in rule_files
-             for ticket, labels in _extract_tags([path], set()).items() if ticket not in citations
+             for ticket, labels in _extract_tags([path], excluded_prefixes).items() if ticket not in citations
              for label in labels]
     return sorted(found, key=lambda rule: rule[0])
 

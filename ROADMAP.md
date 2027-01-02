@@ -123,13 +123,12 @@ when the ticket starts; a small ticket has no spec in the repo.
   `.claude/`, forcing a fallback to `-m`, and CW-24's commit gate now natively accepts `git commit -F - <<'EOF'`. Update
   `implementer.md`, `guardrails-build.md` if needed, and `test_plugin.py` (keep `commit.txt` in `close-check.py` cleanup for
   in-flight tickets). No prereqs.
-- [ ] **CW-30** (small): fix `close-check.py` rule-citation false positives and restore the `run-agy.py` timeout retry
-  dropped from CW-18. In `close-check.py`, `never_cited()` passes an empty excluded-prefix set to
-  `check-rule-citations.never_cited()`, causing false positives on `(see ARCH-3)` cross-references to `[ARCH-3]` prose rules:
-  auto-exclude prefixes defined as `[PREFIX-N]` in the rule files (via `check-rule-coverage.prose_rules()`), restore cwd
-  after `os.chdir(ticket.root)` in `never_cited()` and `coverage()`, and fix `ledger()` when `wf-close-s2` exists without
-  `wf-close` (CW-19 Accepted gaps). In `run-agy.py`, retry once on `TimeoutExpired` only (never on sign-in or quota errors),
-  splitting `--timeout` across attempts so a stalled request does not burn 9.5 minutes as in CW-9. No prereqs.
+- [x] **CW-30** (small): fix `close-check.py` rule-citation false positives. `never_cited()` passed an empty excluded-prefix set
+  to `check-rule-citations.never_cited()`, causing false positives on `(see ARCH-3)` cross-references to `[ARCH-3]` prose
+  rules: prefixes defined as `[PREFIX-N]` in the rule files (via `check-rule-coverage.prose_rules()`) are now excluded, and a
+  tag that names a rule and a ticket counts for the ticket. `never_cited()` and `coverage()` restore the current folder, and
+  `ledger()` gives the next key when `wf-close-s2` exists without `wf-close` (CW-19 Accepted gaps). The `run-agy.py` timeout
+  retry moved to CW-45 on 2027-01-02, since that ticket decides whether `agy` stays. No prereqs.
 - [ ] **CW-31** (small): lighter Round-2 rule for `medium` design reviews. Revisits CW-7 for `medium` only: CW-19 (`medium`)
   still ran two full critic + two full goldfish rounds (1.1M subagent tokens plus extra Opus Elephant turns). Keep full-pair
   Round 2 for `large` (and after `UNCLEAR`), but for `medium` allow Round 2 to run only the reader whose concern changed, or
@@ -241,7 +240,7 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [ ] **CW-41** (small): a small ticket is checked against its own text, and recorded. 11 of 21 finished CW tickets were
   small. Seven changed four files or more, where `tiers.md` says "a couple of files"; ten have no ledger, since CW-22 made
   the record a choice; and CW-18 was ticked although the `run-agy.py` retry that its entry names was not built (now in
-  CW-30). In the small path of `/wf-design` (`references/small-ticket.md`): before the commit, list
+  CW-45). In the small path of `/wf-design` (`references/small-ticket.md`): before the commit, list
   each thing that the description or the roadmap entry asks for as done, or as left out with the reason; show the list,
   put it in the commit message, and tick the roadmap only when nothing is left out without the user's yes. Record the
   tokens by default, in one call. In `tiers.md`: a tier in the roadmap is a proposal, and a ticket that names more than
@@ -282,14 +281,16 @@ when the ticket starts; a small ticket has no spec in the repo.
 - [ ] **CW-45** (small): `run-agy.py` reads a verdict as the agents write it, or `agy` goes. Decide that first: this
   checkout's config sets no role for `agy` today, its reviews of CW-8 and CW-13 confirmed five findings of its own, all
   Minor, and it gave no report in two of its three runs in CW-9. If it goes: `run-agy.py`, `references/agy.md`, its lines
-  in the skills, its question in `/wf-init` and its part of the guide, and CW-30 keeps only `close-check.py`. If it stays:
+  in the skills, its question in `/wf-init` and its part of the guide, and the retry below is dropped. If it stays:
   `VERDICTS["critic"]` is in lower case and wants "blocker" before "major", so `Findings: 0 Blocker, 2 Major, …` and
   `Blocker: 0, Major: 0, …` count as no report (14 of 31 critic reports in local transcripts). `VERDICTS["code-reviewer"]`
   is found anywhere and `find_verdict()` takes the last match, so `**Verdict:** VIOLATIONS: 2 …` followed by "not CLEAN
   until …" is printed as `CLEAN`, and so is a report that only says "CLEANUP", against `agy.md` ("never counts as a clean
   one"). Read the verdict from its own line, as `OUTCOME_RE` does. The script waits `--timeout` plus 30 s, which with the
   570 of `agy.md` is the longest that a Bash call may take, and a `--doc` that does not exist gives a traceback and exit
-  1, where `agy.md` knows 0 and 2. Needs CW-30 and CW-32.
+  1, where `agy.md` knows 0 and 2. Also retry once on `TimeoutExpired` only
+  (never on sign-in or quota errors), splitting `--timeout` across the attempts, so that a stalled request does not burn 9.5
+  minutes as in CW-9 (dropped from CW-18, moved here from CW-30). Needs CW-32.
 - [ ] **CW-46** (small): four fixes in the check scripts, each with a test. (1) `check-rule-citations.py`: `TAG_PATTERN`
   takes `(UTF-8)`, `(ISO-8601)` and `(SHA-256)` for ticket tags and reports them as never cited, which the prefixes of
   CW-30 do not cover: count a tag only when its prefix is a folder of specs. `FRONTMATTER_TICKET` skips a doc with
@@ -316,7 +317,7 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 
 - **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
 - **Wave 2 (done):** CW-19, CW-22
-- **Wave 3 (done, but for CW-30):** CW-23, CW-26, CW-29; CW-30 is ready now
+- **Wave 3 (done):** CW-23, CW-26, CW-29, CW-30
 - **Wave 4 (done):** CW-27, CW-28
 - **Wave 5 (ready now):** CW-31
 - **Wave 6:** CW-25 (best run after CW-27, CW-28 and CW-31 to avoid `test_plugin.py` churn)
@@ -324,10 +325,9 @@ bumps and `ROADMAP.md` ticks merge across PRs):
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
 `docs/discovery/workflow-analysis/2027-01-01-discovery.md`. By what they wait for:
 
-- **Ready now:** CW-32, CW-33, CW-40, CW-41, next to CW-30 and CW-31
-- **After CW-30:** CW-36, CW-46
+- **Ready now:** CW-32, CW-33, CW-36, CW-40, CW-41, CW-46, next to CW-31
 - **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
-  CW-30, CW-32)
+  CW-32)
 - **Then:** CW-37 (after CW-34, CW-36), CW-39 (after CW-38), CW-42 (after CW-33, CW-34, CW-40), CW-43 (after CW-31,
   CW-32), CW-47 (after CW-28, CW-35)
 - **Last:** CW-44 (after CW-43)
