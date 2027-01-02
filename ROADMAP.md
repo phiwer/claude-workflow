@@ -312,28 +312,19 @@ when the ticket starts; a small ticket has no spec in the repo.
 
 ## Parallel waves
 
-Tickets in the same wave touch disjoint files and can run in parallel in separate worktrees (only `plugin.json` version
-bumps and `ROADMAP.md` ticks merge across PRs):
+The open tickets by what they wait for. Tickets in the same wave can be built side by side in separate worktrees;
+`plugin.json` version bumps, `ROADMAP.md` ticks and `test_plugin.py` may need a merge.
 
-- **Wave 1 (done):** CW-15, CW-16, CW-17, CW-18, CW-21, CW-24
-- **Wave 2 (done):** CW-19, CW-22
-- **Wave 3 (done):** CW-23, CW-26, CW-29, CW-30
-- **Wave 4 (done):** CW-27, CW-28
-- **Wave 5 (ready now):** CW-31
-- **Wave 6:** CW-25 (best run after CW-27, CW-28 and CW-31 to avoid `test_plugin.py` churn)
+- **Wave 1 (ready now):** CW-31, CW-35, CW-36, CW-38, CW-40, CW-41, CW-45, CW-46
+- **Wave 2:** CW-25 (best after CW-31, to avoid `test_plugin.py` churn), CW-37 (after CW-36), CW-39 (after CW-38),
+  CW-42 (after CW-40), CW-43 (after CW-31), CW-47 (after CW-35)
+- **Wave 3:** CW-44 (after CW-43)
 
 CW-32 to CW-47 come from an analysis of the plugin, its ledgers and its retrospectives on 2027-01-01, which is kept in
-`docs/discovery/workflow-analysis/2027-01-01-discovery.md`. By what they wait for:
-
-- **Ready now:** CW-32, CW-33, CW-36, CW-40, CW-41, CW-46, next to CW-31
-- **Then:** CW-34 and CW-35 (after CW-33), CW-38 (after CW-32, and after CW-28 if it changes the skills), CW-45 (after
-  CW-32)
-- **Then:** CW-37 (after CW-34, CW-36), CW-39 (after CW-38), CW-42 (after CW-33, CW-34, CW-40), CW-43 (after CW-31,
-  CW-32), CW-47 (after CW-28, CW-35)
-- **Last:** CW-44 (after CW-43)
+`docs/discovery/workflow-analysis/2027-01-01-discovery.md`.
 
 The ledgers that CW-27, CW-28 and CW-31 cite were written by sessions on plugin 7.1.0 or older. Update the installed
-plugin and build two or three tickets before these three, so that they are judged on what `main` does.
+plugin and build two or three tickets before CW-31, so that it is judged on what `main` does.
 
 CW-2, removing the token ledger, was dropped on 2026-12-31: 5.6.0 repaired the ledger.
 
