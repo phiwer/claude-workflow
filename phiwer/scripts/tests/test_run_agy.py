@@ -102,6 +102,7 @@ class RunAgyTests(unittest.TestCase):
     def test_other_roles(self):
         for role, answer, extra in (("goldfish", "Verdict: GAPS", ["--doc", "doc.md"]),
                                     ("critic", "0 blockers, 1 major, 2 minor", ["--doc", "doc.md"]),
+                                    ("critic", "Findings: 0 Blocker, 1 Major, 2 Minor, 0 Nit", ["--doc", "doc.md"]),
                                     ("researcher", "**Answer:** in a.txt", ["--brief", "Question: where?"])):
             code, _, err, _ = self.run_role(role, answer, *extra)
             self.assertEqual(code, 0, role + err)

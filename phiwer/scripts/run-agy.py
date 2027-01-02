@@ -26,7 +26,7 @@ SETTINGS = {"agentMode": "", "permissions": {"deny": ["write_file(*)", "command(
 VERDICTS = {
     "code-reviewer": r"\b(CLEAN|VIOLATIONS(?::\s*\d+[^\n]*)?)",
     "goldfish": r"\b(READY|GAPS|UNCLEAR)\b",
-    "critic": r"([^\n]*\bblockers?\b[^\n]*\bmajors?\b[^\n]*)",
+    "critic": r"(?i)([^\n]*\bblockers?\b[^\n]*\bmajors?\b[^\n]*)",
     "researcher": r"(\bAnswer\b)",
 }
 INPUT = ".agy-input"

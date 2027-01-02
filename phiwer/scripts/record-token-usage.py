@@ -27,11 +27,15 @@ Ledger rows carry a `scope` column:
   subagent : the subagents' tokens, one row per (agent_type, model, effort), with the number
              of dispatches and their outcomes (implementer DONE/STOPPED/BLOCKED, reviewer
              CLEAN/VIOLATIONS, goldfish READY/GAPS/UNCLEAR, outsider CLEAR/GAPS/UNCLEAR,
-             diagrammer RENDERED/NOT_RENDERED/FAILED).
+             diagrammer RENDERED/NOT_RENDERED/FAILED; for the critic the sum of its findings,
+             as in Blocker:1;Major:3).
 Detail rows (main, subagent) leave the phase summary columns blank, so summing phase_total
 over a file still counts each phase once. Every row counts each API response once (by
 message id). Phase rows with a blank scope predate that: they summed every transcript line,
 which repeats a response's usage once per content block, and run roughly twice as high.
+
+`plugin_version` is the version of the plugin that this script belongs to, which is the one the session
+ran. It is blank in rows from before the column, and in those of --mode detail and --mode split.
 
 --mode detail --session <id> prints (and with --ledger-dir appends) only the detail rows of
 a past session, for backfilling tickets recorded before the detail columns existed.
@@ -70,13 +74,16 @@ LEDGER_HEADER = ("timestamp", "ticket", "phase", "user", "model",
                   "main_total", "subagent_total", "subagent_count", "phase_total",
                   "scope", "agent_type", "effort", "dispatches", "outcomes",
                   "input_tokens", "output_tokens", "cache_read_tokens",
-                  "cache_creation_tokens")
+                  "cache_creation_tokens", "plugin_version")
+MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude-plugin", "plugin.json")
 # Searched in JSON, where a line break is a backslash and an n. The verdict follows a colon or stands on the line
 # after a heading. A list of verdicts ("RENDERED | FAILED") is the template, not a verdict.
 OUTCOME_RE = re.compile(
     r"(?:Status|Verdict)\**\s*(?::|\\n)(?:[\s*`]|\\n)*"
     r"(DONE|STOPPED|BLOCKED|CLEAN|VIOLATIONS|READY|GAPS|UNCLEAR|CLEAR|RENDERED|NOT_RENDERED|FAILED)"
     r"\b(?!\s*\|)")
+# The last line of a critic's report, as agents/critic.md words it.
+FINDINGS_RE = re.compile(r"Findings:[\s*]*(\d+) Blocker, (\d+) Major, \d+ Minor, \d+ Nit\b")
 
 
 def _find_main_transcript(cfg, sid):
@@ -229,12 +236,14 @@ def _current_user():
         return os.environ.get("USER") or os.environ.get("USERNAME") or "unknown"
 
 
-def _extract_primary_model(path):
-    """Best-effort: the most common `message.model` value in a transcript. Not load-bearing
+def _extract_primary_model(path, skip=frozenset()):
+    """Best-effort: the model of most responses in a transcript, without the ids in `skip`. A
+    response has a line per content block and counts once. Not load-bearing
     for anything else this script does -- if the field is absent (older transcript formats,
     subagent files that don't carry it) this just returns "" and the ledger row leaves the
     column blank rather than failing."""
     counts = {}
+    seen = set()
     try:
         with open(path, encoding="utf-8") as handle:
             for line in handle:
@@ -245,22 +254,36 @@ def _extract_primary_model(path):
                     obj = json.loads(line)
                 except ValueError:
                     continue
-                model = (obj.get("message") or {}).get("model")
-                if model:
-                    counts[model] = counts.get(model, 0) + 1
+                message = obj.get("message") or {}
+                model, msg_id = message.get("model"), message.get("id")
+                if not model or (msg_id and (msg_id in seen or msg_id in skip)):
+                    continue
+                seen.add(msg_id)
+                counts[model] = counts.get(model, 0) + 1
     except (FileNotFoundError, IsADirectoryError):
         pass
     return max(counts, key=counts.get) if counts else ""
 
 
+def _outcome(content):
+    """What a message of an agent reports, as counts: {"READY": 1} for a verdict,
+    {"Blocker": 1, "Major": 3} for the findings of a critic, {} for neither."""
+    text = json.dumps(content)
+    findings = FINDINGS_RE.findall(text)
+    if findings:
+        return {"Blocker": int(findings[-1][0]), "Major": int(findings[-1][1])}
+    verdicts = OUTCOME_RE.findall(text)
+    return {verdicts[-1]: 1} if verdicts else {}
+
+
 def _breakdown(path, skip=frozenset()):
     """Tokens of one transcript grouped by (model, effort), counting each API response once.
-    Returns ({(model, effort): {usage keys}}, outcome). `outcome` is the last Status/Verdict
-    keyword the agent wrote (its report), or "". The transcript format is undocumented, so
+    Returns ({(model, effort): {usage keys}}, outcome). `outcome` is what the last message
+    with a verdict or with the findings of a critic reports (_outcome), or {}. The transcript format is undocumented, so
     every field is optional: a missing one lands in a blank-keyed group, never an error."""
     groups = {}
     seen = set()
-    outcome = ""
+    outcome = {}
     try:
         with open(path, encoding="utf-8") as handle:
             for line in handle:
@@ -274,9 +297,7 @@ def _breakdown(path, skip=frozenset()):
                 message = obj.get("message")
                 if obj.get("type") != "assistant" or not isinstance(message, dict):
                     continue
-                found = OUTCOME_RE.findall(json.dumps(message.get("content")))
-                if found:
-                    outcome = found[-1]
+                outcome = _outcome(message.get("content")) or outcome
                 usage = message.get("usage") or {}
                 msg_id = message.get("id")
                 if not usage or (msg_id and (msg_id in seen or msg_id in skip)):
@@ -314,8 +335,8 @@ def _detail_rows(main_tx, sub_paths, skip=frozenset()):
             entry = agents.setdefault((agent_type, model, effort), {
                 "tokens": dict.fromkeys(USAGE_KEYS, 0), "dispatches": 0, "outcomes": {}})
             entry["dispatches"] += 1
-            if outcome:
-                entry["outcomes"][outcome] = entry["outcomes"].get(outcome, 0) + 1
+            for name, count in outcome.items():
+                entry["outcomes"][name] = entry["outcomes"].get(name, 0) + count
             for key in USAGE_KEYS:
                 entry["tokens"][key] += tokens[key]
     for (agent_type, model, effort), entry in sorted(agents.items()):
@@ -343,7 +364,16 @@ def _migrate_ledger(ledger_path):
         writer.writerows(row + [""] * (width - len(row)) for row in rows[1:])
 
 
-def _append_ledger(ledger_path, *rows):
+def _plugin_version():
+    return _load_context(MANIFEST).get("version") or ""
+
+
+def _full_row(row, version=""):
+    """The row padded to the header's width, with the plugin's version in the last column."""
+    return tuple(row) + ("",) * (len(LEDGER_HEADER) - 1 - len(row)) + (version,)
+
+
+def _append_ledger(ledger_path, *rows, version=""):
     """Append rows to the git-committed token ledger, writing the header first if the file
     is new. Short rows are padded to the header's width. Best-effort: a failure here must
     never abort the phase."""
@@ -358,8 +388,7 @@ def _append_ledger(ledger_path, *rows):
             writer = csv.writer(handle)
             if is_new:
                 writer.writerow(LEDGER_HEADER)
-            for row in rows:
-                writer.writerow(tuple(row) + ("",) * (len(LEDGER_HEADER) - len(row)))
+            writer.writerows(_full_row(row, version) for row in rows)
     except OSError as exc:
         print(f"token-usage: could not write ledger {ledger_path}: {exc}", file=sys.stderr)
 
@@ -523,7 +552,7 @@ def _detail(args, cfg, sid):
                           main_tx, _subagent_transcripts(session_dir, sid))
     writer = csv.writer(sys.stdout)
     writer.writerow(LEDGER_HEADER)
-    writer.writerows(rows)
+    writer.writerows(_full_row(row) for row in rows)
     _append_ledger(_ledger_file(args.ledger_dir, args.ticket or "unknown"), *rows)
 
 
@@ -563,14 +592,15 @@ def _record(args, cfg, sid):
 
     if args.ledger_dir:
         ticket = args.ticket or data.get("featureId") or "unknown"
-        model = _extract_primary_model(main_tx)
+        model = _extract_primary_model(main_tx, skip)
         stamp = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
         user = _current_user()
         _append_ledger(
             _ledger_file(args.ledger_dir, ticket),
             (stamp, ticket, args.phase, user, model,
              main["total"], sub["total"], subcount, combined["total"], "phase"),
-            *_ledger_detail(stamp, ticket, args.phase, user, main_tx, sub_paths, skip))
+            *_ledger_detail(stamp, ticket, args.phase, user, main_tx, sub_paths, skip),
+            version=_plugin_version())
 
 
 def _total(args):
@@ -614,7 +644,7 @@ def _total(args):
             datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             ticket, "ALL_PHASES_TOTAL", _current_user(), "",
             "", "", "", grand, "phase",
-        ))
+        ), version=_plugin_version())
 
 
 def main():

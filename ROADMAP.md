@@ -136,7 +136,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   Needs CW-23 and CW-27. Added 2027-01-01: the second round found new Majors in two of four medium designs (CW-13, CW-19)
   and none in the other two (CW-9, CW-23), so decide by what the first round found and not by the tier alone; the numbers
   are in CW-43.
-- [ ] **CW-32** (small): the ledger says which plugin ran, and what the critic found. The sessions of CW-19, CW-23 and CW-24
+- [x] **CW-32** (small): the ledger says which plugin ran, and what the critic found. The sessions of CW-19, CW-23 and CW-24
   loaded the plugin from the cache at 7.0.2 or 7.1.0 (`Base directory for this skill` in their transcripts) while `main`
   went from 7.2.0 to 7.6.0, so none of CW-15 to CW-24 has run in a ticket, and no row shows it. The `outcomes` column is
   empty for 14 of 22 `code-reviewer` dispatches because old copies of the script wrote those rows; today's `OUTCOME_RE`
