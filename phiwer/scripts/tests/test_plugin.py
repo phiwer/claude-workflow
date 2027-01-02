@@ -380,6 +380,11 @@ class ReviewRoundTest(unittest.TestCase):
                 self.assertIn("`Changed:`", frontmatter(os.path.join(PLUGIN, path))["description"])
                 self.assertNotRegex(text, r"(?i)\bonly the (doc )?path|after the doc passes|goldfish test")
 
+    def test_the_critic_reports_no_small_findings_on_changes(self):
+        brief = self.section("agents/critic.md", "The brief")
+        self.assertRegex(brief, r"- `Changed: [^`]*`:(?:(?!- `Lens:`).)*With this line, report only Blockers and "
+                                r"Majors, and end with `0 Minor, 0 Nit`")
+
     def test_a_guess_has_two_readings_and_small_ones_are_counted(self):
         report = self.section("agents/goldfish.md", "Report format")
         self.assertIn("both readings", report)
