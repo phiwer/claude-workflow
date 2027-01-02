@@ -531,6 +531,205 @@ class CloseCheckTests(unittest.TestCase):
         self.assertIn(f"could not delete: {stuck}: Permission denied", lines)
         self.assertIn(f"deleted: {gone}", lines)
 
+    # branches that came into the base in another way than a merge
+
+    def squash(self, branch="cw-5"):
+        self.git("merge", "-q", "--squash", branch)
+        return self.commit("CW-5 State (#12)")
+
+    def rebase_in(self, branch="cw-5"):
+        """What "rebase and merge" does: new commits on main, and the branch stays as it was."""
+        self.write("between.py")
+        self.commit("Other work")
+        for commit in self.git("rev-list", "--reverse", f"main..{branch}").split():
+            self.git("cherry-pick", "--allow-empty", commit)
+
+    def closed_with_a_rule(self, name="cw-5"):
+        tree = self.closed(name)
+        self.write("AGENTS.md", "- [GIT-1] Use the full ref. (CW-5)\n", tree)
+        self.commit("CW-5 Add a rule", tree)
+        return tree
+
+    def cleaned(self, ticket="CW-5", **kwargs):
+        code, lines = self.run_script(ticket, "--cleanup", **kwargs)
+        self.assertEqual(0, code, lines)
+        return lines
+
+    def close_other_ticket(self):
+        self.write(ARCHIVED.replace("cw-5", "cw-6"), spec("built").replace("CW-5", "CW-6"))
+        self.commit("CW-6 Close")
+
+    def test_cw37_ac6_a_squashed_or_rebased_branch_is_merged(self):
+        for way in ("squash", "rebase_in"):
+            for name in ("cw-5", "feature"):
+                with self.subTest(way=way, name=name):
+                    self.setUp()
+                    tree = self.closed_with_a_rule(name)
+                    getattr(self, way)(name)
+                    self.assertIn("state: closed", self.report())
+                    expected = ["worktree merged: yes", "stale worktrees: none"]
+                    self.assertEqual(expected, self.cleaned())
+                    for path in ("src/a.py", "AGENTS.md"):
+                        self.write(path, "other\n")
+                        self.commit(f"Change {path}")
+                    self.assertEqual(expected, self.cleaned())
+                    self.assertEqual(expected, self.cleaned(cwd=tree))
+                    self.close_other_ticket()
+                    self.assertEqual([f"stale worktrees: {tree} ({name})"], self.cleaned("CW-6"))
+
+    def test_cw37_ac6_an_empty_last_commit_does_not_matter(self):
+        tree = self.closed_with_a_rule()
+        self.commit("Start the build server again", tree)
+        self.squash()
+        self.write("AGENTS.md", "other\n")
+        self.commit("Change the rule")
+        self.assertEqual("worktree merged: yes", self.cleaned()[0])
+
+    def test_cw37_ac6_a_branch_that_merged_the_base_before_the_squash(self):
+        tree = self.closed_with_a_rule()
+        self.write("theirs.py")
+        self.commit("Other work")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge main", "main", cwd=tree)
+        self.squash()
+        self.write("AGENTS.md", "other\n")
+        self.commit("Change the rule")
+        self.assertEqual("worktree merged: yes", self.cleaned()[0])
+
+    def test_cw37_ac6_the_oldest_fifty_commits_are_tried(self):
+        for before, expected in ((49, "yes"), (50, "no")):
+            with self.subTest(before):
+                self.setUp()
+                self.write("AGENTS.md", "start\n")
+                self.commit("Rules")
+                tree = self.closed_with_a_rule()
+                for number in range(before):
+                    self.write("AGENTS.md", f"{number}\n" if number < before - 1 else "start\n")
+                    self.commit("Other work")
+                self.squash()
+                self.write("AGENTS.md", "other\n")
+                self.commit("Change the rule")
+                self.assertEqual(f"worktree merged: {expected}", self.cleaned()[0])
+
+    def test_cw37_ac7_one_more_commit_after_the_squash(self):
+        for path in ("src/later.py", "AGENTS.md"):
+            with self.subTest(path):
+                self.setUp()
+                tree = self.closed_with_a_rule()
+                self.squash()
+                self.assertEqual("worktree merged: yes", self.cleaned()[0])
+                self.write(path, "later\n", tree)
+                self.commit("CW-5 Later", tree)
+                self.assertEqual(["worktree merged: no", "stale worktrees: none"], self.cleaned())
+                self.close_other_ticket()
+                self.assertEqual(["stale worktrees: none"], self.cleaned("CW-6"))
+
+    def test_cw37_git_without_the_merge_test_counts_as_not_merged(self):
+        self.closed()
+        self.squash()
+        real, folder = shutil.which("git"), os.path.join(self.tmp, "bin")
+        script = self.write("bin/git", f'#!/bin/sh\n[ "$1" = merge-tree ] && exit 129\nexec "{real}" "$@"\n', self.tmp)
+        os.chmod(script, 0o755)
+        self.assertEqual("worktree merged: yes", self.cleaned()[0])
+        self.env["PATH"] = folder + os.pathsep + self.env["PATH"]
+        self.assertEqual("worktree merged: no", self.cleaned()[0])
+
+    def test_cw37_an_own_worktree_that_is_broken_is_not_merged(self):
+        for name in ("cw-5", "feature"):
+            for missing in (False, True):
+                with self.subTest(name=name, missing=missing):
+                    self.setUp()
+                    tree = self.closed(name)
+                    self.git("merge", "-q", "--no-ff", "-m", "Merge", name)
+                    self.assertEqual("worktree merged: yes", self.cleaned()[0])
+                    if missing:
+                        shutil.rmtree(tree)
+                    else:
+                        self.write(".git", "gitdir: /nowhere\n", tree)
+                    self.assertEqual(["worktree merged: no", "stale worktrees: none"], self.cleaned())
+
+    # a ticket without a spec
+
+    def test_cw37_ac13_cleanup_without_a_spec(self):
+        tree = self.worktree("cw-5")
+        kept = self.write(".claude/workflow/CW-55-commit.txt")
+        gone = [self.write(".claude/workflow/CW-5-commit.txt"),
+                self.write(".claude/workflow/CW-5-findings.md", root=tree)]
+        self.commit("fix: CW-55 x", tree)
+        _, own = self.run_script("CW-5", script=TICKET_SCRIPT)
+        self.assertEqual((1, own), self.run_script("CW-5", "--cleanup"))
+        self.assertEqual([True, True], [os.path.exists(path) for path in gone])
+        for number in range(2):
+            self.write("src/a.py", f"{number}\n", tree)
+            self.commit("fix: CW-5 x", tree)
+        self.assertIn("commits: 2", self.report())
+        ends = ["worktree merged: no", "stale worktrees: none"]
+        self.assertEqual([*(f"deleted: {path}" for path in gone), *ends], self.cleaned(cwd=tree))
+        self.assertEqual([False, False, True], [os.path.exists(path) for path in (*gone, kept)])
+        self.squash()
+        self.assertEqual("worktree merged: yes", self.cleaned()[0])
+
+    def test_cw37_ac13_the_pull_request_text_goes_only_with_pr_open(self):
+        self.commit("fix: CW-5 x")
+        path = self.write(".claude/workflow/CW-5-pr.md")
+        self.assertEqual([f"kept: {path}", "stale worktrees: none"], self.cleaned())
+        self.assertEqual((0, [f"deleted: {path}", "stale worktrees: none"]),
+                         self.run_script("CW-5", "--cleanup", "--pr-open"))
+
+    # a closed ticket, and --here
+
+    def test_cw37_ac9_spec_in_base(self):
+        tree = self.closed()
+        _, own = self.run_script("CW-5", script=TICKET_SCRIPT, cwd=tree)
+        self.assertEqual([*own, "spec in base: no"], self.report(cwd=tree))
+        self.squash()
+        self.assertEqual("spec in base: yes", self.report(cwd=tree)[-1])
+        self.write("docs/specs/token-ledger/CW-5.csv", root=tree)
+        self.commit("CW-5 Tokens", tree)
+        self.write(ARCHIVED, spec("built") + "A later remark.\n")
+        self.commit("Edit an old spec")
+        self.assertEqual("spec in base: yes", self.report(cwd=tree)[-1])
+        self.assertFalse([line for line in self.run_script("CW-5", "--cleanup")[1] if line.startswith("spec in")])
+
+    def test_cw37_ac9_the_base_is_the_remote_one(self):
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.closed()
+        self.git("merge", "-q", "--ff-only", "cw-5")
+        self.assertEqual("spec in base: no", self.report()[-1])
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.assertEqual("spec in base: yes", self.report()[-1])
+
+    def test_cw37_ac9_an_earlier_close_of_a_reopened_ticket_does_not_count(self):
+        tree = self.closed()
+        self.git("merge", "-q", "--ff-only", "cw-5")
+        self.write(ARCHIVED, spec("built") + "Closed again.\n", tree)
+        self.commit("CW-5 Close again", tree)
+        self.assertEqual("spec in base: no", self.report(cwd=tree, *("CW-5", "--here"))[-1])
+
+    def test_cw37_ac9_spec_in_base_without_a_base(self):
+        self.closed()
+        self.git("branch", "-m", "main", "trunk")
+        self.assertTrue(self.report()[-1].startswith("spec in base: not checked: "))
+
+    def test_cw37_ac2_here_reads_no_branches(self):
+        self.write(SPEC, spec(review="- Build review: CLEAN after 1 pass(es)\n"))
+        self.commit("Do it\n\nWorkflow: CW-5 chunk 1")
+        self.git("switch", "-q", "-c", "cw-5")
+        os.makedirs(os.path.join(self.repo, os.path.dirname(ARCHIVED)))
+        self.git("mv", SPEC, ARCHIVED)
+        self.write(ARCHIVED, spec("built"))
+        self.commit("CW-5 Close")
+        self.git("switch", "-q", "main")
+        kept = self.write(".claude/workflow/CW-5-commit.txt")
+        self.assertIn("state: elsewhere", self.report())
+        self.assertEqual(1, self.run_script("CW-5", "--cleanup")[0])
+        for args in (("--here", "CW-5"), ("CW-5", "--here")):
+            with self.subTest(args):
+                lines = self.report(*args)
+                self.assertIn("state: built", lines)
+                self.assertIn("base: main", lines)
+                self.assertEqual(1, self.run_script(*args, "--cleanup")[0])
+        self.assertTrue(os.path.exists(kept))
+
 
 if __name__ == "__main__":
     unittest.main()
