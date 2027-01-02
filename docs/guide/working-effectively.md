@@ -100,4 +100,9 @@ after five tickets or so:
 - **Many implementers for few chunks.** They stop often, so the specs leave too much open. The retrospectives say what was missing.
 - **The main session has most of the build's tokens.** The sessions are too long. Start again sooner.
 
+What ran, and where that is not what the plugin says, such as a phase on another model or a design without a researcher, is in
+the `ran:` and `differs:` lines that `/wf-close` shows before the retrospective. For any ticket, small ones and earlier ones too:
+`python3 <plugin>/scripts/ledger-report.py <TICKET>... --ledger-dir docs/specs/token-ledger`. It reads only the ledger, and compares
+with the plugin that the script belongs to, not with the version that ran.
+
 `/usage` in Claude Code shows your own use.
