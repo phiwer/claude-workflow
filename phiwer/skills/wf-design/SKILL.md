@@ -7,16 +7,14 @@ allowed-tools: Read, Glob, Grep, Bash, Write, Edit, Agent, AskUserQuestion, Ente
 
 # Design a change (Elephant-Goldfish)
 
-This session is the **Elephant**: it holds the whole conversation, every argument and every
-decision. That is its strength and its weakness, because anything it knows but the doc does
-not say is invisible to everyone else, including the /wf-build session and a future session
-after compaction.
+This session is the **Elephant**: it holds the whole conversation. What it knows but the doc does
+not say is invisible to everyone else, the /wf-build session and a session after compaction included.
 
 The **design doc** is the durable state. The **Goldfish** is a subagent that sees nothing but
 the doc and the files it references. If the Goldfish has to guess, the doc has a gap.
 
-The goal of this skill is a doc that a stranger could implement from, with the user's judgment
-encoded in it. Code comes after that, in a different session.
+The goal is a doc, with the user's judgment in it, that a stranger could implement from, in a
+different session.
 
 ## Input
 
@@ -24,7 +22,7 @@ $ARGUMENTS
 
 The arguments hold the ticket ID and the user's description of the change, plus any attached
 images. Treat the description as the primary definition of the work. If no ticket ID is given,
-ask for one (it names the doc, the worktree, the ledger row and the commit prefix). With
+ask for one. With
 `jira.enabled` (Step 0), don't ask here: Step 2b does, after it has offered to create a ticket.
 
 Where the ticket stands:
@@ -42,32 +40,28 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `specDir` = `docs/specs`
 - `designTemplate` = `default`
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
-  an issue tracker. Unset means no roadmap is read.
+  an issue tracker.
 - `worktreesEnabled` = `false`
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
   `${CLAUDE_PLUGIN_ROOT}/references/jira.md` before the first Jira step and follow it.
-- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
-  feature slug, with dated snapshots); read only, see Step 1.
+- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries; read only, see Step 1.
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`.
 A worktree may have no `project-config.json`: then read the one in `{GIT_MAIN_ROOT}`.
 
-**Spec layout.** Specs (the design docs this skill writes) are grouped by ticket prefix, so
-each team's specs share a folder: `{prefix}` is the ticket ID's part before the first `-`,
-lowercased (`TRA-1544` → `tra`), and the spec is
-`{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file per
-ticket, `{specDir}/token-ledger/{TICKET}.csv`. A record can also add the last steps of an earlier ticket to
-the file of that one, and prints its path.
-`/wf-close` moves every finished spec to `{specDir}/archive/{prefix}/`, so what is outside
-the archive is still open.
+**Spec layout.** Specs (the design docs this skill writes) are grouped by ticket prefix: `{prefix}` is the ticket ID's
+part before the first `-`, lowercased (`TRA-1544` → `tra`), and the spec is
+`{specDir}/{prefix}/{ticket-lower}-{short-name}.md`. The token ledger is one file per ticket,
+`{specDir}/token-ledger/{TICKET}.csv`. A record can also add the last steps of an earlier ticket to the file of that
+one, and prints its path. `/wf-close` moves every finished spec to `{specDir}/archive/{prefix}/`, so what is outside the
+archive is still open.
 
 Resolve `designTemplate` to an absolute path `{templatePath}` now, before any worktree:
 - A bundled name (`default`, `frontend`, `ddd-hexagonal`) →
   `${CLAUDE_PLUGIN_ROOT}/skills/wf-design/references/templates/{name}.md`.
 - Anything else is a project template path relative to the repo root →
-  `{GIT_MAIN_ROOT}/{path}`. Resolving against the main checkout keeps an untracked template
-  usable from a worktree, which does not contain untracked files.
+  `{GIT_MAIN_ROOT}/{path}`.
 - If the file does not exist, tell the user which path was missing and use the `default`
   template.
 
@@ -78,10 +72,10 @@ override) the user's description.
 
 Act on the `state` that `ticket.py` printed, and show the user each `hint:` line. With `state: elsewhere`, first read
 `${CLAUDE_PLUGIN_ROOT}/references/elsewhere.md` and follow it. If `worktree:` is not the current one, enter it
-(`EnterWorktree` with its path); if that is refused, ask the user to start the session there, and stop.
+(`EnterWorktree` with its path); if refused, ask the user to start the session there, and stop.
 
-- **`none`:** start at Step 2. With a `commits:` line, first (before the tier) tell the user how many commits name the
-  ticket: it may be done or begun already, without a spec.
+- **`none`:** start at Step 2. With a `commits:` line, first tell the user how many commits name the
+  ticket: it may be done or begun without a spec.
 - **`draft`:** read the doc, not the code that it names (Step 4), then tell the user in a few sentences where things
   stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
 - **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, read
@@ -93,13 +87,13 @@ roadmap entry references a path under `{discoveryDir}`, read that discovery's la
 (the lexicographically last `*-discovery.md` in its folder) and the sources of the diagrams it
 embeds (the `[source](...)` links, `.mmd` or `.dot`). Treat it as input on intent and scope; the
 code still wins on how the system works. Name the snapshot's path after `Discovery:`, in the first line of Interfaces
-and details. Without such a reference, nothing changes.
+and details.
 
 ## Step 2: Propose a tier
 
 Read `references/tiers.md`. Propose small, medium or large with a one-line reason and let the
-user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
-small work; that is how a process gets abandoned.
+user confirm or override (AskUserQuestion). Don't run large-tier ceremony on
+small work.
 
 For **small**: no doc. Read `references/small-ticket.md` and follow it.
 
@@ -112,8 +106,8 @@ they are in the config (`Tool loading` in `jira.md`).
 1. **No ID given:** if `createIssue` is in the config, offer to create a ticket (`Offers`). The new key is the TICKET.
    If the user declines, the operation is not in the config, or the call fails and the user goes on without it, ask for
    an ID.
-2. **Check** whether there is a ticket (`Is there a ticket`). If so, show its title, so that the user notices a wrong
-   ID.
+2. **Check** whether there is a ticket (`Is there a ticket`). If so, show its title, to catch a
+   wrong ID.
 3. **Move** it to `statuses.inProgress` (`Transition by name`).
 
 ## Step 3: Create the doc early
@@ -125,19 +119,17 @@ For medium and large:
    ignores it (`git check-ignore -v -- <the same path>` names the file and the line). The user removes it; then go on.
 2. If `worktreesEnabled`: use **`EnterWorktree`** with name `{ticket-lower}` now, so the doc is
    born on the feature branch.
-3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0),
-   headings and frontmatter only, `status: draft`. Read `references/writing-a-spec.md` first: the
-   sections are predefined, and the spec has a word limit. If a project template lacks a
-   section that `SPEC_SECTIONS` in `${CLAUDE_PLUGIN_ROOT}/scripts/check-docs.py` requires, or Gates, add it as in
-   `references/templates/default.md`. If it has one that is not in there, put that content under a `###` heading in
-   the section where it fits best, and tell the user.
+3. Create `{specDir}/{prefix}/{ticket-lower}-{short-name}.md` from `{templatePath}` (Step 0), headings and frontmatter
+   only, `status: draft`. Read `references/writing-a-spec.md` first. If a project template lacks a section that
+   `SPEC_SECTIONS` in `${CLAUDE_PLUGIN_ROOT}/scripts/check-docs.py` requires, or Gates, add it as in
+   `references/templates/default.md`. If it has one that is not in there, put that content under a `###` heading in the
+   section where it fits best, and tell the user.
 4. If images were attached, save them under `{specDir}/{prefix}/{ticket-lower}-assets/` and transcribe
    every label, arrow and annotation into Interfaces and details. Chat images don't survive
-   the session; the transcription is what the Goldfish and implementer will see.
+   the session.
 
-Update the doc whenever a decision is made, an assumption is settled or an alternative is
-rejected: fold it into the text that is there, don't append. A decision that lives only in the conversation is lost at
-compaction. The test: if this session died now, could a fresh one resume from the doc?
+Update the doc whenever a decision is made, an assumption is settled or an alternative is rejected: fold it into the
+text that is there, don't append. The test: if this session died now, could a fresh one resume from the doc?
 
 **Commit the design.** This session commits what it writes: on approval (Step 8), and as a draft
 before you suggest going on in a fresh session.
@@ -158,10 +150,10 @@ before you suggest going on in a fresh session.
 ## Step 4: Plan toward the gates
 
 Read `references/gates.md`. The gates are exit criteria, not a script: work on them in
-whatever order the conversation goes, and keep the checklist in the doc current. Approval
+any order, and keep the checklist in the doc current. Approval
 comes only when every gate for the tier is met.
 
-**Researchers read the code, not this session.** What you read here stays in the context and is paid for again on every
+**Researchers read the code, not this session.** What you read here stays in the context and is paid for on every
 later turn. Once the problem is clear, and before you open any code, dispatch `phiwer:researcher` (Step 5), one question each,
 all in one message:
 
@@ -178,11 +170,9 @@ How to behave while planning:
   twenty-item dump. Probe the edges: failure modes, scale, ownership, what happens to existing
   data and callers, what "done" means.
 - **Disagree usefully.** Before agreeing with a claim or a proposal, state the strongest
-  objection to it. If there is no good objection, say so briefly and move on; manufactured
-  objections waste the user's attention.
+  objection to it. If there is no good objection, say so briefly and move on; don't manufacture one.
 - **Propose the first design yourself**, in prose and block diagrams, with short pseudocode
-  only where it clarifies. Your first draft reveals whether you have understood the problem;
-  reacting to the user's design would hide your blind spots.
+  only where it clarifies: reacting to the user's design instead would hide your blind spots.
 - **Settle where it lives, with the user.** Once the problem is clear and you know the code, and before
   any file plan, read `references/architecture-decision.md`, check the ADRs as it says, and ask the user: extend what exists, or
   add a new aggregate, component, feature package or service? The user decides (gate 7).
@@ -190,19 +180,17 @@ How to behave while planning:
   C1, C2 and C3 of the design change for the doc.
 - **Search for the impact.** Have a researcher search the repo for every name that is removed, renamed or redefined:
   code, tests, configuration, docs. Each mention is in a chunk, or has a reason under Impact to stay.
-- **Don't guess about the system.** If you are unsure how something works, say so and
-  dispatch a researcher. Wrong beliefs about the system at this stage turn
-  into wrong code later. A claim that the design rests on and that is not proven goes under Assumptions, with what happens if it is wrong.
-- **Read the history.** Earlier specs say why the code is the way it is. Find the ones for the
+- **Don't guess about the system.** If you are unsure how something works, say so and dispatch a researcher. A claim
+  that the design rests on and that is not proven goes under Assumptions, with what happens if it is wrong.
+- **Read the history.** Find the ones for the
   area you are changing: tickets in `git log --format=%s -- <files>` for the files you will change,
   then their specs under `{specDir}/archive/*/` and `{specDir}/*/`, plus the names of specs in `{specDir}` that mention
-  those paths (`grep -rl`). A researcher reads them; it has no git, so give it their paths. They are history, not the current truth: a `built` spec's As-built
+  those paths (`grep -rl`). A researcher reads them; it has no git, so give it their paths. A `built` spec's As-built
   overrides the rest of it, the code wins when they disagree, and a `superseded` spec only matters
   for the `superseded-by` link it points to. List the ones you relied on after `Earlier specs:`, in the
   first line of Interfaces and details. If this design replaces an earlier spec's behaviour, mark it `superseded by this` there;
   if it changes part of it, say what. `/wf-close` updates those specs once this one is built.
 - **Record the losers.** Every rejected alternative goes in the doc with the reason it lost.
-  This prevents the same idea from being re-proposed during implementation.
 - **Respect the project's rules.** The design must be implementable without breaking
   `CLAUDE.md` or `.claude/rules/*.md`. If it can't be, that is a decision for the user, recorded
   in the doc.
@@ -214,13 +202,12 @@ How to behave while planning:
 
 ## Step 5: Dispatch subagents
 
-Subagent reports land back in this context, so keep briefs precise and demand compact output.
+Reports land in this context, so keep briefs precise and output compact.
 The plugin ships these agents as `phiwer:researcher`, `phiwer:goldfish`, `phiwer:critic` and
 `phiwer:diagrammer` (briefed as in `references/c4.md`).
 
 **researcher**: the default for every question about the existing system (Step 4), and for external facts. For a
-domain-specific question, a project agent from `.claude/agents/` (e.g. a DDD or security
-agent) can be used instead, with the same brief shape.
+domain-specific question, a project agent from `.claude/agents/` (e.g. DDD or security) can take it, with the same brief.
 
 ```
 Question: <one specific question>
@@ -228,20 +215,19 @@ Scope: <directories/files to look in>
 Why it matters: <one sentence, so it knows what evidence is relevant>
 ```
 
-Parallelize independent questions. Merge what comes back into the doc, with file references, rather than
-leaving it only in the conversation: what the builder needs in Interfaces and details, what is not proven under Assumptions.
+Parallelize independent questions. Merge the answers into the doc, with file references: what the builder needs in
+Interfaces and details, what is not proven under Assumptions.
 
 **goldfish**: tests whether the doc stands alone. **critic**: finds what the design missed. Pass them **only what is
-shown here**, never a summary, a reason or what you suspect. Anything you add is the Elephant's memory leaking in, and
-it defeats the test. Each round takes new agents: one that has read the doc before is no longer a goldfish.
+shown here**, never a summary, a reason or what you suspect: that is the Elephant's memory leaking in. Each round takes
+new agents: one that has read the doc before is no longer a goldfish.
 
 ```
 Doc: {doc path}
 ```
 
-**Lens critics (large tier, opt-in).** Read `references/critic-lenses.md`. If the design has
-risks that match a lens, propose up to two lens critics to the user alongside the general
-critic, one line of reason each; add them only if the user agrees. Brief each lens critic with:
+**Lens critics (large tier, opt-in).** Read `references/critic-lenses.md`. For risks that match a lens, propose up to two
+lens critics beside the general critic, one line of reason each; add them only if the user agrees. Brief each with:
 
 ```
 Doc: {doc path}
@@ -253,7 +239,7 @@ Checklist:
 **First round.** Before it, run the check in `references/writing-a-spec.md`, and settle who reads (`references/tiers.md`).
 For medium, recommend a critic or not, with the risk that is your reason, and let the user decide. The goldfish and the
 critic read the same draft in parallel, with the lens critics: dispatch them all at once. Nobody edits
-the doc until all reports are in, since the others are still reading it.
+the doc until all reports are in.
 
 Then merge the reports: drop duplicates (keep the most concrete version), and critic findings without a concrete failure
 scenario. Go through what is left with the user (Step 6), fix the doc once, and cut it back under its limit.
@@ -262,74 +248,96 @@ scenario. Go through what is left with the user (Step 6), fix the doc once, and 
 interface, an acceptance criterion, a chunk, an assumption or the architecture decision. A clearer wording of what the doc
 or the code already said does not count. The same roles read as in the first round, but a lens only if one of its own
 findings led to a change. For medium, the goldfish always comes back, and the critic only when its first report had a
-Blocker or at least two Majors. Their brief says where to look, not what changed there or why:
+Blocker or at least two Majors. Their brief says where to look, not what or why:
 
 ```
 Doc: {doc path}
 Changed: Interfaces and details, AC4, AC7, chunk 2
 ```
 
-`Changed:` names what changed since the last round: headings of the doc, and ids where there are some. For something
-removed, name the heading that it stood under. A lens critic gets its `Lens:` and `Checklist:` after this line. Handle the
-reports as in the first round.
+`Changed:` names what changed since the last round: headings, and ids where there are some. For something removed, name
+its heading. A lens critic's `Lens:` and `Checklist:` come after this line. Handle the reports as in the first round.
 
 When the goldfish answered `UNCLEAR`, or explained the goal or the system wrongly, the second round always runs, and all
-its readers get and report on the whole doc, as in a first round: without the `Changed:` line. Every reader of the first
-round then comes back, each lens too, whether or not its findings led to a change.
+its readers get and report on the whole doc, without the `Changed:` line. Every reader of the first round then comes back,
+each lens too.
 
-**After the second round.** There is no third round. For each point that is still open, propose a fix or a reason to leave
-it. The user decides: accept it, change the spec, or split the ticket; a doc that is not clean by now is usually two
-designs. Nobody reads the fixes made here, and the user accepts that with the approval.
+**After the second round.** There is no third round. Compare the counts of the two rounds on the line of gate 6:
 
-**Later changes.** A change that the user or a comment on the pull request brings before the approval counts like a fix: if
-it decides what gets built, it gets the second round, or is read by nobody when that is used up. A reopened design starts
-again: gate 6 is open again, without its old note, and you choose the readers anew. Its first round already has a `Changed:` line, with
-what is new since the approval and the parts that `references/reopen.md` moved from `unread:` to `next:`.
+- **Critics:** those that read in both rounds, added up. At least one Blocker or Major in the second, and no fewer than in
+  the first (2 then 2): say with the findings that the doc is not getting better, name both counts, and recommend a split.
+- **Goldfish:** at least one guess listed in the second round, and no fewer than in the first (1 then 4): say so too, but
+  recommend only a last read.
 
-**The line of gate 6** in the doc holds what a fresh session needs to go on. Update it after each round and each fix:
+Each comparison stands on its own; when both apply, recommend the split. Say nothing for a count that fell (7 then 5),
+ended at 0 or is missing, as after `UNCLEAR`.
+
+For each point still open, propose a fix or a reason to leave it. The user decides: accept it, change the spec, or split
+the ticket; a doc that is not clean by now is usually two designs.
+
+**Last read.** After the second round, one new goldfish can read all that is `unread:`, after the fixes. It checks that
+this is clear, not right: no critic sees it, and you tell the user so. Brief it as in a second round, with a `Changed:`
+line that names what is `unread:`. Offer it when a comparison above applied and something is `unread:`. A large ticket
+with Decision, Scope or a criterion in there gets it without a question. There is one at most, until a design is reopened.
+Handle its findings as in Step 6; an `UNCLEAR` is an open point. What it read stays in `unread:`, marked
+`(goldfish only)`; what is fixed after it is unmarked.
+
+**Later changes.** A change that the user or a pull request comment brings before the approval counts like a fix: if it
+decides what gets built, it gets the second round, or is read by nobody when that is used up, unless "Last read." asks
+for one and it was not used yet. A reopened design starts again: gate 6 is open again, without its old note, and you
+choose the readers anew. Its first round already has a `Changed:` line, with what is new since the approval and the
+parts that `references/reopen.md` moved from `unread:` to `next:`.
+
+**The line of gate 6** holds what a fresh session needs to go on. Update it after each round and each fix:
 
 ```
-- [ ] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); next: goldfish, critic on Interfaces and details, AC4
-- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish, critic, security); round 2 (goldfish, critic); unread: AC4
+- [ ] 6. Goldfish clean (large: critic clean too): round 1 (goldfish 4, critic 2, security 1); next: goldfish, critic on Interfaces and details, AC4
+- [ ] 6. Goldfish clean (large: critic clean too): round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); next: last read, goldfish on Decision, AC4; unread: Decision, AC4
+- [x] 6. Goldfish clean (large: critic clean too): round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last read (goldfish 1); unread: Decision (goldfish only), AC4
 ```
 
-- `next:` names the readers of the second round and what they look at, or `the whole doc`. Remove it when that round is done.
-  In a reopened design it is there before the first round, such as `next: first round on AC4, chunk 2`; add what changes.
-- Tick the box when no round is due and no point is open; untick it when a later change needs the second round. Points that
-  wait for the user go under Open questions.
-- `unread:` names what was fixed after the last round. At the approval it moves to the frontmatter (Step 7).
+- A number is the listed guesses of a goldfish, or the Blockers and Majors of a critic. `UNCLEAR` stands in place of the
+  number of a goldfish that answered so.
+- `next:` names the readers of the second round or the last read, and what they look at, or `the whole doc`; remove it
+  when they are done. A reopened design has it before the first round, such as `next: first round on AC4, chunk 2`; add
+  what changes.
+- Tick the box when no round and no last read is due and no point is open; untick it when a later change needs one. Points
+  that wait for the user go under Open questions.
+- Only a fix that would need a second round makes a part `unread:`. At the approval it moves to the frontmatter (Step 7).
 
 A case that this step does not cover goes to the user.
 
 ## Step 6: Triage findings with the user
 
-Answer a guess of the goldfish yourself when the code or an earlier decision settles it, and ask the user otherwise. Show
-your answers together with the critic's findings, so that the user decides on all of them at once.
+Answer a guess of the goldfish yourself when the code or an earlier decision settles it, and ask the user otherwise.
+Show your answers with the critic's findings, to be decided at once.
 
 Critic findings are input to the user's judgment, not instructions. Present them grouped by
 severity with your own recommendation for each: accept, reject with reason, or needs the
 user's call. Record accepted changes in the doc, and a rejected one as one line under Alternatives
-if someone would raise it again. Expect a fair share of findings to be noise; filtering is the point.
+if someone would raise it again.
 
 ## Step 7: Approval
 
 Only the user approves. Run the check in `references/writing-a-spec.md`: problems are fixed first, and a
 warning about length goes to the user with what you propose to cut or split.
 
-**Pull request before the approval:** only when the user asks for one; don't offer it, since Step 8 asks after the approval.
+**Pull request before the approval:** only when the user asks for one; don't offer it (Step 8 asks).
 Commit the draft ("Commit the design" in Step 3), follow "For a design" in `${CLAUDE_PLUGIN_ROOT}/references/pull-request.md`, and ask
 whether to wait for comments or go on to the approval. If they wait, record the token usage (Step 8, item 1), commit it, ask
 to push it, and stop: `/wf-design {TICKET}` goes on from the draft. If the branch has an open pull request, read its comments
 before you ask for approval. They are input for the user's judgment, as in Step 6; what they change may need the second
 round ("Later changes" in Step 5).
 
-When all gates for the tier are met, ask the user to read the first four sections, Intent, Decision, Acceptance criteria and Scope:
-the rest is for the builder. Add in a few lines what does not stand there: what gate 6 has under `unread:`, and every existing test,
+When all gates for the tier are met, ask the user to read the first four sections, Intent, Decision, Acceptance criteria
+and Scope. Add in a few lines what does not stand there: what gate 6 has under `unread:`, and every existing test,
 architecture test, rule or build file that the chunks will change. Ask for approval via AskUserQuestion.
 
 On approval, set `status: approved` in the frontmatter and remove Open questions and Gates from the doc. What gate 6 has under
 `unread:` goes into `unread:` in the frontmatter, such as `unread: AC4, chunk 2`: the user accepted it with the approval, and a reopened
 design reads it first. Leave the key out when everything was read. Then run the check once more.
+The approval commit has one `Review:` line with the rounds and counts of gate 6, so note them before you remove Gates:
+`Review: round 1 (goldfish 4, critic 2); round 2 (goldfish 1, critic 1); last read (goldfish 1)`.
 
 In the same question, propose the implementer model and effort, with the reason. Default `sonnet` at `medium`
 effort for a routine medium ticket: tightly specified, the chunks follow existing patterns, and a mistake would

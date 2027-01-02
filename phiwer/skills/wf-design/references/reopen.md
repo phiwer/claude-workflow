@@ -12,7 +12,8 @@ With `jira.enabled`, also do the check and the move of Step 2b now (its items 2 
    the chunks, and the retrospective as `### Retrospective` in As-built; drop the token table. The parts under `unread:` on its old gate 6
    line count as its `unread:` below, with the headings that they have now. Then run `ticket.py` again: only now does it show which chunk numbers are used.
 2. **Put Gates back** below Chunks, from `references/templates/default.md`, with every box ticked except gate 6. If there is an
-   `unread:`, move its parts out of the frontmatter (or the old line) into `next:` on the line of gate 6, so that the first round reads them.
+   `unread:`, move its parts out of the frontmatter (or the old line) into `next:` on the line of gate 6, without `(goldfish only)`,
+   so that the first round reads them.
 
 Chunks that are done stay in the doc as they are. New work gets new chunk numbers, never one that is ticked or has a
 commit (`ticket.py` shows both), since such a chunk counts as done. The review starts again: see

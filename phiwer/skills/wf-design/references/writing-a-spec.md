@@ -42,7 +42,8 @@ kind of project.
 - An optional `###` heading that doesn't apply goes away; one that stays holds text. Interfaces and details with nothing
   to say holds `None.`
 - Open questions and Gates are there only while the spec is a draft: the approval removes them.
-- `unread:` in the frontmatter names the parts that no reviewer read before the approval. It is absent when all was read.
+- `unread:` in the frontmatter names the parts that no reviewer read before the approval, and those that only the goldfish
+  of the last read saw, marked `(goldfish only)`. It is absent when all was read.
 
 ## Check
 

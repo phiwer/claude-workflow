@@ -24,7 +24,7 @@ So the workflow keeps every context small, and keeps what was decided in files i
 | The build session **only directs** | It reads commit messages, not diffs or test output |
 | **Researchers** read the code for the design | You get the findings, and the files they read stay out of your session |
 | **Scripts** decide what a script can decide | Whether a spec is complete, where a ticket stands and whether checks pass costs few tokens, and has one answer |
-| Reviews have a **limit**: two rounds for a design, two passes for a build | What is still open then goes to you, instead of round after round |
+| Reviews have a **limit**: two rounds and at most one last read for a design, two passes for a build | What is still open then goes to you, instead of round after round |
 
 The other saving is in rework. A wrong assumption that the goldfish finds in the spec costs a sentence. The same one found in the code
 costs a chunk.
@@ -60,8 +60,8 @@ to four chunks; take the suggestion.
 **Put answers into the spec, not only into the chat.** The builder sees only the spec. If you explain something that matters, check that
 it got there.
 
-**Split what is too long.** When the check says that a spec is over its limit, or its readers still find big problems in the second round, it is usually
-two tickets.
+**Split what is too long.** When the check says that a spec is over its limit, or its critics report no fewer Blockers and Majors in the second round
+than in the first, it is usually two tickets. When only the goldfish lists no fewer guesses, a last read by a new goldfish is recommended instead.
 
 **Argue.** Ask for the strongest objection to the design, or what was rejected and why. This is the cheapest moment for it, and the
 answer goes into the spec.

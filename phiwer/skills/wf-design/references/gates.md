@@ -57,8 +57,8 @@ cut in the wrong place.
 
 ## 6. Goldfish clean
 
-**Pass:** no round is due (`/wf-design` Step 5), the goldfish explained the goal and the relevant parts of the
-current system correctly, and each guess, contradiction, Blocker and Major is fixed or rejected with a
+**Pass:** no round and no last read is due (`/wf-design` Step 5), the goldfish explained the goal and the relevant
+parts of the current system correctly, and each guess, contradiction, Blocker and Major is fixed or rejected with a
 reason. The user can accept whatever is still open after the last round, a wrong explanation too; record
 it as an accepted assumption.
 

@@ -257,6 +257,7 @@ Small ones, not listed: 4
 - Deviation (review fix): `critic-lenses.md` no longer repeats when a lens comes back but points to Step 5, because the old rule was wrong after `UNCLEAR`.
 - Changed by CW-13 (`docs/specs/archive/cw/cw-13-four-sections-to-approve.md`): the parts that no reviewer read move from the line of gate 6 to `unread:` in the
   frontmatter at the approval.
+- Changed by CW-43 (`docs/specs/archive/cw/cw-43-review-that-ends.md`): after the second round there can be one last read by a new goldfish, and a critic reports no Minors or Nits on changes.
 
 ### Accepted gaps
 - AC8 is not done. The user accepted on 2026-12-31 to close the ticket without it and to check it during the next medium or large design.
