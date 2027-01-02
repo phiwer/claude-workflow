@@ -515,6 +515,7 @@ class CloseFactsTest(unittest.TestCase):
         step = self.step(1)
         self.assertRegex(step, r"`drift: none`.*don't re-run")
         self.assertRegex(step, r"`drift: not reviewed` or `drift: not checked`.*whole branch.*item 4")
+        self.assertRegex(step, r"item 4 for `\{head-sha\}\.\.HEAD` only, also when `merge after the review:`.*no drift: rerun the tests")
         for key in ("`diff:`", "`not in the Chunks table:`", "`in the Chunks table, not changed:`", "`base:`"):
             with self.subTest(key):
                 self.assertIn(key, step)
