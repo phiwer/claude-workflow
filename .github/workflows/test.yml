@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.10"
       - name: Script tests
-        run: python -m unittest discover -s phiwer/scripts/tests
+        run: python .github/run-tests.py
       - name: A change of the plugin has a new version
         if: always()
         env:
