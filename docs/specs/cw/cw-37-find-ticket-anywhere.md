@@ -334,3 +334,4 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 - Deviation: `--cleanup` sets GIT_NO_LAZY_FETCH, since the merge test would fetch missing content in a partial clone; such a worktree then counts as not merged.
 - Deviation: sentences in other steps of wf-close/SKILL.md are shorter, such as the reasons in the intro and in Steps 2, 5 and 7, to stay under its cap of 17,000 bytes.
 - Deviation: the rule that `spec in base: yes` skips the token record and items 1 to 4 of Step 7 stands at the top of Step 6 and not in Step 0, because an existing test forbids Step 7 in Step 0.
+- Deviation: read_objects() also returns the ID of each object, since that gives the size without one more git call.
