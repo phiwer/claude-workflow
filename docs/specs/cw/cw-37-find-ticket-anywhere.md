@@ -253,6 +253,8 @@ next: git switch cw-5
 - `elsewhere.md`: show the lines and ask, "Go to the branch" (name the checkout that changes; run `next:` on the yes, enter the worktree that it made, run the
   script again) or, with a `here:` line, "Go on here" (run the script again with `--here`, and use it in every later call of this session).
 - `run-guardrails.py` loads `check-docs.py` by path. That one imports no neighbour, since `/wf-init` copies it.
+- As `check-docs.py` does: an indented `## Chunks` heading, or one after a code block that is never closed, does not count,
+  and a code block inside the section that is never closed is still read as text.
 
 ## Chunks
 - **Impact:** `_table_rows()`: used by `check-spec.py` and both parsers in `run-guardrails.py`, chunk 1. `progress_lines()`: also in
@@ -281,9 +283,12 @@ Chunk notes: chunk 2 needs 1, chunk 3 needs 2, chunk 4 needs 2 and 3. `test_plug
 bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentences there, and keep the caps.
 
 ### Chunk progress
-- [ ] Chunk 1: Sections without code blocks
+- [x] Chunk 1: Sections without code blocks
 - [ ] Chunk 2: Copies on branches
 - [ ] Chunk 3: Merged by squash, clean-up without a spec
 - [ ] Chunk 4: Skills and guide
 
 ## As-built
+
+- Deviation: a shared helper `chunks_section()` in `run-guardrails.py`, which `ticket.py` uses too, so that both read the same section.
+- Deviation: a Chunks table that only stands in a later section is no longer found, since `parts()` ends the section at the next `##` heading; before, the search went on to the end of the doc (test added).
