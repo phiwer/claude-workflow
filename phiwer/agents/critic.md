@@ -69,4 +69,6 @@ For each finding:
 - **Evidence:** doc section, rule citation and/or `file:line`.
 - **Suggestion:** optional, brief.
 
-End with one line: the number of findings per severity.
+End with this line, in these words and with nothing after it. Count what you report, and write 0 where there is none:
+
+`Findings: <n> Blocker, <n> Major, <n> Minor, <n> Nit`

@@ -157,7 +157,8 @@ usage — main session **plus every subagent it spawned** — into a temporary f
 (`/wf-discover` keeps its file in `.claude/workflow/`), and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
-role. `/wf-close` shows an all-phases total and writes a final `ALL_PHASES_TOTAL`
+role. The outcomes of the critic are its findings, added up over its dispatches, such as `Blocker:1;Major:3`. Each row names the
+version of the plugin that ran in `plugin_version`; rows from before 7.11.0 leave it empty. `/wf-close` shows an all-phases total and writes a final `ALL_PHASES_TOTAL`
 ledger row. The ledger is one file per ticket so that branches working on different tickets
 never edit the same file; read it all by globbing the directory. Versions before 2.10 kept a
 single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with

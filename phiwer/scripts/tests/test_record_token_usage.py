@@ -4,6 +4,7 @@ import csv
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 
 SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "record-token-usage.py"))
+MANIFEST = os.path.join(os.path.dirname(SCRIPT), "..", ".claude-plugin", "plugin.json")
 
 
 class SharedSessionTests(unittest.TestCase):
@@ -21,14 +23,16 @@ class SharedSessionTests(unittest.TestCase):
         self.project = os.path.join(self.tmp, "cfg", "projects", "p")
         os.makedirs(self.project)
 
-    def respond(self, msg_id, tokens, session="S", agent=None):
+    def respond(self, msg_id, tokens, session="S", agent=None, model="m", report=None):
         path = os.path.join(self.project, f"{session}.jsonl")
         if agent:
             folder = os.path.join(self.project, session, "subagents")
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, f"agent-{agent}.jsonl")
-        line = {"type": "assistant", "message": {"id": msg_id, "model": "m",
+        line = {"type": "assistant", "message": {"id": msg_id, "model": model,
                                                  "usage": {"input_tokens": tokens}}}
+        if report:
+            line["message"]["content"] = [{"type": "text", "text": report}]
         with open(path, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(line) + "\n")
 
@@ -104,6 +108,63 @@ class SharedSessionTests(unittest.TestCase):
         totals = [r["phase_total"] for r in self.rows() if r["phase"] == "ALL_PHASES_TOTAL"]
         self.assertEqual(totals, ["1000", "1200"])
 
+    def test_the_model_of_a_phase_is_that_of_its_own_responses(self):
+        for msg_id in ("a", "b", "c"):
+            self.respond(msg_id, 100, model="opus")
+        self.run_script("--phase", "wf-build")
+        for _block in range(3):
+            self.respond("d", 100, model="haiku")
+        self.respond("e", 100, model="sonnet")
+        self.respond("f", 100, model="sonnet")
+        self.run_script("--phase", "wf-close")
+        self.assertEqual({"wf-build": "opus", "wf-close": "sonnet"},
+                         {r["phase"]: r["model"] for r in self.rows() if r["scope"] == "phase"})
+
+    def test_every_new_row_names_the_version_of_the_plugin(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            version = json.load(handle)["version"]
+        self.respond("a", 1000)
+        self.respond("b", 500, agent="one")
+        self.run_script("--phase", "wf-close")
+        self.run_script("--mode", "total")
+        self.assertEqual([(scope, version) for scope in ("phase", "main", "subagent", "phase")],
+                         [(r["scope"], r["plugin_version"]) for r in self.rows()])
+
+    def test_rows_from_before_have_no_version(self):
+        self.respond("a", 1000)
+        self.run_script("--phase", "wf-build")
+        path = os.path.join(self.tmp, "ledger", "X-1.csv")
+        with open(path, encoding="utf-8", newline="") as handle:
+            old = [row[:-1] for row in csv.reader(handle)]
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            csv.writer(handle).writerows(old)
+        self.run_script("--phase", "wf-close")
+        versions = {r["phase"]: r["plugin_version"] for r in self.rows()}
+        self.assertEqual("", versions["wf-build"])
+        self.assertNotEqual("", versions["wf-close"])
+
+    def test_a_backfilled_session_has_no_version(self):
+        """Which plugin a past session ran is not known."""
+        self.respond("a", 1000)
+        printed = self.run_script("--mode", "detail", "--phase", "wf-build")
+        self.assertEqual([""], [r["plugin_version"] for r in csv.DictReader(printed.splitlines())])
+        self.assertEqual([""], [r["plugin_version"] for r in self.rows()])
+
+    def test_the_counts_of_the_critics_are_added_up(self):
+        self.respond("main", 10)
+        self.respond("a", 10, agent="one", report="Findings: 1 Blocker, 2 Major, 3 Minor, 0 Nit")
+        self.respond("b", 10, agent="two", report="Findings: 0 Blocker, 4 Major, 0 Minor, 1 Nit")
+        self.run_script("--phase", "wf-design")
+        self.assertEqual(["Blocker:1;Major:6"],
+                         [r["outcomes"] for r in self.rows() if r["scope"] == "subagent"])
+
+    def test_a_critic_that_found_nothing_has_an_outcome(self):
+        self.respond("main", 10)
+        self.respond("a", 10, agent="one", report="Findings: 0 Blocker, 0 Major, 0 Minor, 0 Nit")
+        self.run_script("--phase", "wf-design")
+        self.assertEqual(["Blocker:0;Major:0"],
+                         [r["outcomes"] for r in self.rows() if r["scope"] == "subagent"])
+
     def test_no_mode_writes_into_a_spec(self):
         self.respond("a", 1000)
         self.run_script("--phase", "wf-close")
@@ -139,6 +200,9 @@ class OutcomeTests(unittest.TestCase):
         spec.loader.exec_module(cls.script)
 
     def outcome(self, *contents):
+        return "".join(self.outcomes(*contents))
+
+    def outcomes(self, *contents):
         with tempfile.NamedTemporaryFile("w", suffix=".jsonl", encoding="utf-8") as handle:
             for content in contents:
                 handle.write(json.dumps({"type": "assistant", "message": {"content": content}}) + "\n")
@@ -155,6 +219,22 @@ class OutcomeTests(unittest.TestCase):
     def test_the_last_verdict_counts(self):
         self.assertEqual("READY", self.outcome([{"type": "text", "text": "**Verdict:** GAPS"}],
                                                [{"type": "text", "text": "**Verdict:** READY"}]))
+
+    def test_the_findings_of_a_critic_are_counted(self):
+        for report in ("Findings: 1 Blocker, 2 Major, 3 Minor, 4 Nit", "**Findings:** 1 Blocker, 2 Major, 3 Minor, 4 Nit",
+                       "**Blocker**\n\nThe doc says Status: BLOCKED.\n\nFindings: 1 Blocker, 2 Major, 3 Minor, 4 Nit",
+                       "Findings: 9 Blocker, 9 Major, 9 Minor, 9 Nit\nFindings: 1 Blocker, 2 Major, 3 Minor, 4 Nit"):
+            for content in ({"type": "text", "text": report},
+                            {"type": "tool_use", "name": "SubagentHandback", "input": {"content": report}}):
+                with self.subTest(content):
+                    self.assertEqual({"Blocker": 1, "Major": 2}, self.outcomes([content]))
+
+    def test_the_last_line_in_the_critics_instructions_is_the_one_that_is_read(self):
+        with open(os.path.join(os.path.dirname(SCRIPT), "..", "agents", "critic.md"), encoding="utf-8") as handle:
+            line = re.findall(r"`(Findings: [^`]+)`", handle.read())[-1]
+        self.assertEqual({}, self.outcomes([{"type": "text", "text": line}]))
+        self.assertEqual({"Blocker": 7, "Major": 7},
+                         self.outcomes([{"type": "text", "text": line.replace("<n>", "7")}]))
 
     def test_other_text_is_no_verdict(self):
         for text in ("The verdict is open. CLEAN code.", "Status: RENDERED | NOT_RENDERED | FAILED",
