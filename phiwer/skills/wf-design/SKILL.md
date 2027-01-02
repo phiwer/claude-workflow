@@ -40,13 +40,12 @@ Read `.claude/workflow/project-config.json` (defaults if absent):
 - `specDir` = `docs/specs`
 - `designTemplate` = `default`
 - `roadmapFile` = unset. Optional: a file in the repo that tracks tickets, for projects without
-  an issue tracker. Unset means no roadmap is read.
+  an issue tracker.
 - `worktreesEnabled` = `false`
 - `jira` = unset. Read this block from `{GIT_MAIN_ROOT}/.claude/workflow/project-config.json` (below). Unless
   `jira.enabled` is true, skip everything about Jira in this skill and don't mention it. If it is true, read
   `${CLAUDE_PLUGIN_ROOT}/references/jira.md` before the first Jira step and follow it.
-- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries (one folder per
-  feature slug, with dated snapshots); read only, see Step 1.
+- `discoveryDir` = `docs/discovery`. Where `/wf-discover` keeps discoveries; read only, see Step 1.
 
 Run `git worktree list 2>/dev/null | head -1 | awk '{print $1}'` → `GIT_MAIN_ROOT`.
 A worktree may have no `project-config.json`: then read the one in `{GIT_MAIN_ROOT}`.
@@ -62,8 +61,7 @@ Resolve `designTemplate` to an absolute path `{templatePath}` now, before any wo
 - A bundled name (`default`, `frontend`, `ddd-hexagonal`) →
   `${CLAUDE_PLUGIN_ROOT}/skills/wf-design/references/templates/{name}.md`.
 - Anything else is a project template path relative to the repo root →
-  `{GIT_MAIN_ROOT}/{path}`. Resolving against the main checkout keeps an untracked template
-  usable from a worktree.
+  `{GIT_MAIN_ROOT}/{path}`.
 - If the file does not exist, tell the user which path was missing and use the `default`
   template.
 
@@ -72,10 +70,12 @@ override) the user's description.
 
 ## Step 1: Resume or start
 
-Act on the `state` that `ticket.py` printed. If `worktree:` is not the current one, first enter it (`EnterWorktree` with
-its path); if that is refused, ask the user to start the session there, and stop.
+Act on the `state` that `ticket.py` printed, and show the user each `hint:` line. With `state: elsewhere`, first read
+`${CLAUDE_PLUGIN_ROOT}/references/elsewhere.md` and follow it. If `worktree:` is not the current one, enter it
+(`EnterWorktree` with its path); if refused, ask the user to start the session there, and stop.
 
-- **`none`:** start at Step 2.
+- **`none`:** start at Step 2. With a `commits:` line, first tell the user how many commits name the
+  ticket: it may be done or begun without a spec.
 - **`draft`:** read the doc, not the code that it names (Step 4), then tell the user in a few sentences where things
   stand: which gates are met, what is open. Continue from there. The ticket is not moved in Jira; Step 7 checks whether there is one.
 - **`approved`, `building`, `built` or `closed`:** say so and offer (AskUserQuestion) to reopen the design. On yes, read
@@ -87,12 +87,12 @@ roadmap entry references a path under `{discoveryDir}`, read that discovery's la
 (the lexicographically last `*-discovery.md` in its folder) and the sources of the diagrams it
 embeds (the `[source](...)` links, `.mmd` or `.dot`). Treat it as input on intent and scope; the
 code still wins on how the system works. Name the snapshot's path after `Discovery:`, in the first line of Interfaces
-and details. Without such a reference, nothing changes.
+and details.
 
 ## Step 2: Propose a tier
 
 Read `references/tiers.md`. Propose small, medium or large with a one-line reason and let the
-user confirm or override (AskUserQuestion). The user decides. Don't run large-tier ceremony on
+user confirm or override (AskUserQuestion). Don't run large-tier ceremony on
 small work.
 
 For **small**: no doc. Read `references/small-ticket.md` and follow it.

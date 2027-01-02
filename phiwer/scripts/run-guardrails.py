@@ -23,6 +23,7 @@ skills that run it are in `phiwer/references/guardrails.md`.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import posixpath
@@ -51,6 +52,11 @@ NOT_STARTED_TAIL = 20
 FAILURE_ORDER = ["unexpected-commit", "doc-edited", "protected", "shrink-only", "grow-only",
                  "scope", "check"]
 REWRITE_MARK = "may change existing tests"
+
+_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check-docs.py")
+_spec = importlib.util.spec_from_file_location("check_docs", _path)
+docs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(docs)
 
 
 class GuardrailError(Exception):
@@ -406,16 +412,18 @@ def parse_rewrites(text):
             if REWRITE_MARK in rest.lower() for token in tokens if _is_literal(token)}
 
 
+def chunks_section(text):
+    """The Chunks section of a doc without its code blocks, or None. A heading in a code block is none."""
+    found = next((body for name, body in docs.parts(text, "##") if name == "Chunks"), None)
+    return None if found is None else docs.without_code(found)
+
+
 def _table_rows(text):
-    lines = text.splitlines()
-    start = None
-    for index, line in enumerate(lines):
-        if line.strip() == "## Chunks":
-            start = index + 1
-            break
-    if start is None:
+    section = chunks_section(text)
+    if section is None:
         raise GuardrailError("doc has no '## Chunks' section")
-    index = start
+    lines = section.splitlines()
+    index = 0
     table = None
     while index < len(lines):
         if lines[index].lstrip().startswith("|"):

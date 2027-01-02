@@ -1096,6 +1096,32 @@ class TableParserTests(unittest.TestCase):
             with self.assertRaises(rg.GuardrailError):
                 rg.parse_implementation_table(text)
 
+    def test_ac11_a_sample_in_a_code_block_does_not_count(self):
+        rows = [(1, "`real.py`"), (2, "`other.py`")]
+        table = "| Chunk | File | Change | For |\n|---|---|---|---|\n| 9 | `sample.py` | may change existing tests | x |\n"
+        for fence in ("```", "~~~", "````"):
+            sample = f"{fence}markdown\n## Chunks\n\n{table}{fence}\n\n"
+            indented = f"- a list\n\n  {fence}\n{table}  {fence}\n\n"
+            cases = {
+                "before the section": doc_text(rows).replace("## Chunks\n", f"{sample}## Chunks\n", 1),
+                "inside the section": doc_text(rows).replace("Intro.\n", f"Intro.\n\n{sample}", 1),
+                "indented, inside": doc_text(rows).replace("Intro.\n", f"Intro.\n\n{indented}", 1),
+            }
+            for name, text in cases.items():
+                with self.subTest(name, fence=fence):
+                    self.assertEqual([(1, ["real.py"]), (2, ["other.py"])], rg.parse_implementation_table(text))
+                    self.assertEqual(set(), rg.parse_rewrites(text))
+
+    def test_ac11_only_a_sample_is_no_section_and_no_table(self):
+        sample = "```\n## Chunks\n\n| Chunk | File |\n|---|---|\n| 1 | `a.py` |\n```\n"
+        for text, message in ((sample, "no '## Chunks' section"), (f"## Chunks\n\n{sample}", "no table")):
+            with self.assertRaisesRegex(rg.GuardrailError, message):
+                rg.parse_implementation_table(text)
+
+    def test_a_table_in_a_later_section_does_not_count(self):
+        with self.assertRaisesRegex(rg.GuardrailError, "no table"):
+            rg.parse_implementation_table("## Chunks\nno table\n\n## As-built\n\n| Chunk | File |\n|---|---|\n| 1 | `a.py` |\n")
+
 
 if __name__ == "__main__":
     unittest.main()
