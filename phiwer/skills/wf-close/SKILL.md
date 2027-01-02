@@ -69,8 +69,10 @@ In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
    progress, below the older lines, with `CLEAN` only when no Blocker or Major is open and everything passed, and commit the doc alone:
    `- Build review: {CLEAN | VIOLATIONS: <what is open>} after 1 pass(es) on {base-sha}..{head-sha}; {commands} {green | <failures>}`
 
-**Gaps and findings are the user's call:** fix them now, or accept them and record them in As-built under `### Accepted gaps`. This session
-edits no code. Only `### Retrospective` stands below that heading, and every later line for As-built goes above its first `###` heading.
+**Gaps and findings are the user's call:** fix them now, or accept them and record them in As-built under `### Accepted gaps`. What
+`/wf-build` put there is settled, and so are its Nits: don't raise them again or start an implementer for them, unless the user
+asks. This session edits no code. Only `### Retrospective` stands below that heading, and every later line for As-built
+goes above its first `###` heading.
 
 - **Small:** one fresh implementer fixes all of them, before Step 2, because it accepts only a doc with
   `status: approved`. Commit the doc alone first if you changed it. Write the gaps to

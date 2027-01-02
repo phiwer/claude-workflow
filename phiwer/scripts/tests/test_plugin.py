@@ -219,6 +219,21 @@ class BuildTest(unittest.TestCase):
                                  r'as often as it takes.*"Go on without it".*local `\{BASE\}`.*`main: not checked: fetch failed`')
         self.assertNotIn("If the fetch fails, say so and go on", review)
 
+    def test_the_build_settles_minor_findings_once(self):
+        # Left open, they led to an implementer and a reviewer at the close in CW-7 to CW-24.
+        review = self.section(self.SKILL, "Step 2")
+        self.assertRegex(review, r'If pass 1 has Minors, also next to a Blocker or Major, show them and ask once.*'
+                                 r'"Accept as-is" \(recommended\) or "Fix selected now"')
+        self.assertRegex(review, r"each Blocker, Major and selected Minor into `\.claude/workflow/\{TICKET\}-findings\.md`")
+        self.assertRegex(review, r"\*\*Pass 2,\*\*[^*]*Its Minors are accepted: no question, no fix")
+        self.assertRegex(review, r"each accepted Minor under `### Accepted gaps` in As-built\. Commit the doc alone")
+        self.assertRegex(self.section(self.SKILL, "Step 3"), r"Show: [^.]*accepted Minors")
+
+    def test_the_close_does_not_raise_what_the_build_settled(self):
+        self.assertRegex(self.section("skills/wf-close/SKILL.md", "Step 1"),
+                         r"What `/wf-build` put there is settled, and so are its Nits: don't raise them again or start an "
+                         r"implementer for them, unless the user asks")
+
     def test_the_subagent_that_runs_the_tests_is_a_cheap_one(self):
         # Without a model it inherits that of the session.
         self.assertRegex(self.section(self.SKILL, "Step 2"),
