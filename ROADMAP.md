@@ -221,7 +221,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   `_merge_stray_contexts`; say what then keeps a response from being counted twice, and who deletes it (26
   `token-session-*.json` and one `discovery-*.context.json` are left in `.claude/workflow/`). Done when the rows of a
   session equal a recount from its transcript. Needs CW-32.
-- [ ] **CW-39** (small): a report of what ran, against what the plugin says. `test_plugin.py` checks with about 150
+- [x] **CW-39** (small): a report of what ran, against what the plugin says. `test_plugin.py` checks with about 150
   assertions that the prompts say something, not that a session does it (retrospectives of CW-6 and CW-7). The ledger has
   the facts, and read by hand it showed: no `phiwer:researcher` in ten designs, 9 of 10 builds on Opus, the test runner on
   the session's model where the skill says `haiku`, and a second review round in 5 of 5 designs. Add a script, or

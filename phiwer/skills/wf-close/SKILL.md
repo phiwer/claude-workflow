@@ -29,7 +29,7 @@ expanded: in every path here, put the plugin's path, which `/wf-build` names, fo
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/close-check.py" {TICKET}` yourself.
 You are in the same session, so items 1 and 2 are done. The Jira check is not skipped: `/wf-build` did not do it.
 
-Show the user the `ledger:` and `temp files:` lines. A fact that failed says `not checked: <reason>`: show it to the
+Show the user the `ledger:`, `ran:`, `differs:` and `temp files:` lines. A fact that failed says `not checked: <reason>`: show it to the
 user, and the close goes on (for `drift:`, see Step 1).
 
 In a file that you read here, `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`.
@@ -107,6 +107,7 @@ goes above its first `###` heading.
 ## Step 3: Retrospective (short, in the doc)
 
 First read `.claude/workflow/{TICKET}-findings.md` if it is there: it holds what the review found.
+For each `differs:` line (what ran, but not as the plugin says) give the cause, or say that it is unknown.
 
 As-built has one `### Retrospective`, its last heading, below `### Accepted gaps` if that is there, at most ~15 lines. If there is one
 from an earlier close, extend it and never add a second. It says:
