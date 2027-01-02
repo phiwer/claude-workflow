@@ -76,7 +76,8 @@ Checks that every chunk of `/wf-build` has to pass before it is committed.
 - **`.claude/guardrails.json` exists:** don't ask. An existing `.claude/guardrails.json` is only reported, never changed.
 - **Otherwise,** where `{PLUGIN_ROOT}` is `${CLAUDE_PLUGIN_ROOT}`, read `${CLAUDE_PLUGIN_ROOT}/references/guardrails-setup.md`
   and prepare the proposal as it says. Ask one question that shows the proposed
-  checks and the protected, grow-only and shrink-only paths: "Use these", "Change them" or "No guardrails". After
+  checks, the protected, grow-only and shrink-only paths, and `freePaths`, which Claude may commit without a pass, with the
+  spec folder and the roadmap if there is one: "Use these", "Change them" or "No guardrails". After
   "Change them", take the changes and show the result.
 - **No check command found:** the question says so and asks for one.
 - **"No guardrails":** write nothing. The last message says that commits are not checked.
@@ -116,7 +117,8 @@ Do both in a first run, and name them in the last message:
 ## Later run
 
 1. List every setting with its value, the unset ones too, with their default: the seven keys above, any unknown key,
-   the guardrails (how many checks, or none), the ignore rule (does the command above succeed) and the permission rules
+   the guardrails (how many checks, or none, and the line to edit when `freePaths` does not cover `specDir` or the
+   `roadmapFile`, as in "Last message"), the ignore rule (does the command above succeed) and the permission rules
    (which are there).
 2. Ask: "Keep everything" or "Change something". "Keep everything" writes nothing at all: no file, no rule. Say that
    nothing changed, and stop.
@@ -142,7 +144,9 @@ Keep it short:
 - **Guardrails:** they are active once `.claude/guardrails.json` is committed, and CI should run the same checks and
   protect the same paths. When the docs check was left out: why, and how to add it by hand (in `guardrails-setup.md`).
   In every run, when an existing `.claude/guardrails.json` has a `--spec-dir` that differs from the chosen `specDir`,
-  name that line for the user to edit by hand.
+  name that line for the user to edit by hand. In every run, when its `freePaths` (default `docs/specs/**`) does not
+  cover the chosen `specDir` or the `roadmapFile`, show the `freePaths` line with what it has now and what is missing, for the user
+  to edit by hand and commit: until then, a commit of those files needs a pass.
 - **Gaps**, only those that exist. Name them, and don't offer to write anything:
   - No `AGENTS.md` or `CLAUDE.md` that names the build and test commands. Every subagent reads these files.
   - No architecture test, although the stack has a tool for it, such as ArchUnit for Java.

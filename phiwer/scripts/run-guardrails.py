@@ -36,6 +36,7 @@ import time
 CONFIG_PATH = ".claude/guardrails.json"
 PROJECT_CONFIG_PATH = ".claude/workflow/project-config.json"
 DEFAULT_SPEC_DIR = "docs/specs"
+DEFAULT_FREE_PATHS = (DEFAULT_SPEC_DIR + "/**",)
 RECORD_NAME = "phiwer-guardrails-pass.json"
 DROPPED_PREFIXES = (".claude/workflow/", ".claude/worktrees/")
 GIT_TIMEOUT = 60
@@ -183,8 +184,8 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _string_list(config, key):
-    value = config.get(key, [])
+def _string_list(config, key, default=()):
+    value = config.get(key, list(default))
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise GuardrailError(f"invalid config: {key} must be a list of strings")
     return value
@@ -234,6 +235,7 @@ def load_config(root, rev):
         "shrinkOnlyPaths": _string_list(config, "shrinkOnlyPaths"),
         "growOnlyPaths": _string_list(config, "growOnlyPaths"),
         "ruleFiles": _string_list(config, "ruleFiles"),
+        "freePaths": _string_list(config, "freePaths", DEFAULT_FREE_PATHS),
     }
 
 
@@ -247,8 +249,8 @@ def _inside_repo(value):
     return None if path in (".", "..") or path.startswith("../") else path
 
 
-def free_paths(root):
-    """(spec_dir, roadmap_file or None): what may be committed without a pass. A worktree without a
+def spec_dir(root):
+    """The folder of the specs, which says nothing about what needs a pass. A worktree without a
     project-config.json of its own uses the one of the main checkout."""
     common = os.path.join(root, git_text(["rev-parse", "--git-common-dir"], root))
     data = {}
@@ -263,19 +265,19 @@ def free_paths(root):
             break
     if not isinstance(data, dict):
         data = {}
-    return _inside_repo(data.get("specDir")) or DEFAULT_SPEC_DIR, _inside_repo(data.get("roadmapFile"))
+    return _inside_repo(data.get("specDir")) or DEFAULT_SPEC_DIR
 
 
 def guarded_globs(config):
     return config["protectedPaths"] + config["shrinkOnlyPaths"] + config["growOnlyPaths"]
 
 
-def is_free(path, free, config):
-    """Whether a changed file needs no pass. A file that the guardrails protect always needs one."""
-    spec_dir, roadmap = free
-    if path != roadmap and path != spec_dir and not path.startswith(spec_dir + "/"):
+def is_free(path, config):
+    """Whether a changed file needs no pass: one under freePaths. A file that the guardrails protect
+    always needs one."""
+    if path == CONFIG_PATH or not any(glob_match(g, path) for g in config["freePaths"]):
         return False
-    return path != CONFIG_PATH and not any(glob_match(g, path) for g in guarded_globs(config))
+    return not any(glob_match(g, path) for g in guarded_globs(config))
 
 
 def _commit_digest(root, path):
@@ -291,12 +293,11 @@ def _commit_digest(root, path):
     return [file_digest(root, path), executable]
 
 
-def commit_state(root):
-    """A digest of HEAD and of every changed file that is not free, or None when there is none. It
-    does not depend on what is staged."""
+def commit_state(root, every=False):
+    """A digest of HEAD and of every changed file that is not free, or with `every` of the free ones
+    too. None when there is no such file. It does not depend on what is staged."""
     config = load_config(root, "HEAD")
-    free = free_paths(root)
-    files = [p for p in sorted(changed_files(root)) if not is_free(p, free, config)]
+    files = [p for p in sorted(changed_files(root)) if every or not is_free(p, config)]
     if not files:
         return None
     state = [git_text(["rev-parse", "HEAD"], root), [[p, _commit_digest(root, p)] for p in files]]
@@ -325,15 +326,17 @@ def doc_ticket(text):
 
 
 def make_record(root, report):
-    """The record of a pass, or None when no changed file needs one. `ask` holds the files that failed
+    """The record of a pass, or None when nothing changed. `state` covers the files that need a pass,
+    and is None when there are none; `all` covers every changed file. `ask` holds the files that failed
     if neither the doc nor --allow let them change: the user is asked about them at the commit. A pass
     of chunk mode also names its ticket and chunk."""
-    state = commit_state(root)
-    if state is None:
+    everything = commit_state(root, every=True)
+    if everything is None:
         return None
     failures, _ = judge_paths(root, changed_files(root), None, [], "all", load_config(root, "HEAD"), set())
     ask = sorted({f["path"] for f in failures if f["kind"] in ("protected", "grow-only")})
-    record = {"version": 1, "state": state, "mode": report["mode"], "ask": ask}
+    record = {"version": 1, "state": commit_state(root), "all": everything, "mode": report["mode"],
+              "ask": ask}
     if report["mode"] == "chunk":
         doc_text = show_from_commit(root, report["base"], report["doc"], "doc")
         record.update({"ticket": doc_ticket(doc_text), "chunk": report["chunk"]})

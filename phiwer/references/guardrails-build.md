@@ -16,10 +16,11 @@ A refusal says what to do. Do that, or ask the user; never commit in another way
 - **A command of its own:** `git add -- <paths> && git commit -m "<message>"`, with a plain `-m` or
   `-F <file>`. Nothing else goes before the commit or after it: an assignment, `cat`, `head` or `&& git log` is refused too. So is
   any other option, such as `-a` or `--amend`.
-- **Every changed file in it:** `git add` names all that changed, also new and deleted files. Only the files that need no pass (the
-  specs and the roadmap) may be left out. If another file does not belong in the commit, ask the user.
-- **Only the doc or the ledger:** name the paths. Then no pass is needed, also with unfinished code in the tree:
-  `git add -- <paths> && git commit -m "<message>" -- <paths>`.
+- **Every changed file in it:** `git add` names all that changed, also new and deleted files. Only the files that need no pass,
+  those under `freePaths` in the config of `HEAD` (by default `docs/specs/**`), may be left out. If another file does not belong in the commit, ask the user.
+- **Only the doc or the ledger:** name the paths. Then no pass is needed when `freePaths` covers them, also with unfinished code in
+  the tree: `git add -- <paths> && git commit -m "<message>" -- <paths>`. Refused because the spec folder is not in `freePaths`? Ask
+  the user to add it in `.claude/guardrails.json` and to commit that in this branch, outside Claude.
 - **A chunk or a review fix:** only the implementer commits these, after a pass of chunk mode. Never write a
   `Workflow:` line yourself.
 - **Anything else before the first chunk**, such as leftover files: a pass of change mode, from

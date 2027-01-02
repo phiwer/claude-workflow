@@ -2,6 +2,23 @@
 
 Newest first. A new project can skip this page.
 
+## Coming from 7.9 or earlier
+
+From 7.10.0 the commit gate reads which files need no pass from `freePaths` in `.claude/guardrails.json`, no longer from `specDir` and
+`roadmapFile` in `project-config.json`. Without the key, only `docs/specs/**` is free. This matters only with guardrails, and only if you have
+another spec folder or a roadmap:
+
+1. Add both to `.claude/guardrails.json`. The list replaces the default, so always name the spec folder:
+
+   ```json
+   "freePaths": ["docs/specs/**", "ROADMAP.md"]
+   ```
+2. Commit it yourself, outside Claude.
+3. Merge that commit into each open branch, since the gate reads the list from the branch. Until then, a commit of those files needs a
+   pass there, and the spec of a stopped chunk can't be committed next to its unfinished code.
+
+If a build is under way, a chunk that passed but is not committed yet has to be checked again after the update.
+
 ## Coming from 7.6 or earlier
 
 From 7.7.0 a phase command picks [the model](phases.md#the-model-of-each-phase): `/wf-design` and `/wf-discover` Opus,
