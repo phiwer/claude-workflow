@@ -1,6 +1,7 @@
 """Tests for ticket.py: each runs the script as a subprocess in a temporary git repository."""
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,8 @@ def doc(status="approved", ticks="  ", ticket="CW-5", review="", rows=None, as_b
             f"## Gates\n- [x] 1. Problem\n\n## As-built\n{as_built}")
 
 
-class TicketTests(unittest.TestCase):
+class TicketCase(unittest.TestCase):
+    """A temporary repository and the script."""
 
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="ticket-test-"))
@@ -76,12 +78,12 @@ class TicketTests(unittest.TestCase):
         return result.stdout.decode("utf-8").splitlines()
 
     def state(self, *args, cwd=None):
-        """The output as a dict, with the `copy:` lines as a list."""
-        found = {"copy": []}
+        """The output as a dict, with the `copy:` and `hint:` lines as lists."""
+        found = {"copy": [], "hint": []}
         for line in self.lines(*(args or ("CW-5",)), cwd=cwd):
             key, _, value = line.partition(": ")
-            if key == "copy":
-                found["copy"].append(value)
+            if key in ("copy", "hint"):
+                found[key].append(value)
             else:
                 self.assertNotIn(key, found)
                 found[key] = value
@@ -89,6 +91,15 @@ class TicketTests(unittest.TestCase):
 
     def assert_state(self, state, following, found):
         self.assertEqual((state, following), (found.get("state"), found.get("next")), found)
+
+    def follow(self, found, cwd=None, codes=(0,)):
+        """Run the command of `next:`, as the user would."""
+        done = subprocess.run(found["next"], shell=True, cwd=cwd or self.repo, env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertIn(done.returncode, codes, (found["next"], done.stdout.decode()))
+
+
+class TicketTests(TicketCase):
 
     # tests
 
@@ -359,8 +370,11 @@ class TicketTests(unittest.TestCase):
         self.chunk(1, other)
         shutil.rmtree(other)
         found = self.state()
-        self.assert_state("approved", "/wf-build CW-5", found)
-        self.assertEqual(self.repo, found["worktree"])
+        self.assert_state("elsewhere", f"git worktree remove {other} && git switch cw-5", found)
+        self.assertEqual(("building", f"approved in {self.repo}"), (found["branch state"], found["here"]))
+        self.assertEqual([f"worktree {other} is missing: deleted, moved or not mounted?"], found["hint"])
+        self.follow(found)
+        self.assert_state("building", "/wf-build CW-5", self.state())
 
     def test_ac14_unmerged_file(self):
         self.write(LIVE, doc())
@@ -428,6 +442,410 @@ class TicketTests(unittest.TestCase):
         before = snapshot()
         self.assert_state("approved", "/wf-build CW-5", self.state())
         self.assertEqual(before, snapshot())
+
+
+class BranchTests(TicketCase):
+    """Copies of the doc on branches that no worktree has checked out (CW-37)."""
+
+    # helpers
+
+    def on_branch(self, name, *steps, start="main", back="main"):
+        """Make a branch with these steps and go back to the other one."""
+        self.git("switch", "-q", "-c", name, start)
+        for step in steps:
+            step()
+        self.git("switch", "-q", back)
+
+    def add_doc(self, *args, **kwargs):
+        self.write(LIVE, doc(*args, **kwargs))
+        return self.commit("CW-5 Doc")
+
+    def archive(self, repo=None, message="CW-5 Close"):
+        os.makedirs(os.path.join(repo or self.repo, os.path.dirname(ARCHIVED)), exist_ok=True)
+        self.git("mv", LIVE, ARCHIVED, cwd=repo)
+        self.write(ARCHIVED, doc("built", "xx"), repo)
+        return self.commit(message, repo)
+
+    def squash(self, branch, message="Squashed"):
+        self.git("merge", "-q", "--squash", branch)
+        return self.commit(message)
+
+    def remote(self, name="origin"):
+        """A bare remote with the branches of the repo, which is then fetched."""
+        path = os.path.join(self.tmp, f"{name}.git")
+        self.git("init", "-q", "--bare", "-b", "main", path)
+        self.git("remote", "add", name, path)
+        self.git("push", "-q", name, "--all")
+        return path
+
+    def config(self, **values):
+        self.write(".claude/workflow/project-config.json", json.dumps(values))
+        self.write(".git/info/exclude", ".claude/\n")
+
+    # tests
+
+    def test_cw37_ac1_a_doc_that_is_only_on_a_branch(self):
+        self.on_branch("cw-5", self.add_doc)
+        self.assertEqual(["ticket: CW-5", f"doc: {LIVE}", "branch: cw-5", "state: elsewhere",
+                          "branch state: approved", "next: git switch cw-5"], self.lines("CW-5"))
+        self.follow(self.state())
+        self.assert_state("approved", "/wf-build CW-5", self.state())
+
+    def test_cw37_ac2_a_branch_that_is_ahead_and_here(self):
+        self.add_doc()
+        self.on_branch("cw-5", lambda: self.chunk(1))
+        found = self.state()
+        self.assert_state("elsewhere", "git switch cw-5", found)
+        self.assertEqual(("building", f"approved in {self.repo}"), (found["branch state"], found["here"]))
+        for args in (("--here", "CW-5"), ("CW-5", "--here")):
+            with self.subTest(args):
+                here = self.state(*args)
+                self.assert_state("approved", "/wf-build CW-5", here)
+                self.assertEqual([], here["hint"])
+        self.write(LIVE, doc(as_built="Changed\n"))
+        self.assertEqual([f"uncommitted changes in {self.repo}/{LIVE}"], self.state()["hint"])
+
+    def test_cw37_a_branch_that_is_behind_or_equal_does_not_matter(self):
+        self.git("branch", "before")
+        self.add_doc()
+        self.git("branch", "equal")
+        self.on_branch("unrelated", lambda: self.commit("Other"))
+        self.chunk(1)
+        found = self.state()
+        self.assert_state("building", "/wf-build CW-5", found)
+        self.assertEqual([], found["hint"])
+
+    def test_cw37_ac3_a_remote_branch(self):
+        self.on_branch("cw-5", self.add_doc)
+        self.remote()
+        self.git("branch", "-q", "-D", "cw-5")
+        found = self.state()
+        self.assert_state("elsewhere", "git switch cw-5", found)
+        self.assertEqual(("origin/cw-5", "approved"), (found["branch"], found["branch state"]))
+        self.follow(found)
+        self.assert_state("approved", "/wf-build CW-5", self.state())
+
+    def test_cw37_ac3_a_worktree_behind_its_remote_branch(self):
+        self.add_doc()
+        other = self.worktree("cw 5", "-b", "cw-5")
+        self.chunk(1, other)
+        self.remote()
+        self.git("reset", "-q", "--hard", "HEAD~1", cwd=other)
+        for tag in (False, True):
+            with self.subTest(tag=tag):
+                name = "refs/remotes/origin/cw-5" if tag else "origin/cw-5"
+                if tag:
+                    self.git("tag", "origin/cw-5", "main")
+                found = self.state()
+                self.assert_state("elsewhere", f"git -C '{other}' merge --ff-only {name}", found)
+        self.commit("Only here", other)
+        apart = self.state(cwd=other)
+        self.assert_state("approved", "/wf-build CW-5", apart)
+        self.assertEqual(["another copy is on origin/cw-5"], apart["hint"])
+        self.git("reset", "-q", "--hard", "HEAD~1", cwd=other)
+        self.follow(found)
+        self.assert_state("building", "/wf-build CW-5", self.state())
+
+    def test_cw37_ac3_no_fast_forward_and_no_copy_checked_out(self):
+        self.on_branch("cw-5", self.add_doc)
+        self.remote()
+        self.git("branch", "-q", "-D", "cw-5")
+        other = self.worktree("cw-5", "--no-track", "-b", "cw-5", "main")
+        self.commit("Only here", other)
+        found = self.state()
+        self.assert_state("unclear", "ask the user", found)
+        self.assertEqual([f"origin/cw-5:{LIVE}"], found["copy"])
+
+    def test_cw37_a_remote_branch_that_two_remotes_or_a_tag_have(self):
+        self.on_branch("cw-5", self.add_doc)
+        self.remote("one")
+        self.git("branch", "-q", "-D", "cw-5")
+        self.git("tag", "cw-5", "main")
+        track = "git switch --track one/cw-5"
+        self.assert_state("elsewhere", track, self.state())
+        self.git("tag", "-d", "cw-5")
+        self.git("remote", "add", "two", os.path.join(self.tmp, "one.git"))
+        self.git("fetch", "-q", "two")
+        self.assert_state("elsewhere", track, self.state())
+        self.config(worktreesEnabled=True)
+        found = self.state()
+        self.assert_state("elsewhere", "git worktree add --track -b cw-5 .claude/worktrees/cw-5 one/cw-5", found)
+        self.follow(found)
+        self.assert_state("approved", "/wf-build CW-5", self.state())
+
+    def test_cw37_a_ref_of_no_remote(self):
+        self.on_branch("cw-5", self.add_doc)
+        self.git("update-ref", "refs/remotes/pr/5", "cw-5")
+        self.git("branch", "-q", "-D", "cw-5")
+        found = self.state()
+        self.assert_state("elsewhere", "git switch -c 5 pr/5", found)
+        self.follow(found)
+        self.assert_state("approved", "/wf-build CW-5", self.state())
+
+    def test_cw37_ac4_a_branch_that_diverged(self):
+        self.add_doc()
+        self.on_branch("cw-5", lambda: self.chunk(1))
+        self.git("branch", "same", "cw-5")
+        self.write(LIVE, doc(ticks=" x"))
+        self.commit("Tick")
+        found = self.state()
+        self.assert_state("building", "/wf-build CW-5", found)
+        self.assertEqual(["another copy is on cw-5"], found["hint"])
+        self.assertEqual(["hint: another copy is on cw-5", "next: /wf-build CW-5"], self.lines("CW-5")[-2:])
+
+    def test_cw37_ac4_two_branches_ahead_that_diverged(self):
+        self.add_doc()
+        self.on_branch("cw-5", lambda: self.chunk(1))
+        self.on_branch("other", lambda: self.chunk(2))
+        found = self.state()
+        self.assert_state("approved", "/wf-build CW-5", found)
+        self.assertEqual(["another copy is on cw-5", "another copy is on other"], found["hint"])
+
+    def test_cw37_diverged_branches_without_a_copy_that_is_checked_out(self):
+        self.on_branch("cw-5", self.add_doc)
+        self.on_branch("one", lambda: self.chunk(1), start="cw-5")
+        self.on_branch("two", lambda: self.chunk(2), start="cw-5")
+        found = self.state()
+        self.assert_state("unclear", "ask the user", found)
+        self.assertEqual(([f"one:{LIVE}", f"two:{LIVE}"], []), (found["copy"], found["hint"]))
+        self.assert_state("none", "/wf-design CW-5", self.state("CW-5", "--here"))
+
+    def test_cw37_a_branch_that_merged_diverged_copies(self):
+        self.add_doc()
+        other = self.worktree("cw-5")
+        self.chunk(1, other)
+        self.write(LIVE, doc(ticks=" x"))
+        self.commit("Tick")
+        self.assert_state("unclear", "ask the user", self.state())
+        self.git("branch", "both", "cw-5")
+        third = self.worktree("third", "both")
+        self.git("merge", "-q", "-m", "Merge", "main", cwd=third)
+        self.git("worktree", "remove", third)
+        self.chunk(3, self.worktree("fourth", "both"))
+        self.git("worktree", "remove", os.path.join(self.tmp, "fourth"))
+        found = self.state()
+        self.assert_state("elsewhere", "git switch both", found)
+        self.assertEqual("built", found["branch state"])
+        self.assertNotIn("here", found)
+
+    def test_cw37_two_docs_in_one_folder_and_branches(self):
+        second = LIVE.replace("state", "again")
+        self.write(second, doc())
+        self.add_doc()
+        self.on_branch("cw-5", lambda: (self.git("rm", "-q", second), self.commit("CW-5 One doc")))
+        found = self.state()
+        self.assert_state("elsewhere", "git switch cw-5", found)
+        self.assertNotIn("here", found)
+        self.assert_state("unclear", "ask the user", self.state("CW-5", "--here"))
+        self.on_branch("twins", lambda: (self.write(second, doc()), self.commit("CW-5 Two")), start="cw-5")
+        found = self.state()
+        self.assert_state("unclear", "ask the user", found)
+        self.assertEqual([f"twins:{second}", f"twins:{LIVE}"], found["copy"][-2:])
+
+    def test_cw37_ac5_both_closed(self):
+        self.add_doc("built", "xx")
+        self.archive()
+        self.on_branch("cw-5", lambda: (self.write(ARCHIVED, doc("built", "xx", as_built="More\n")),
+                                        self.commit("CW-5 Learn")))
+        found = self.state()
+        self.assert_state("closed", "nothing", found)
+        self.assertEqual((self.repo, []), (found["worktree"], found["hint"]))
+        self.on_branch("again", lambda: (self.git("mv", ARCHIVED, LIVE), self.add_doc()), start="cw-5")
+        found = self.state()
+        self.assert_state("elsewhere", "git switch again", found)
+        self.assertEqual(f"closed in {self.repo}", found["here"])
+
+    def closed_worktree(self):
+        other = self.worktree("cw-5")
+        self.write(LIVE, doc(), other)
+        self.commit("CW-5 Doc", other)
+        self.chunk(1, other)
+        self.chunk(2, other)
+        self.archive(other)
+        self.write("AGENTS.md", "- [GIT-1] A rule\n", other)
+        self.commit("CW-5 Rule", other)
+        return other
+
+    def test_cw37_ac6_a_closed_ticket_that_was_squashed(self):
+        self.closed_worktree()
+        self.squash("cw-5")
+        self.assert_state("closed", "nothing", self.state())
+        self.write("AGENTS.md", "- [GIT-1] Another rule\n")
+        self.write(ARCHIVED, doc("built", "xx", as_built="Later\n"))
+        self.commit("Edit")
+        found = self.state()
+        self.assert_state("closed", "nothing", found)
+        self.assertEqual((self.repo, []), (found["worktree"], found["hint"]))
+        self.git("worktree", "remove", os.path.join(self.tmp, "cw-5"))
+        found = self.state()
+        self.assert_state("closed", "nothing", found)
+        self.assertEqual([], found["hint"])
+
+    def test_cw37_ac6_a_closed_ticket_that_was_rebased(self):
+        self.closed_worktree()
+        self.commit("Unrelated")
+        self.git("cherry-pick", "--allow-empty", "main..cw-5")
+        found = self.state()
+        self.assert_state("closed", "nothing", found)
+        self.assertEqual([], found["hint"])
+
+    def test_cw37_an_old_branch_of_a_squashed_ticket_gives_no_hint(self):
+        self.on_branch("old", self.add_doc)
+        self.on_branch("cw-5", lambda: self.chunk(1), lambda: self.chunk(2), self.archive, start="old")
+        self.squash("cw-5")
+        found = self.state()
+        self.assert_state("closed", "nothing", found)
+        self.assertEqual([], found["hint"])
+
+    def test_cw37_ac8_only_the_design_was_squashed(self):
+        other = self.worktree("cw-5")
+        for text in (doc("draft"), doc()):
+            self.write(LIVE, text, other)
+            self.commit("CW-5 Doc", other)
+        self.squash("cw-5")
+        self.chunk(1, other)
+        found = self.state()
+        self.assert_state("building", "/wf-build CW-5", found)
+        self.assertEqual(other, found["worktree"])
+        self.git("worktree", "remove", other)
+        self.assert_state("elsewhere", "git switch cw-5", self.state())
+
+    def test_cw37_ac10_equal_copies_on_branches(self):
+        self.git("switch", "-q", "-c", "work")
+        self.on_branch("a", self.add_doc, back="work")
+        self.remote()
+        self.git("branch", "-q", "-D", "a")
+        self.assertEqual("origin/a", self.state()["branch"])
+        for name in ("z", "x/cw-55", "x/cw-5", "main"):
+            with self.subTest(name):
+                self.git("branch", "-q", "-f", name, "origin/a")
+                expected = "z" if name == "x/cw-55" else name
+                if name == "x/cw-55":
+                    self.git("branch", "-q", "-m", "z", "b")
+                    expected = "b"
+                self.assert_state("elsewhere", f"git switch {expected}", self.state())
+
+    def test_cw37_ac12_a_broken_link(self):
+        self.add_doc()
+        self.write("docs/specs/cw/cw-6-other.md", doc(ticket="CW-6"))
+        self.commit("CW-6 Doc")
+        for name, text in (("gone", None), ("wrong", "gitdir: /nowhere\n")):
+            with self.subTest(name):
+                other = self.worktree(f"it's {name}", "-b", name)
+                self.chunk(1, other)
+                link = os.path.join(other, ".git")
+                os.remove(link)
+                if text:
+                    with open(link, "w", encoding="utf-8") as handle:
+                        handle.write(text)
+                found = self.state("CW-6")
+                self.assert_state("approved", "/wf-build CW-6", found)
+                self.assertEqual([f"cannot read worktree {other}"], found["hint"])
+                found = self.state()
+                self.assert_state("elsewhere", f"git worktree repair {shlex.quote(other)}", found)
+                self.follow(found, codes=(0, 1))  # git exits 1 for the link that it found broken, and repairs it
+                found = self.state()
+                self.assert_state("building", "/wf-build CW-5", found)
+                self.assertEqual((other, []), (found["worktree"], found["hint"]))
+                self.git("worktree", "remove", other)
+                self.git("branch", "-D", name)
+
+    def test_cw37_ac12_a_missing_folder(self):
+        self.add_doc()
+        other = self.worktree("cw-5")
+        self.chunk(1, other)
+        reader = self.worktree("reader", "--detach", "main")
+        self.git("worktree", "lock", other)
+        shutil.rmtree(other)
+        hint = [f"worktree {other} is missing: deleted, moved or not mounted?"]
+        found = self.state()
+        self.assert_state("elsewhere", "ask the user", found)
+        self.assertEqual(hint, found["hint"])
+        found = self.state("CW-7")
+        self.assert_state("none", "/wf-design CW-7", found)
+        self.assertEqual(hint, found["hint"])
+        self.git("worktree", "unlock", other)
+        found = self.state(cwd=reader)
+        self.assert_state("elsewhere", f"git -C {self.repo} worktree remove {other} && "
+                                       f"git -C {self.repo} switch cw-5", found)
+        self.follow(found, cwd=reader)
+        self.assertEqual(self.repo, self.state()["worktree"])
+
+    def test_cw37_ac12_a_missing_folder_with_worktrees_enabled(self):
+        self.config(worktreesEnabled=True)
+        self.add_doc()
+        place = os.path.join(self.repo, ".claude", "worktrees", "cw-5")
+        self.git("worktree", "add", "-q", "-b", "cw-5", place)
+        self.chunk(1, place)
+        self.git("tag", "cw-5", "main")
+        shutil.rmtree(place)
+        found = self.state()
+        self.assert_state("elsewhere", f"git worktree remove {place} && "
+                                       "git worktree add .claude/worktrees/cw-5 cw-5", found)
+        self.follow(found)
+        found = self.state()
+        self.assert_state("building", "/wf-build CW-5", found)
+        self.assertEqual((place, "cw-5"), (found["worktree"], found["branch"]))
+
+    def test_cw37_worktrees_enabled(self):
+        self.config(worktreesEnabled=True)
+        self.on_branch("x-5", self.add_doc)
+        self.write("docs/x.md", "x\n")
+        below = os.path.join(self.repo, "docs")
+        add = "worktree add .claude/worktrees/cw-5"
+        self.assert_state("elsewhere", f"git {add} x-5", self.state())
+        self.assert_state("elsewhere", f"git -C {self.repo} {add} x-5", self.state(cwd=below))
+        self.git("worktree", "add", "-q", "-b", "y", os.path.join(self.repo, ".claude/worktrees/cw-5"))
+        found = self.state()
+        self.assert_state("elsewhere", f"git {add}-2 x-5", found)
+        self.follow(found)
+        self.assert_state("approved", "/wf-build CW-5", self.state())
+
+    def test_cw37_ac13_commits_without_a_spec(self):
+        self.commit("fix: CW-5 x")
+        self.commit("CW-55 y\n\nAfter CW-5")
+        self.commit("XCW-5 z")
+        self.assertEqual("1", self.state().get("commits"))
+        self.on_branch("other", lambda: self.commit("CW-5: y"))
+        self.assertEqual(["ticket: CW-5", "state: none", "commits: 2", "next: /wf-design CW-5"], self.lines("CW-5"))
+        self.assertEqual("1", self.state("CW-5", "--here").get("commits"))
+        self.assertNotIn("commits", self.state("CW-7"))
+
+    def test_cw37_the_spec_dir_of_the_main_checkout(self):
+        self.config(specDir="specs")
+        path = "specs/cw/cw-5-state.md"
+        self.on_branch("cw-5", lambda: (self.write(path, doc()), self.commit("Doc")))
+        self.assertEqual(path, self.state().get("doc"))
+
+    def test_cw37_a_doc_of_another_ticket_on_a_branch(self):
+        self.on_branch("cw-55", lambda: (self.write(LIVE, doc(ticket="CW-55")), self.commit("CW-55 Doc")))
+        self.assert_state("none", "/wf-design CW-5", self.state())
+
+    def test_cw37_a_branch_whose_doc_cannot_be_judged(self):
+        self.on_branch("cw-5", lambda: self.add_doc("paused"))
+        found = self.state()
+        self.assert_state("unclear", "ask the user", found)
+        self.assertIn("paused", found["reason"])
+        self.assertEqual([f"cw-5:{LIVE}"], found["copy"])
+
+    def test_cw37_git_calls_do_not_grow_with_the_branches(self):
+        def calls():
+            trace = os.path.join(self.tmp, "trace")
+            self.env["GIT_TRACE2_EVENT"] = trace
+            self.state()
+            del self.env["GIT_TRACE2_EVENT"]
+            with open(trace, encoding="utf-8") as handle:
+                count = handle.read().count('"event":"start"')
+            os.remove(trace)
+            return count
+
+        self.add_doc()
+        for number in (1, 2):
+            self.on_branch(f"b{number}", lambda: self.chunk(1))
+        before = calls()
+        for number in range(3, 15):
+            self.on_branch(f"b{number}", lambda: self.chunk(1))
+        self.assertEqual(before, calls())
 
 
 if __name__ == "__main__":
