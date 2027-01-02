@@ -317,6 +317,7 @@ bytes and `wf-build/SKILL.md` at 9,000, and both are full: shorten other sentenc
 - [x] Chunk 2: Copies on branches (attempts: 2)
 - [x] Chunk 3: Merged by squash, clean-up without a spec
 - [x] Chunk 4: Skills and guide (attempts: 2)
+- Build review: CLEAN after 2 pass(es) on 130df32a299e1942d0c4d0364b801e88eb2bd11c..afdd09c; `python3 .github/run-tests.py`, `python3 phiwer/scripts/check-docs.py --spec-dir docs/specs` green; main: merged 130df32; guardrails: PASS
 
 ## As-built
 
