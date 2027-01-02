@@ -228,7 +228,7 @@ when the ticket starts; a small ticket has no spec in the repo.
   and `_breakdown()` can count in the same pass may get a column, such as the bytes of command output that the main
   session of a design read (2.7 MB in eleven designs), by which CW-27 can be judged. CW-25 then removes the sentence tests
   that a fact covers. Needs CW-38.
-- [ ] **CW-40** (small): no two tickets take the same version. A spec names its version when it is designed, and tickets
+- [x] **CW-40** (small): no two tickets take the same version. A spec names its version when it is designed, and tickets
   are built side by side: 7.2.0 (CW-16, CW-21), 7.4.0 (CW-19, CW-22) and 7.5.0 (CW-19, CW-24) were each taken twice on
   2027-01-01 and set by hand in a merge, and CW-23 was designed as 7.6.0 and released as 7.8.0.
   `.github/workflows/test.yml` runs on `push` only, so a branch that was green stays green when `main` moves: two branches
