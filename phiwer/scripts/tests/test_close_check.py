@@ -168,9 +168,20 @@ class CloseCheckTests(unittest.TestCase):
         self.commit("Docs", tree)
         self.assertEqual("none", self.one("drift", cwd=tree))
         self.write("src/b.py", root=tree)
-        self.write("docs/specs/token-ledger/CW-6.csv", root=tree)
         self.commit("Later", tree)
-        self.assertEqual("docs/specs/token-ledger/CW-6.csv, src/b.py", self.one("drift", cwd=tree))
+        self.assertEqual("src/b.py", self.one("drift", cwd=tree))
+
+    def test_cw38_ac9_a_ledger_of_another_ticket_is_no_drift(self):
+        tree = self.built()
+        before = self.facts(tree)
+        self.write("docs/specs/token-ledger/CW-6.csv", root=tree)
+        self.commit("Ledgers", tree)
+        facts = self.facts(tree)
+        for key in ("drift", "diff", "not in the Chunks table"):
+            self.assertEqual(before[key], facts[key])
+        self.write("docs/specs/token-ledger-notes.csv", root=tree)
+        self.commit("Notes", tree)
+        self.assertEqual("docs/specs/token-ledger-notes.csv", self.one("drift", cwd=tree))
 
     def test_ac2_not_reviewed(self):
         self.built(review=False)
@@ -299,7 +310,10 @@ class CloseCheckTests(unittest.TestCase):
                  (["wf-design", "wf-build", "wf-close"], "wf-design, wf-build, wf-close; missing: none", "wf-close-s2"),
                  (["wf-build", "wf-close", "wf-close-s2"], "wf-build, wf-close, wf-close-s2; missing: wf-design",
                   "wf-close-s3"),
-                 (["wf-close-s2"], "wf-close-s2; missing: wf-design, wf-build", "wf-close-s3")]
+                 (["wf-close-s2"], "wf-close-s2; missing: wf-design, wf-build", "wf-close-s3"),
+                 (["wf-design", "wf-design-tail", "wf-build-tail", "wf-close", "wf-close-tail", "wf-close-s2-tail",
+                   "ALL_PHASES_TOTAL"], "wf-design, wf-close; missing: wf-build", "wf-close-s2"),
+                 (["wf-design-tail"], "none; missing: wf-design, wf-build", "wf-close")]
         for phases, ledger, key in cases:
             with self.subTest(phases):
                 self.write(LEDGER, header + "".join(f"t,CW-5,{phase}\n" for phase in phases), tree)
@@ -394,7 +408,7 @@ class CloseCheckTests(unittest.TestCase):
                 ("c4/a.mmd", "commit.txt", "findings.md", "guardrails.json", "guardrails-2.json")]
         gone[0] = os.path.dirname(gone[0])
         gone.append(self.write(".claude/workflow/CW-5-commit.txt"))
-        context = self.write(".claude/workflow/CW-5-context.json", "{}")
+        old_context = self.write(".claude/workflow/CW-5-context.json", "{}")
         kept = self.write(".claude/workflow/CW-5-pr.md")
         unknown = self.write(".claude/workflow/CW-5-notes.md", root=tree)
         other = self.write(".claude/workflow/CW-50-commit.txt")
@@ -405,45 +419,31 @@ class CloseCheckTests(unittest.TestCase):
 
         code, lines = self.run_script("CW-5", "--cleanup")
         self.assertEqual(0, code, lines)
-        self.assertEqual(sorted([f"deleted: {path}" for path in gone + [context]] + [f"kept: {kept}",
-                                f"unknown: {unknown}"]), sorted(lines[:-2]))
-        self.assertEqual([False] * 8, [os.path.lexists(path) for path in gone + [context]])
-        self.assertEqual([True] * 4, [os.path.exists(path) for path in (kept, unknown, other, outside)])
+        self.assertEqual(sorted([f"deleted: {path}" for path in gone] + [f"kept: {kept}", f"unknown: {unknown}",
+                                f"unknown: {old_context}"]), sorted(lines[:-2]))
+        self.assertEqual([False] * 7, [os.path.lexists(path) for path in gone])
+        self.assertEqual([True] * 5, [os.path.exists(path) for path in (kept, unknown, old_context, other, outside)])
 
         code, lines = self.run_script("CW-5", "--cleanup", "--pr-open", cwd=tree)
-        self.assertEqual((0, [f"deleted: {kept}", f"unknown: {unknown}"]), (code, lines[:-2]))
+        self.assertEqual((0, sorted([f"deleted: {kept}", f"unknown: {unknown}", f"unknown: {old_context}"])),
+                         (code, sorted(lines[:-2])))
 
     def test_ac8_a_linked_folder_is_not_followed(self):
         self.closed()
         outside = self.write("outside/CW-5-commit.txt", root=self.tmp)
         os.makedirs(os.path.join(self.repo, ".claude"))
         os.symlink(os.path.dirname(outside), os.path.join(self.repo, ".claude/workflow"))
-        context = self.write("outside/CW-5-context.json", "{}", self.tmp)
-        there = self.write(".claude/workflow/CW-5-context.json", "{}", os.path.join(self.tmp, "cw-5"))
-        shared = self.write(".git/phiwer-workflow/CW-5-context.json", "{}")
         code, lines = self.run_script("CW-5", "--cleanup")
-        linked = f"{self.repo}/.claude/workflow"
-        self.assertEqual((0, sorted([f"kept: {linked}/CW-5-commit.txt", f"kept: {linked}/CW-5-context.json",
-                                     f"deleted: {there}", f"deleted: {shared}"])), (code, sorted(lines[:-2])))
-        self.assertEqual([True, True, False, False],
-                         [os.path.exists(path) for path in (outside, context, there, shared)])
+        self.assertEqual((0, [f"kept: {self.repo}/.claude/workflow/CW-5-commit.txt"]), (code, lines[:-2]))
+        self.assertTrue(os.path.exists(outside))
 
     def test_ac8_a_link_to_the_folder_of_another_checkout_adds_nothing(self):
         tree = self.closed()
         path = self.write(".claude/workflow/CW-5-commit.txt", root=tree)
         os.makedirs(os.path.join(self.repo, ".claude"))
         os.symlink(os.path.dirname(path), os.path.join(self.repo, ".claude/workflow"))
-        context = self.write(".claude/workflow/CW-5-context.json", "{}", tree)
         code, lines = self.run_script("CW-5", "--cleanup")
-        self.assertEqual((0, [f"deleted: {path}", f"deleted: {context}"]), (code, lines[:-2]))
-
-    def test_ac8_a_link_to_the_shared_folder_of_the_contexts(self):
-        self.closed()
-        context = self.write(".git/phiwer-workflow/CW-5-context.json", "{}")
-        os.makedirs(os.path.join(self.repo, ".claude"))
-        os.symlink(os.path.dirname(context), os.path.join(self.repo, ".claude/workflow"))
-        code, lines = self.run_script("CW-5", "--cleanup")
-        self.assertEqual((0, [f"deleted: {context}"]), (code, lines[:-2]))
+        self.assertEqual((0, [f"deleted: {path}"]), (code, lines[:-2]))
 
     def test_ac6_merged_and_stale_worktrees(self):
         tree = self.closed()
@@ -522,7 +522,6 @@ class CloseCheckTests(unittest.TestCase):
     def test_ac9_a_file_that_cannot_be_deleted(self):
         tree = self.closed()
         stuck = self.write(".claude/workflow/CW-5-commit.txt")
-        context = self.write(".claude/workflow/CW-5-context.json", "{}")
         gone = self.write(".claude/workflow/CW-5-findings.md", root=tree)
         folder = os.path.dirname(stuck)
         os.chmod(folder, 0o500)
@@ -531,7 +530,6 @@ class CloseCheckTests(unittest.TestCase):
         self.assertEqual(1, code, lines)
         self.assertIn(f"could not delete: {stuck}: Permission denied", lines)
         self.assertIn(f"deleted: {gone}", lines)
-        self.assertTrue(any(line.startswith(f"could not delete: {context}: ") for line in lines), lines)
 
 
 if __name__ == "__main__":

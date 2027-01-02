@@ -130,24 +130,38 @@ shared rules live in `phiwer/references/jira.md`.
 ## Token ledger
 
 Each session (design, build, close, and any resumed `-s2`, `-s3` sessions) records its token
-usage — main session **plus every subagent it spawned** — into a temporary file in
-`phiwer-workflow/` in git's common folder (`.git`), shared by all worktrees, which `/wf-close` deletes
-(`/wf-discover` keeps its file in `.claude/workflow/`), and a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
+usage — main session **plus every subagent it spawned** — as a row in `{specDir}/token-ledger/{TICKET}.csv`. Next to that `scope=phase` row, the ledger gets one
 `main` row per model and effort the session ran on and one `subagent` row per agent type,
 model and effort (dispatch count, outcomes, tokens by type), so models can be compared per
 role. The outcomes of the critic are its findings, added up over its dispatches, such as `Blocker:1;Major:3`. Each row names the
-version of the plugin that ran in `plugin_version`; rows from before 7.11.0 leave it empty. `/wf-close` shows an all-phases total and writes a final `ALL_PHASES_TOTAL`
-ledger row. The ledger is one file per ticket so that branches working on different tickets
-never edit the same file; read it all by globbing the directory. Versions before 2.10 kept a
+version of the plugin that ran in `plugin_version`; rows from before 7.11.0 leave it empty. `/wf-close` shows the sum of all phases, and writes no row for it.
+The ledger is one file per ticket; read it all by globbing the directory. Versions before 2.10 kept a
 single `{specDir}/TOKEN_LEDGER.csv`, which is no longer written; convert it with
 `record-token-usage.py --mode split --ledger {specDir}/TOKEN_LEDGER.csv --ledger-dir
 {specDir}/token-ledger` and delete it. Commit the ledger: it is the only durable, cross-feature record
 of what each ticket cost and who ran it. Best-effort: if the helper
 (`scripts/record-token-usage.py`) is missing, the session proceeds without recording.
 
-A small ticket is recorded just before its commit, unless you say not to. Its phase
-is `small`, and it has no `ALL_PHASES_TOTAL` row, since no `/wf-close` runs.
+**The last steps of a phase** come after its record, since the commit has to hold the row. The next record, of any ticket, adds
+them as a row `<phase>-tail`: a build adds the end of the design, and the next ticket adds the end of a close.
 
-A session that runs several phases counts each response once, for the first phase that recorded it.
+- **A pull request can hold ledger rows of another ticket.** The skills commit every ledger that the record names.
+- **The end of a close stays uncounted** until someone records on the same machine, on a branch that has the merged ledger, while
+  Claude Code still has the transcript.
+- **`/wf-discover` adds no tails,** because it commits nothing.
+
+**Each response counts once,** also when a session runs several phases or tickets. Every row names its `session` and, in
+`counted_until`, the time of the last response that it counted; the next record of that session starts there. The script looks
+this up in the ledgers of every worktree and of all local and remote-tracking branches. So session ids are in git. Run
+`/clear` between two tickets, or work near the border can count for the wrong one.
+
+**A merge conflict in a ledger** is possible when two branches add rows to the same file. Keep the rows of both sides, and a row that
+stands in both only once.
+
+**To add up ledgers yourself,** sum `phase_total`. Ledgers from before 7.14.0 can also have rows with the phase
+`ALL_PHASES_TOTAL`, which repeat the sum of the others: leave those out.
+
+A small ticket is recorded just before its commit, unless you say not to. Its phase is `small`.
+
 Before 5.1.0 every phase counted the whole session again, so older ledgers are too high for tickets
 whose phases shared a session.

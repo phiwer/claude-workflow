@@ -226,11 +226,12 @@ Without a roadmap, the tasks stay in the doc only. Set the doc's `status: conclu
    ```bash
    TU="${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py"
    if [ -f "$TU" ]; then
-     python3 "$TU" --phase {phase-key} --context "{GIT_MAIN_ROOT}/.claude/workflow/discovery-{slug}.context.json" --ledger-dir "{specDir}/token-ledger" --ticket "discovery-{slug}"
+     python3 "$TU" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "discovery-{slug}" --no-tails
    else
      echo "token-usage: script not found, skipping (best-effort)"
    fi
    ```
+   `--no-tails` leaves the last steps of earlier sessions to a phase that commits the ledgers.
    Also do this before suggesting the user continue the discovery in a fresh session.
 2. **Do not commit.** List every file written or changed this session (snapshot, diagram
    sources/SVG/PNG, roadmap) so the user can commit them.

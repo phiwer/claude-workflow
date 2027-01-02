@@ -45,12 +45,11 @@ looked. Then finish it here, and use none of this skill's other steps:
    and item 2 did not do it. On the
    default branch, ask first whether to create a branch, as in "Commit the design" in Step 3.
    **Tokens,** unless the user said not to: run this just before the commit, in one Bash call, and put
-   `{specDir}/token-ledger/{TICKET}.csv` in it. With guardrails, when the ledger is not under `freePaths`, run the
-   command of item 2 once more after recording; otherwise that file needs no new run. If it fails or
+   `{specDir}/token-ledger/{TICKET}.csv` in it, and every other ledger that the record printed. With guardrails, when the
+   ledger is not under `freePaths`, run the command of item 2 once more after recording; otherwise that file needs no new run. If it fails or
    writes no file, go on without it. Record once: when the commit is refused and tried again, keep the rows that are there.
    ```bash
    python3 "{PLUGIN_ROOT}/scripts/record-token-usage.py" --phase small --ticket "{TICKET}" --ledger-dir "{specDir}/token-ledger"
-   python3 "{PLUGIN_ROOT}/scripts/record-token-usage.py" --cleanup --ticket "{TICKET}"
    ```
 5. **Pull request:** follow `{PLUGIN_ROOT}/references/pull-request.md`. "Why" and "What" come from this
    conversation.
