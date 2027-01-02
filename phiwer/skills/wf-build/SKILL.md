@@ -88,16 +88,20 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
 2. **Pass 1:** a fresh `phiwer:code-reviewer` (or the project's `.claude/agents/compliance-reviewer.md`) with the doc
    path and the range `$(git merge-base HEAD {BASE})..HEAD`. If `agy.roles` in `project-config.json` lists `code-reviewer`,
    follow `${CLAUDE_PLUGIN_ROOT}/references/agy.md`, in both passes.
-3. **Fixes.** Write all Blocker and Major findings into `.claude/workflow/{TICKET}-findings.md`. Dispatch one fresh
-   implementer for these fixes, as in Step 1. A fix is a follow-up commit, never part of a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added, with
-   the line `Workflow: {TICKET} fix`. Its lines go into the doc like a chunk's.
+3. **Fixes.** If pass 1 has Minors, also next to a Blocker or Major, show them and ask once: "Accept as-is"
+   (recommended) or "Fix selected now". Write each Blocker, Major and selected Minor into
+   `.claude/workflow/{TICKET}-findings.md`. If there are any, one fresh implementer fixes them, as in Step 1. A fix is a
+   follow-up commit, never part of a chunk's. Go on only when `uncommitted` is `none` and exactly one commit was added,
+   with the line `Workflow: {TICKET} fix`. Its lines go into the doc like a chunk's.
 4. **Pass 2,** only over the fixes (`{base}..HEAD`), by a new reviewer. If not CLEAN, stop fixing: a human decides.
+   Its Minors are accepted: no question, no fix.
 5. **Tests.** A subagent with `model: haiku` runs the project's full test and static-analysis commands (CLAUDE.md) and, with guardrails, first
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/run-guardrails.py" --all --report .claude/workflow/{TICKET}-guardrails.json`.
    It reports only counts and failures. A failure is a finding too: its fix goes through 3 and 4 and counts as a review
    pass, so after pass 2 it stays open. Rerun the tests after a fix.
-6. **Record the result,** whatever it is, under `### Chunk progress`, and commit the doc alone. CLEAN only when no Blocker or
-   Major is open and all passed, since `ticket.py` reads only that word:
+6. **Always record the result** under `### Chunk progress`, and each accepted Minor under `### Accepted gaps`
+   in As-built. Commit the doc alone. CLEAN only when no Blocker or Major is open and all passed, since `ticket.py` reads
+   only that word:
    ```
    - Build review: {CLEAN | VIOLATIONS: <what is open>} after {n} pass(es) on {base-sha}..{head-sha}; {commands} {green | <failures>}; main: {up to date | merged <sha> | not checked: <reason>}
    ```
@@ -111,7 +115,7 @@ interface, another aggregate or transaction boundary) goes back through `/wf-des
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/record-token-usage.py" --phase {phase-key} --ledger-dir "{specDir}/token-ledger" --ticket "{TICKET}"
    ```
    If it fails, say so, go on. Commit only the ledger, by name (`{TICKET} Record token usage`).
-2. Show: chunks built, commits, verdict, passes, test result, what is left to the user.
+2. Show: chunks built, commits, verdict, passes, accepted Minors, test result, what is left to the user.
 3. **Close** when the review is CLEAN and nothing is left for the user. After a short build, close at once: read
    `${CLAUDE_PLUGIN_ROOT}/skills/wf-close/SKILL.md` and follow it from its Step 0. In that file
    `CLAUDE_PLUGIN_ROOT` is not expanded: in every path there, put `${CLAUDE_PLUGIN_ROOT}` for it. It still asks
